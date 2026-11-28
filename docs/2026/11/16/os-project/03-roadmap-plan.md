@@ -331,6 +331,8 @@ Update this table whenever a task changes state. Allowed statuses: Not started, 
 
 ### Progress Log
 
+| 2026-11-29 | S1 (overnight) | **Deployment loop closed and the image now fails safe.** The Ubuntu↔AetherOS switch works on real firmware (`BootNext` one-shot; a re-flashed image rotates the ESP GUID, so the tool now recreates a stale entry instead of pointing at a ghost). The first graphical boot exposed three real defects, all fixed: systemd opens `StandardOutput=` before `ExecStartPre` (so `/var/log/aether` comes from tmpfiles), the DRM loop stopped presenting after a lost page-flip event (now a 500 ms timeout with a marker), and a capability manifest that asserted tools the image never had. **Auto-failsafe:** a hardware watchdog (`iTCO_wdt`, `RuntimeWatchdogSec=45s`) resets a hung boot, and `aether-session-failsafe` writes `aether-fallback.txt` + an `aether-support` bundle to the ESP, sets `BootNext` to Ubuntu and reboots — so a broken image cannot trap the machine. The `ubuntu-aether-deployment` skill + `deploy.sh` drive one round end to end and collect that evidence. |
+
 | 2026-11-28 | S1 (overnight) | **Defconfig guard found 8 silent drops** (`46056906489`): Mesa iris/radeonsi/ANV/RADV (all need `BR2_PACKAGE_MESA3D_LLVM`), `BR2_PACKAGE_XWAYLAND` and `BR2_PACKAGE_POWER_PROFILES_DAEMON` (not Buildroot 2025.11 symbols), `BR2_PACKAGE_EUDEV`/`BR2_PACKAGE_UDEV` (systemd provides udev). Consequence: **hardware GPU acceleration and XWayland were never in the image**; every earlier "graphics" result was KMS/modeset + software rendering. All eight are now explicit (`c6e26ef`); the LLVM decision and its cost are recorded in `docs/2026/11/28/results/defconfig-drops.md`. |
 
 | Date | Session | Change |
