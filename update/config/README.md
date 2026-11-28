@@ -69,3 +69,30 @@ whole flow is testable without hardware.
 or `mark-bad` rolls back and marks the slot bad. It also pins that `system.conf`
 still names both slots and that the rendered bundle manifest has no unfilled
 placeholders.
+
+## Image checksums (P9-T05)
+
+Signing is deferred to the public release, so integrity comes from SHA-256 and
+authenticity is explicitly out of scope for the Personal Edition. The sidecar
+format is the GNU one (`<digest>  <filename>`) written by
+`os-build/scripts/image-checksum.sh`, so either tool can produce and either can
+verify:
+
+```bash
+aether-update checksum-create --image out/aetheros-personal-1.0.img   # -> .img.sha256
+aether-update checksum-verify --image out/aetheros-personal-1.0.img
+aether-update plan   --manifest m.toml --image out/aetheros-personal-1.0.img \
+                     --sums out/aetheros-personal-1.0.img.sha256        # dry run, no state write
+aether-update install --manifest m.toml --image out/aetheros-personal-1.0.img \
+                     --sums out/aetheros-personal-1.0.img.sha256
+```
+
+`plan` and `checksum-verify` never write state; `install` runs the same checks
+read-only first, then stages the inactive slot. Images are hashed in 64 KiB
+chunks, so a multi-gigabyte image is verified without loading it into memory. A
+rejected image (mismatch, missing sidecar, empty file, sidecar that disagrees
+with the manifest) leaves both the state file and the inactive slot untouched.
+
+The update state file is replaced atomically (temporary file, fsync, rename,
+directory fsync), so losing power mid-update leaves either the old or the new
+state, never a truncated one.

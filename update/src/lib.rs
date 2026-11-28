@@ -1,13 +1,25 @@
-//! A/B update slots, health checks and rollback (P9-T01/T02).
+//! A/B update slots, health checks and rollback (P9-T01/T02), plus image
+//! checksum verification for Personal Edition builds (P9-T05).
 //!
 //! The model is deliberately independent of RAUC: RAUC performs the image
 //! write, this module decides which slot is active, when an update may be
 //! installed, and when to roll back. A failed health check or too many boot
 //! attempts on a pending slot returns to the last good slot.
+//!
+//! Every check that can refuse an update runs in [`preflight`]/[`plan_update`]
+//! against a read-only view of the state, so a rejected update never writes a
+//! slot or the state file. The state file is replaced atomically, so losing
+//! power mid-update cannot leave a half-written state behind.
 
+pub mod checksum;
 pub mod health;
 pub mod rauc;
 
+pub use checksum::{
+    digest_eq, parse_sums, render_sums, sha256_file, sha256_file_with_size, sha256_reader,
+    sidecar_path, verify_sidecar, verify_sums_text, ChecksumEntry, ChecksumError,
+    ChecksumVerification,
+};
 pub use health::{
     default_probes, run_probes, HealthAction, HealthPolicy, HealthProbe, HealthReport,
     HealthService, ProbeKind, ProbeOutcome, RollbackReason,
@@ -18,12 +30,12 @@ pub use rauc::{
 };
 
 use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::fs;
-use std::io;
-use std::path::Path;
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -130,7 +142,7 @@ impl Default for UpdateState {
 
 impl UpdateState {
     fn slot(&self, id: SlotId) -> Option<&Slot> {
-        self.slots.get(&format!("{}", if id == SlotId::A { "a" } else { "b" }))
+        self.slots.get(if id == SlotId::A { "a" } else { "b" })
     }
 
     fn slot_mut(&mut self, id: SlotId) -> &mut Slot {
@@ -152,14 +164,42 @@ impl UpdateState {
         serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
     }
 
+    /// Replace the state file atomically.
+    ///
+    /// The new state is written to a sibling temporary file, flushed to disk,
+    /// and renamed over the old one. A power loss therefore leaves either the
+    /// old or the new state, never a truncated file that would make the slot
+    /// layout unknown.
     pub fn save(&self, path: &Path) -> io::Result<()> {
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
         }
-        let text = serde_json::to_string_pretty(self)
+        let mut text = serde_json::to_string_pretty(self)
             .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))?;
-        fs::write(path, text)
+        text.push('\n');
+        let temp = temp_path(path);
+        {
+            let mut file = fs::File::create(&temp)?;
+            file.write_all(text.as_bytes())?;
+            file.sync_all()?;
+        }
+        fs::rename(&temp, path)?;
+        // Make the rename durable as well; unsupported on some filesystems, so
+        // a failure here is not fatal.
+        if let Some(parent) = path.parent() {
+            if let Ok(dir) = fs::File::open(parent) {
+                let _ = dir.sync_all();
+            }
+        }
+        Ok(())
     }
+}
+
+/// Temporary file used while replacing `path`.
+fn temp_path(path: &Path) -> PathBuf {
+    let mut name = OsString::from(path.as_os_str());
+    name.push(".tmp");
+    PathBuf::from(name)
 }
 
 #[derive(Debug, Error)]
@@ -176,16 +216,48 @@ pub enum UpdateError {
     NoRollbackTarget,
     #[error("an update is already in progress; confirm or roll it back first")]
     UpdateInProgress,
+    #[error(transparent)]
+    Checksum(#[from] ChecksumError),
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
 }
 
-/// SHA-256 of an image file.
-pub fn sha256_file(path: &Path) -> io::Result<String> {
-    let bytes = fs::read(path)?;
-    let mut hasher = Sha256::new();
-    hasher.update(&bytes);
-    Ok(format!("{:x}", hasher.finalize()))
+fn map_checksum(error: ChecksumError) -> UpdateError {
+    match error {
+        ChecksumError::Mismatch {
+            expected, actual, ..
+        } => UpdateError::ChecksumMismatch { expected, actual },
+        other => UpdateError::Checksum(other),
+    }
+}
+
+/// Everything the state machine must know before an update may touch a slot.
+///
+/// Read-only: a refusal here leaves both the state and the inactive slot
+/// untouched.
+pub fn preflight(state: &UpdateState, manifest: &UpdateManifest) -> Result<(), UpdateError> {
+    if let Some(min) = &manifest.min_version {
+        if version_cmp(&manifest.version, min) == std::cmp::Ordering::Less {
+            return Err(UpdateError::Downgrade {
+                new: manifest.version.clone(),
+                installed: min.clone(),
+            });
+        }
+    }
+    if let Some(active) = state.active_slot() {
+        if let Some(version) = &active.version {
+            if version_cmp(&manifest.version, version) == std::cmp::Ordering::Less {
+                return Err(UpdateError::Downgrade {
+                    new: manifest.version.clone(),
+                    installed: version.clone(),
+                });
+            }
+        }
+    }
+    if state.update_in_progress {
+        return Err(UpdateError::UpdateInProgress);
+    }
+    Ok(())
 }
 
 /// Compare dotted versions numerically.
@@ -220,7 +292,7 @@ pub fn install(
     image_sha256: &str,
     signature_valid: bool,
 ) -> Result<(), UpdateError> {
-    if image_sha256 != manifest.image_sha256 {
+    if !digest_eq(image_sha256, &manifest.image_sha256) {
         return Err(UpdateError::ChecksumMismatch {
             expected: manifest.image_sha256.clone(),
             actual: image_sha256.to_string(),
@@ -229,38 +301,117 @@ pub fn install(
     if manifest.signature.is_some() && !signature_valid {
         return Err(UpdateError::BadSignature);
     }
-    if let Some(min) = &manifest.min_version {
-        if version_cmp(&manifest.version, min) == std::cmp::Ordering::Less {
-            return Err(UpdateError::Downgrade {
-                new: manifest.version.clone(),
-                installed: min.clone(),
-            });
-        }
-    }
-    if let Some(active) = state.active_slot() {
-        if let Some(version) = &active.version {
-            if version_cmp(&manifest.version, version) == std::cmp::Ordering::Less {
-                return Err(UpdateError::Downgrade {
-                    new: manifest.version.clone(),
-                    installed: version.clone(),
-                });
-            }
-        }
-    }
+    preflight(state, manifest)?;
 
     let target = state.active.other();
-    if state.update_in_progress {
-        return Err(UpdateError::UpdateInProgress);
-    }
     let slot = state.slot_mut(target);
     slot.version = Some(manifest.version.clone());
     slot.state = SlotState::Pending;
-    slot.checksum = Some(manifest.image_sha256.clone());
+    slot.checksum = Some(manifest.image_sha256.to_ascii_lowercase());
     state.update_in_progress = true;
     state.boot_attempts = 0;
     state.health_attempts = 0;
     state.last_health_at = None;
     Ok(())
+}
+
+/// A verified, not yet applied update (dry run).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct UpdatePlan {
+    pub version: String,
+    /// Slot the image would be written to.
+    pub target: SlotId,
+    /// Image file name as it appears in the manifest.
+    pub image: String,
+    pub image_size: u64,
+    pub image_sha256: String,
+    /// Checks that passed, in the order they ran (`manifest`, then the sidecar
+    /// path when one was supplied).
+    pub verified: Vec<String>,
+    /// The manifest carries a signature, so `install` needs proof it verified.
+    pub signature_required: bool,
+}
+
+impl UpdatePlan {
+    /// One deterministic line for logs and dry-run output.
+    pub fn render(&self) -> String {
+        format!(
+            "PLAN version={} target={} image={} size={} sha256={} verified={} signature={}",
+            self.version,
+            match self.target {
+                SlotId::A => "a",
+                SlotId::B => "b",
+            },
+            self.image,
+            self.image_size,
+            self.image_sha256,
+            if self.verified.is_empty() {
+                "none".to_string()
+            } else {
+                self.verified.join(",")
+            },
+            if self.signature_required {
+                "required"
+            } else {
+                "absent"
+            }
+        )
+    }
+}
+
+/// Verify an image and decide whether it may be installed — without touching
+/// the state or the inactive slot.
+///
+/// The image is hashed once, streaming, and must match the manifest digest. When
+/// `sums` is given the published sidecar must also verify and must agree with the
+/// manifest, which is what "checksum verified" means for a Personal Edition
+/// download (P9-T05). Signing is deferred, so a signature can only be recorded
+/// as required here; `install` refuses without a verified one.
+pub fn plan_update(
+    state: &UpdateState,
+    manifest: &UpdateManifest,
+    image: &Path,
+    sums: Option<&Path>,
+) -> Result<UpdatePlan, UpdateError> {
+    let filename = image
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .ok_or_else(|| {
+            UpdateError::Checksum(ChecksumError::NoFileName(image.display().to_string()))
+        })?;
+    let (digest, size) = checksum::sha256_file_with_size(image)?;
+    if size == 0 {
+        return Err(UpdateError::Checksum(ChecksumError::EmptyImage(
+            image.display().to_string(),
+        )));
+    }
+    if !digest_eq(&digest, &manifest.image_sha256) {
+        return Err(UpdateError::ChecksumMismatch {
+            expected: manifest.image_sha256.clone(),
+            actual: digest,
+        });
+    }
+    let mut verified = vec!["manifest".to_string()];
+    if let Some(sums) = sums {
+        let verification = checksum::verify_sidecar(image, sums).map_err(map_checksum)?;
+        if !digest_eq(&verification.expected, &manifest.image_sha256) {
+            return Err(UpdateError::ChecksumMismatch {
+                expected: manifest.image_sha256.clone(),
+                actual: verification.expected,
+            });
+        }
+        verified.push(verification.source);
+    }
+    preflight(state, manifest)?;
+    Ok(UpdatePlan {
+        version: manifest.version.clone(),
+        target: state.active.other(),
+        image: filename,
+        image_size: size,
+        image_sha256: digest,
+        verified,
+        signature_required: manifest.signature.is_some(),
+    })
 }
 
 /// Mark the inactive slot pending after RAUC has written it (P9-T01).
@@ -386,6 +537,19 @@ pub fn rollback(state: &mut UpdateState) -> Result<(), UpdateError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "aether-update-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|duration| duration.as_nanos())
+                .unwrap_or(0)
+        ));
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
 
     fn manifest(version: &str) -> UpdateManifest {
         UpdateManifest {
@@ -537,5 +701,174 @@ mod tests {
     fn version_compare_is_numeric() {
         assert!(version_cmp("1.10", "1.9") == std::cmp::Ordering::Greater);
         assert!(version_cmp("2.0", "2.0.0") == std::cmp::Ordering::Equal);
+    }
+
+    /// Write an image plus a signed-off manifest and matching sidecar.
+    fn published_image(dir: &Path, version: &str, bytes: &[u8]) -> (UpdateManifest, PathBuf, PathBuf) {
+        let image = dir.join("aetheros-rootfs.squashfs");
+        fs::write(&image, bytes).unwrap();
+        let digest = checksum::sha256_file(&image).unwrap();
+        let sums = checksum::sidecar_path(&image);
+        fs::write(
+            &sums,
+            checksum::render_sums(&[ChecksumEntry {
+                digest: digest.clone(),
+                filename: "aetheros-rootfs.squashfs".into(),
+            }])
+            .unwrap(),
+        )
+        .unwrap();
+        let mut manifest = manifest(version);
+        manifest.image_sha256 = digest;
+        (manifest, image, sums)
+    }
+
+    #[test]
+    fn plan_verifies_image_and_sidecar_without_touching_state() {
+        let dir = temp_dir("plan-ok");
+        let (manifest, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        let state = seeded();
+        let before = state.clone();
+        let plan = plan_update(&state, &manifest, &image, Some(&sums)).unwrap();
+        assert_eq!(plan.target, SlotId::B);
+        assert_eq!(plan.image_size, 12);
+        assert_eq!(plan.verified, vec!["manifest".to_string(), sums.display().to_string()]);
+        assert!(!plan.signature_required);
+        assert!(plan.render().starts_with("PLAN version=1.1.0 target=b image=aetheros-rootfs.squashfs"));
+        assert_eq!(state, before, "planning must not mutate the slot state");
+        assert_eq!(state.inactive_slot().unwrap().state, SlotState::Empty);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_tampered_image_is_refused_and_leaves_the_state_file_unchanged() {
+        let dir = temp_dir("plan-tamper");
+        let (manifest, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        fs::write(&image, b"rootfs bytez").unwrap();
+        let state = seeded();
+        let state_path = dir.join("update-state.json");
+        state.save(&state_path).unwrap();
+        let before = fs::read(&state_path).unwrap();
+        let error = plan_update(&state, &manifest, &image, Some(&sums)).unwrap_err();
+        assert!(matches!(error, UpdateError::ChecksumMismatch { .. }), "{error}");
+        assert_eq!(fs::read(&state_path).unwrap(), before);
+        assert_eq!(state.inactive_slot().unwrap().state, SlotState::Empty);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_sidecar_that_disagrees_with_the_manifest_is_refused() {
+        let dir = temp_dir("plan-sums");
+        let (manifest, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        let other = checksum::sha256_file(&sums).unwrap();
+        fs::write(
+            &sums,
+            checksum::render_sums(&[ChecksumEntry {
+                digest: other,
+                filename: "aetheros-rootfs.squashfs".into(),
+            }])
+            .unwrap(),
+        )
+        .unwrap();
+        let state = seeded();
+        let error = plan_update(&state, &manifest, &image, Some(&sums)).unwrap_err();
+        assert!(matches!(error, UpdateError::ChecksumMismatch { .. }), "{error}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_missing_sidecar_fails_closed() {
+        let dir = temp_dir("plan-nosidecar");
+        let (manifest, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        fs::remove_file(&sums).unwrap();
+        let state = seeded();
+        let error = plan_update(&state, &manifest, &image, Some(&sums)).unwrap_err();
+        assert!(matches!(error, UpdateError::Checksum(ChecksumError::Io(_))), "{error}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_empty_image_is_refused() {
+        let dir = temp_dir("plan-empty");
+        let image = dir.join("aetheros-rootfs.squashfs");
+        fs::write(&image, b"").unwrap();
+        let state = seeded();
+        let mut manifest = manifest("1.1.0");
+        manifest.image_sha256 =
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855".into();
+        let error = plan_update(&state, &manifest, &image, None).unwrap_err();
+        assert!(matches!(error, UpdateError::Checksum(ChecksumError::EmptyImage(_))), "{error}");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn plan_refuses_a_downgrade_and_an_update_already_in_progress() {
+        let dir = temp_dir("plan-policy");
+        let (lower, image, sums) = published_image(&dir, "0.9.0", b"rootfs bytes");
+        let mut state = seeded();
+        assert!(matches!(
+            plan_update(&state, &lower, &image, Some(&sums)),
+            Err(UpdateError::Downgrade { .. })
+        ));
+        let (higher, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        state.update_in_progress = true;
+        assert!(matches!(
+            plan_update(&state, &higher, &image, Some(&sums)),
+            Err(UpdateError::UpdateInProgress)
+        ));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn uppercase_manifest_digests_are_accepted() {
+        let dir = temp_dir("plan-case");
+        let (mut manifest, image, sums) = published_image(&dir, "1.1.0", b"rootfs bytes");
+        manifest.image_sha256 = manifest.image_sha256.to_ascii_uppercase();
+        let state = seeded();
+        let plan = plan_update(&state, &manifest, &image, Some(&sums)).unwrap();
+        assert!(plan.image_sha256.chars().all(|c| !c.is_ascii_uppercase()));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn save_replaces_the_file_atomically_and_leaves_no_temp() {
+        let dir = temp_dir("save-atomic");
+        let path = dir.join("state.json");
+        let first = seeded();
+        first.save(&path).unwrap();
+        let mut second = first.clone();
+        second.active = SlotId::B;
+        second.save(&path).unwrap();
+        assert_eq!(UpdateState::load(&path).unwrap(), second);
+        assert!(!temp_path(&path).exists(), "the temp file is renamed, not left behind");
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn power_loss_mid_save_keeps_the_previous_state() {
+        let dir = temp_dir("save-crash");
+        let path = dir.join("state.json");
+        let good = seeded();
+        good.save(&path).unwrap();
+        // Simulate power loss after the temp file was written but before the
+        // rename: a truncated temp file is left behind.
+        fs::write(temp_path(&path), b"{\"active\": \"b\", \"slot").unwrap();
+        assert_eq!(UpdateState::load(&path).unwrap(), good);
+        // The next save overwrites the stale temp and succeeds.
+        let mut next = good.clone();
+        next.active = SlotId::B;
+        next.save(&path).unwrap();
+        assert_eq!(UpdateState::load(&path).unwrap(), next);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_truncated_state_file_is_an_error_not_a_fresh_state() {
+        let dir = temp_dir("save-truncated");
+        let path = dir.join("state.json");
+        fs::write(&path, b"{\"active\": \"a\", \"slo").unwrap();
+        let error = UpdateState::load(&path).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        let _ = fs::remove_dir_all(dir);
     }
 }

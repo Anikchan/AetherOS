@@ -333,6 +333,18 @@ resume without duplication.
   `LIBRARY_PATH=$(brew --prefix)/lib` (the compositor needs xkbcommon).
   Remaining P8/P9/P10 tasks require the live image, RAUC, hardware, or the
   30-day dogfood period.
+- 2026-11-29: **S-dev (subagent)** P9-T05 checksums in `update/`: streamed
+  SHA-256 (64 KiB chunks), GNU `SHA256SUMS` sidecar create/verify that the
+  `os-build` script can also verify, a read-only `plan_update` gate (manifest +
+  sidecar + empty-image + downgrade + in-progress) so a bad download is refused
+  before the inactive slot or state file is touched, and atomic state saves
+  (temp → fsync → rename → dir fsync) so power loss mid-update keeps the previous
+  state. Verified: `cargo test -p aether-update` 58 tests green (52 lib + 3
+  checksum gate + 3 RAUC flow), clippy clean, live CLI transcript in evidence.
+  Remaining hardware/keys-gated: real Personal Edition artifact verification on
+  the Dell, A/B slot write + reboot handshake, physical power-loss drill,
+  signing pipeline (deferred). Evidence:
+  `docs/2026/11/29/results/update-p9-t05.md`.
 - 2026-11-23: **S4** P5-T08 50-app benchmark re-run with 50 real client
   processes: B1/B3/B4/B5/G-PM2/G-PM4 PASS (6 kills, band order), harness
   stdout-inheritance leak fixed; compressed soak run completes. P7-PK-T02 Pack

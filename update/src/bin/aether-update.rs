@@ -1,9 +1,12 @@
-//! `aether-update` — A/B slot status, staging, boot, rollback and RAUC wiring
-//! (P9-T01/T02).
+//! `aether-update` — A/B slot status, staging, boot, rollback, RAUC wiring and
+//! image checksums (P9-T01/T02/T05).
 //!
 //! Usage:
 //!   aether-update status [--state F]
-//!   aether-update install --manifest FILE --image IMG [--signature-valid] [--state F]
+//!   aether-update install --manifest FILE --image IMG [--sums FILE] [--signature-valid] [--state F]
+//!   aether-update plan --manifest FILE --image IMG [--sums FILE] [--state F]
+//!   aether-update checksum-create --image IMG [--out FILE]
+//!   aether-update checksum-verify --image IMG [--sums FILE]
 //!   aether-update boot|activate|health-pass|health-fail|rollback [--state F]
 //!   aether-update health-check [--report FILE] [--boot-at EPOCH] [--policy-file F] [--state F]
 //!   aether-update probes [--save-report FILE]
@@ -21,9 +24,10 @@ use aether_update::rauc::{
     RaucStatus, SYSTEM_CONF,
 };
 use aether_update::{
-    activate_pending, default_probes, health_check, install, on_boot, rollback, run_probes,
-    sha256_file, stage_pending, HealthAction, HealthPolicy, HealthReport, HealthService,
-    UpdateManifest, UpdateState,
+    activate_pending, default_probes, health_check, install, on_boot, plan_update, render_sums,
+    rollback, run_probes, sha256_file_with_size, sidecar_path, stage_pending, verify_sidecar,
+    ChecksumEntry, HealthAction, HealthPolicy, HealthReport, HealthService, UpdateManifest,
+    UpdateState,
 };
 
 fn default_state() -> PathBuf {
@@ -40,6 +44,7 @@ fn main() {
     let mut state_path = default_state();
     let mut manifest_path: Option<PathBuf> = None;
     let mut image_path: Option<PathBuf> = None;
+    let mut sums_path: Option<PathBuf> = None;
     let mut rauc_json: Option<PathBuf> = None;
     let mut report_path: Option<PathBuf> = None;
     let mut save_report: Option<PathBuf> = None;
@@ -66,6 +71,10 @@ fn main() {
             "--image" => {
                 index += 1;
                 image_path = args.get(index).map(PathBuf::from);
+            }
+            "--sums" => {
+                index += 1;
+                sums_path = args.get(index).map(PathBuf::from);
             }
             "--rauc-json" => {
                 index += 1;
@@ -102,7 +111,7 @@ fn main() {
             "--signature-valid" => signature_valid = true,
             "--dry-run" => dry_run = true,
             "-h" | "--help" => {
-                println!("usage: aether-update <status|install|boot|activate|health-pass|health-fail|health-check|probes|rollback|rauc-status|rauc-sync|rauc-install|rauc-mark-good|rauc-mark-bad|rauc-config|bundle-manifest> [args]");
+                println!("usage: aether-update <status|install|plan|checksum-create|checksum-verify|boot|activate|health-pass|health-fail|health-check|probes|rollback|rauc-status|rauc-sync|rauc-install|rauc-mark-good|rauc-mark-bad|rauc-config|bundle-manifest> [args]");
                 return;
             }
             other => {
@@ -134,13 +143,91 @@ fn main() {
                     eprintln!("invalid manifest {}", manifest_path.display());
                     std::process::exit(1);
                 });
-            let digest = sha256_file(&image_path).unwrap_or_else(|error| {
-                eprintln!("cannot hash image: {error}");
+            // Every check runs read-only first: a rejected image writes neither
+            // the inactive slot nor the state file.
+            let plan = match plan_update(&state, &manifest, &image_path, sums_path.as_deref()) {
+                Ok(plan) => plan,
+                Err(error) => {
+                    eprintln!("update refused: {error}");
+                    std::process::exit(1);
+                }
+            };
+            println!("{}", plan.render());
+            install(&mut state, &manifest, &plan.image_sha256, signature_valid).map(|_| {
+                println!("STAGED {} checksum={}", manifest.version, plan.image_sha256)
+            })
+        }
+        "plan" => {
+            let (Some(manifest_path), Some(image_path)) = (manifest_path, image_path) else {
+                eprintln!("plan needs --manifest FILE --image IMG");
+                std::process::exit(2);
+            };
+            let manifest: UpdateManifest = std::fs::read_to_string(&manifest_path)
+                .ok()
+                .and_then(|text| toml::from_str(&text).ok())
+                .unwrap_or_else(|| {
+                    eprintln!("invalid manifest {}", manifest_path.display());
+                    std::process::exit(1);
+                });
+            plan_update(&state, &manifest, &image_path, sums_path.as_deref()).map(|plan| {
+                println!("{}", plan.render());
+                println!("PLAN_OK");
+            })
+        }
+        "checksum-create" => {
+            let Some(image) = image_path else {
+                eprintln!("checksum-create needs --image IMG");
+                std::process::exit(2);
+            };
+            let (digest, size) = sha256_file_with_size(&image).unwrap_or_else(|error| {
+                eprintln!("cannot hash {}: {error}", image.display());
                 std::process::exit(1);
             });
-            install(&mut state, &manifest, &digest, signature_valid).map(|_| {
-                println!("STAGED {} checksum={digest}", manifest.version)
-            })
+            let filename = image
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_else(|| image.display().to_string());
+            let text = render_sums(&[ChecksumEntry {
+                digest: digest.clone(),
+                filename: filename.clone(),
+            }]);
+            let out = out_path.unwrap_or_else(|| sidecar_path(&image));
+            let text = text.unwrap_or_else(|error| {
+                eprintln!("cannot render checksum for {filename}: {error}");
+                std::process::exit(1);
+            });
+            if let Some(parent) = out.parent() {
+                let _ = std::fs::create_dir_all(parent);
+            }
+            std::fs::write(&out, text).unwrap_or_else(|error| {
+                eprintln!("cannot write {}: {error}", out.display());
+                std::process::exit(1);
+            });
+            println!("CHECKSUM_CREATED {} sha256={digest} size={size}", out.display());
+            Ok(())
+        }
+        "checksum-verify" => {
+            let Some(image) = image_path else {
+                eprintln!("checksum-verify needs --image IMG");
+                std::process::exit(2);
+            };
+            let sums = sums_path.unwrap_or_else(|| sidecar_path(&image));
+            match verify_sidecar(&image, &sums) {
+                Ok(verification) => {
+                    println!(
+                        "CHECKSUM_OK {} sha256={} size={} source={}",
+                        verification.filename,
+                        verification.actual,
+                        verification.size,
+                        verification.source
+                    );
+                    Ok(())
+                }
+                Err(error) => {
+                    eprintln!("CHECKSUM_FAILED {}: {error}", image.display());
+                    std::process::exit(1);
+                }
+            }
         }
         "activate" => activate_pending(&mut state).map(|_| println!("ACTIVATED {:?}", state.active)),
         "boot" => on_boot(&mut state).map(|rolled_back| {
@@ -247,7 +334,7 @@ fn main() {
                 eprintln!("bundle-manifest needs --image IMG");
                 std::process::exit(2);
             };
-            let digest = sha256_file(&image).unwrap_or_else(|error| {
+            let digest = sha256_file_with_size(&image).map(|(digest, _)| digest).unwrap_or_else(|error| {
                 eprintln!("cannot hash image: {error}");
                 std::process::exit(1);
             });
@@ -355,7 +442,14 @@ fn main() {
     }
     if !matches!(
         command,
-        "status" | "probes" | "rauc-status" | "rauc-config" | "bundle-manifest"
+        "status"
+            | "plan"
+            | "checksum-create"
+            | "checksum-verify"
+            | "probes"
+            | "rauc-status"
+            | "rauc-config"
+            | "bundle-manifest"
     ) {
         if let Err(error) = state.save(&state_path) {
             eprintln!("state save failed: {error}");
