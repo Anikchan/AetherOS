@@ -31,6 +31,9 @@
 //! * [`runtime`] — the interactive shell host: follows the compositor journal,
 //!   drives the dialog/watchdog state machines on a timer, presents the Slint
 //!   surfaces and owns the start/confirm ledger handshake.
+//! * [`supervise`] — `--connect` supervision: bounded reconnect backoff after a
+//!   lost compositor, the idle keepalive cadence that feeds the compositor's
+//!   shell watchdog, and the host failure markers.
 
 slint::include_modules!();
 
@@ -57,6 +60,7 @@ pub mod runtime;
 pub mod search;
 pub mod services;
 pub mod spawn;
+pub mod supervise;
 pub mod wayland;
 
 pub use app::ShellController;
@@ -73,3 +77,4 @@ pub use runtime::{FileJournal, HostConfig, HostRun, Journal, MemoryJournal, Shel
 pub use paint::LayerPainter;
 pub use pointer::{PointerEvent, PointerRouter};
 pub use spawn::{launch_argv, ProcessSpawner, Spawner};
+pub use supervise::{HostLoss, Keepalive, KeepaliveClock, Reconnect, ReconnectPolicy};

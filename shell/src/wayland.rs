@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use slint::platform::software_renderer::PremultipliedRgbaColor;
 
+use wayland_client::backend::WaylandError;
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_registry,
     wl_seat, wl_shm, wl_shm_pool, wl_surface,
@@ -45,6 +46,10 @@ use crate::keys::{self, KeyInput};
 use crate::model::Overlay;
 use crate::paint::LayerPainter;
 use crate::pointer::{PointerEvent, PointerKind, PointerRouter};
+use crate::supervise::{
+    disconnected, protocol_error, Keepalive, KeepaliveClock, KEEPALIVE_INTERVAL,
+    KEEPALIVE_LOG_INTERVAL,
+};
 
 /// A committed SHM buffer, its file and pool.
 struct ShmBuffer {
@@ -387,6 +392,8 @@ pub struct RunStats {
     pub keys: u64,
     /// Pointer events routed into the scene.
     pub pointers: u64,
+    /// Idle keepalive commits (1×1 damage, no repaint) sent to the compositor.
+    pub keepalives: u64,
     /// Layer surface that held the keyboard at the end of the run.
     pub focus: Option<&'static str>,
 }
@@ -394,13 +401,14 @@ pub struct RunStats {
 impl RunStats {
     pub fn summary_line(&self) -> String {
         format!(
-            "AETHER_SHELL_LAYER_RUN: paints={} commits={} unmaps={} keys={} pointers={} focus={}",
+            "AETHER_SHELL_LAYER_RUN: paints={} commits={} unmaps={} keys={} pointers={} focus={} keepalives={}",
             self.paints,
             self.commits,
             self.unmaps,
             self.keys,
             self.pointers,
-            self.focus.unwrap_or("unknown")
+            self.focus.unwrap_or("unknown"),
+            self.keepalives
         )
     }
 }
@@ -438,7 +446,7 @@ impl LayerHost {
                 "XDG_RUNTIME_DIR is not set: no Wayland socket to connect to".to_string()
             })?;
         let conn = Connection::connect_to_env()
-            .map_err(|error| format!("cannot connect to {display}: {error}"))?;
+            .map_err(|error| disconnected(format!("cannot connect to {display}: {error}")))?;
         let mut queue = conn.new_event_queue::<HostState>();
         let qh = queue.handle();
         let registry = conn.display().get_registry(&qh, ());
@@ -449,7 +457,7 @@ impl LayerHost {
         // hotplug).
         queue
             .roundtrip(&mut state)
-            .map_err(|error| format!("wl_registry failed: {error:?}"))?;
+            .map_err(|error| dispatch_loss("wl_registry failed", &error))?;
         let version_of = |interface: &str| {
             state
                 .globals
@@ -502,7 +510,7 @@ impl LayerHost {
         // capabilities are in before the first surface is created.
         queue
             .roundtrip(&mut state)
-            .map_err(|error| format!("initial roundtrip failed: {error:?}"))?;
+            .map_err(|error| dispatch_loss("initial roundtrip failed", &error))?;
 
         Ok(LayerHost {
             conn,
@@ -866,6 +874,43 @@ impl LayerHost {
         Ok(true)
     }
 
+    /// Feed the compositor's commit-freshness watchdog while the desktop is
+    /// idle: re-commit every mapped surface with a 1×1 damage and no attach.
+    ///
+    /// Nothing is repainted and no new buffer is attached, so the compositor
+    /// re-presents a single pixel and `AETHER_COMPOSITOR_SHELL_WATCHDOG` sees a
+    /// commit inside its window instead of reporting a stalled shell. Surfaces
+    /// whose previous frame callback is still outstanding are skipped — a
+    /// compositor that is answering callbacks is already alive.
+    ///
+    /// Returns how many surfaces were re-committed.
+    pub fn keepalive(&mut self) -> Result<usize, String> {
+        let qh = self.queue.handle();
+        let mut commits = 0;
+        for index in 0..self.state.slots.len() {
+            let slot = &mut self.state.slots[index];
+            if !slot.mapped || !slot.frame_ready(FRAME_FALLBACK) {
+                continue;
+            }
+            // No attach: the current buffer stays, only one pixel is damaged.
+            slot.wl_surface.damage_buffer(0, 0, 1, 1);
+            let callback = slot.wl_surface.frame(&qh, index);
+            slot.wl_surface.commit();
+            slot.frame = Some(FrameWait {
+                callback,
+                requested: Instant::now(),
+                done: false,
+            });
+            commits += 1;
+        }
+        if commits > 0 {
+            self.conn
+                .flush()
+                .map_err(|error| disconnected(format!("keepalive flush failed: {error}")))?;
+        }
+        Ok(commits)
+    }
+
     /// Drive the shell for `duration`: dispatch events, route keys through
     /// `keys::dispatch`, repaint when the shell changed.
     pub fn run(
@@ -885,10 +930,14 @@ impl LayerHost {
         let mut router = PointerRouter::new();
         // Only the controller lines produced from here on are published.
         let mut log_seen = controller.log.borrow().len();
+        // The compositor's shell watchdog wants a commit every few seconds; an
+        // idle desktop keeps it fed without repainting anything.
+        let mut keepalive = KeepaliveClock::new(KEEPALIVE_INTERVAL, KEEPALIVE_LOG_INTERVAL);
         // First frame: map the panels that are open (menu bar and dock at
         // startup) and paint them.
         if self.present(controller)? {
             stats.paints += 1;
+            keepalive.note_activity(Instant::now());
         }
         loop {
             // A round trip both flushes our commits and *reads* the socket, so
@@ -916,10 +965,18 @@ impl LayerHost {
                 }
                 log_seen = log.len();
             }
-            if self.present(controller)? {
-                stats.paints += 1;
-            }
+            let painted = self.present(controller)?;
             let now = Instant::now();
+            if painted {
+                stats.paints += 1;
+                keepalive.note_activity(now);
+            }
+            if let Keepalive::Send { log, .. } = keepalive.poll(now) {
+                stats.keepalives += self.keepalive()? as u64;
+                if let Some(line) = log {
+                    on_log(&line);
+                }
+            }
             if now.duration_since(last_tick) >= Duration::from_secs(1) {
                 controller.tick(&chrono::Local::now());
                 last_tick = now;
@@ -1048,11 +1105,16 @@ impl LayerHost {
         }
     }
 
+    /// One round trip: flush our requests and read the compositor's events.
+    ///
+    /// A failure is classified for the supervisor: an I/O failure means the
+    /// compositor's socket went away (reconnect), a protocol error means this
+    /// client sent something the compositor refused (report and exit).
     fn roundtrip(&mut self) -> Result<(), String> {
         self.queue
             .roundtrip(&mut self.state)
             .map(|_| ())
-            .map_err(|error| format!("Wayland roundtrip failed: {error:?}"))
+            .map_err(|error| dispatch_loss("Wayland roundtrip failed", &error))
     }
 
     /// Key presses the compositor delivered, as evdev + modifier state.
@@ -1129,6 +1191,21 @@ pub fn frame_interval(controller: &ShellController) -> Duration {
         Duration::from_millis(100)
     } else {
         Duration::from_millis(16)
+    }
+}
+
+/// Classify a dispatch failure for the supervisor (see [`crate::supervise`]):
+/// `disconnected` when the compositor's socket went away, `protocol error` when
+/// this client sent something the compositor refused.
+fn dispatch_loss(context: &str, error: &wayland_client::DispatchError) -> String {
+    match error {
+        wayland_client::DispatchError::Backend(WaylandError::Io(_)) => {
+            disconnected(format!("{context}: {error}"))
+        }
+        wayland_client::DispatchError::Backend(WaylandError::Protocol(_))
+        | wayland_client::DispatchError::BadMessage { .. } => {
+            protocol_error(format!("{context}: {error}"))
+        }
     }
 }
 

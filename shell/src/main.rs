@@ -45,6 +45,8 @@ fn usage() {
          \x20 aether-shell --host-plan             print the layer-surface request plan\n\
          \x20 aether-shell --connect [--hold-ms <ms>] [--frames-out <dir>] [--act <panel>]\n\
          \x20                                    paint the layer surfaces on $WAYLAND_DISPLAY\n\
+         \x20                                    (reconnects with bounded backoff, keeps an\n\
+         \x20                                    idle desktop committing for the watchdog)\n\
          \x20 aether-shell --launch <id>          start a launcher app through the registry argv\n\
          \x20 aether-shell --effects-tier          print the effective glass tier\n\
          \x20 aether-shell --effects-env           print the compositor tier export\n\
@@ -57,6 +59,21 @@ fn usage() {
          \x20 aether-shell --safe-mode-reset       leave safe mode\n\
          \x20 aether-shell --help                  this message"
     );
+}
+
+/// How long `--connect` holds the surfaces when `--hold-ms` is not given: one
+/// day, the same value `aether-shell-host` passes.
+const DEFAULT_HOLD_MS: u64 = 86_400_000;
+
+/// Print the host failure marker on a panic, so the journal / failsafe log
+/// shows why the shell died instead of a silent restart loop. The panic still
+/// unwinds and the process still exits non-zero (101).
+fn install_host_error_hook() {
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        eprintln!("{}", aether_shell::supervise::panic_line(&info.to_string()));
+        previous(info);
+    }));
 }
 
 /// Value of `--flag <value>` in the argument list (the last occurrence wins).
@@ -192,13 +209,26 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // `$WAYLAND_DISPLAY`, creates the five shell surfaces, paints the
             // Slint scene into them, and reports what the compositor
             // configured and what the shell drew.
+            //
+            // On-device robustness (2026-11-29): a compositor restart closes
+            // the socket, so the host reconnects with bounded backoff instead
+            // of repainting the whole desktop from a systemd restart; an idle
+            // desktop keeps committing so the compositor's shell watchdog never
+            // reports it as stalled; and a failure that cannot be retried
+            // leaves an `AETHER_SHELL_HOST_ERROR` marker before the non-zero
+            // exit.
+            use aether_shell::supervise::{self, HostLoss, Reconnect, ReconnectPolicy};
             use aether_shell::wayland::LayerHost;
 
+            install_host_error_hook();
+
+            // The wrapper (`aether-shell-host`) passes 24 h; the same default
+            // applies when the host is started by hand.
             let hold_ms: u64 = flag(&args, "--hold-ms")
                 .map(|value| value.parse())
                 .transpose()
                 .map_err(|error| format!("--hold-ms needs milliseconds: {error}"))?
-                .unwrap_or(0);
+                .unwrap_or(DEFAULT_HOLD_MS);
             let frames_out = flag(&args, "--frames-out").map(PathBuf::from);
             // Scripted harness action: open a panel before painting, the same
             // way `--interactive --act` presses a dialog button.
@@ -229,28 +259,69 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             if let Some(overlay) = act {
                 controller.open(overlay);
             }
-            let mut host = LayerHost::connect()?;
-            host.set_frames_out(frames_out);
-            host.create_surfaces(controller.a11y().text_scale)?;
-
-            let started = std::time::Instant::now();
-            let stats = host.run(
-                &controller,
-                std::time::Duration::from_millis(hold_ms),
-                |event| println!("{}", event.line()),
-                |line| println!("{line}"),
-                |line| println!("{line}"),
-            )?;
-            let report = host.report();
-            print!("{}", report.summary());
-            println!(
-                "{} elapsed_ms={} paint_ms={:.3}",
-                stats.summary_line(),
-                started.elapsed().as_millis(),
-                host.last_paint_ms()
-            );
-            if !report.is_ok() {
-                std::process::exit(1);
+            // One host session: connect, create the surfaces, paint and hold.
+            // Any error is classified by the supervisor below.
+            let policy = ReconnectPolicy::default();
+            let mut failures = 0u32;
+            loop {
+                let started = std::time::Instant::now();
+                let session = (|| -> Result<_, String> {
+                    let mut host = LayerHost::connect()?;
+                    host.set_frames_out(frames_out.clone());
+                    host.create_surfaces(controller.a11y().text_scale)?;
+                    let stats = host.run(
+                        &controller,
+                        std::time::Duration::from_millis(hold_ms),
+                        |event| println!("{}", event.line()),
+                        |line| println!("{line}"),
+                        |line| println!("{line}"),
+                    )?;
+                    Ok((stats, host.report(), host.last_paint_ms()))
+                })();
+                let lived = started.elapsed();
+                let (stats, report, paint_ms) = match session {
+                    Ok(session) => session,
+                    Err(why) => {
+                        let retry = match supervise::loss_of(&why) {
+                            HostLoss::Disconnected => policy.decide(failures, lived),
+                            // A protocol error is this client's bug and any
+                            // other failure is a contract break: reconnecting
+                            // would only repeat it, so surface it and exit.
+                            HostLoss::Protocol | HostLoss::Fatal => {
+                                Reconnect::GiveUp { attempts: failures }
+                            }
+                        };
+                        match retry {
+                            Reconnect::Retry { attempt, after } => {
+                                println!("{}", supervise::reconnect_line(attempt, after, &why));
+                                std::thread::sleep(after);
+                                failures = attempt;
+                                continue;
+                            }
+                            Reconnect::GiveUp { attempts } => {
+                                let reason = if supervise::loss_of(&why) == HostLoss::Disconnected {
+                                    format!("{why} (gave up after {attempts} reconnect attempts)")
+                                } else {
+                                    why
+                                };
+                                eprintln!("{}", supervise::error_line(&reason));
+                                // Non-zero: the failsafe journal keeps the
+                                // marker and systemd's start limit applies.
+                                std::process::exit(1);
+                            }
+                        }
+                    }
+                };
+                print!("{}", report.summary());
+                println!(
+                    "{} elapsed_ms={} paint_ms={paint_ms:.3}",
+                    stats.summary_line(),
+                    lived.as_millis()
+                );
+                if !report.is_ok() {
+                    std::process::exit(1);
+                }
+                return Ok(());
             }
         }
         Some("--launch") => {

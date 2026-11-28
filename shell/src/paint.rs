@@ -13,6 +13,7 @@
 //! the loop off the CPU and the commits to one per surface per frame.
 
 use slint::platform::software_renderer::PremultipliedRgbaColor;
+use slint::ComponentHandle;
 
 use aether_ui::render;
 
@@ -67,6 +68,11 @@ impl LayerPainter {
             frames: 0,
             last_paint_ns: 0,
         };
+        // A fresh canvas starts fully transparent, and Slint's window is shared
+        // with any earlier painter (the host reconnects after a compositor
+        // restart), so `draw_if_needed` would skip the render and the surfaces
+        // would come back blank. Request the redraw that fills this canvas.
+        ui.window().request_redraw();
         painter.paint(ui)?;
         Ok(painter)
     }
