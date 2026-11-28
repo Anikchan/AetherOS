@@ -198,10 +198,18 @@ Per frame the backend:
 4. draws shell chrome (Top/Overlay layer surfaces) and windows through the same
    path, so a translucent client buffer shows the frosted backdrop.
 
-Failure policy: if the programs fail to compile, or any pass fails at runtime,
-the surface is composited plainly for that frame and the failure is counted in
-`AETHER_COMPOSITOR_GLASS_STATS`. A broken shader must never take the desktop
-down.
+Failure policy: compilation is decided **per program**, not all-or-nothing
+(2026-11-29). `glass_shader::glass_support` maps the three compile results onto
+a support tier: no composite → no glass pass at all; blur programs missing but
+the composite present → the **composite-only tier**, which draws the same fused
+pass the Minimal tier draws (solid tint, rim highlight, rounded-corner mask) and
+captures no backdrop. The backend reports that once, at start-up, as
+`AETHER_COMPOSITOR_GLASS_DEGRADED: reason=<blur-shaders-unavailable|composite-shader-unavailable>
+tier=<tint-only|none>`, plus `degraded=true` on the program marker and
+`blur=none-degraded` on the per-frame marker. A shader that does not compile
+therefore costs the blur, not the material, and never takes the desktop down. A
+runtime pass failure still composes that surface plainly and is counted in
+`AETHER_COMPOSITOR_GLASS_STATS`.
 
 Damage scope: every frame lands in a different KMS swapchain slot, so a
 whole-surface frost element would repaint the entire window each frame.
@@ -242,9 +250,21 @@ no halo and captures no backdrop at all).
 ```
 
 Compiles and links all three fragment stages against the smithay texture vertex
-stage. On macOS it uses the system OpenGL framework (desktop GLSL 1.20 with the
-ES-only `precision` qualifiers stripped); on Linux it uses `glslangValidator`
-when installed. This proves syntax, declarations and types, not driver behaviour.
+stage, **for every variant the renderer builds** (normal, `NO_ALPHA`,
+`EXTERNAL`, and the `DEBUG_FLAGS` debug copies, with the define marker expanded
+exactly like smithay's `str::replace`). On macOS it uses the system OpenGL
+framework (desktop GLSL 1.20 with the ES-only `precision` qualifiers stripped);
+on Linux it uses `glslangValidator` when installed. This proves syntax,
+declarations, types and the variant expansion, not driver behaviour.
+
+The variant expansion is the part that matters: on 2026-11-29 every glass
+program failed to compile on the device (`ShaderCompileError`, flat panels)
+because the marker token was also mentioned in the shader's prose comments, so
+the renderer injected `#define` lines into the middle of those comments. The old
+check compiled the *unexpanded* source and stayed green; it now expands all
+variants, and `glass_shader::define_marker_is_the_only_mention_of_the_token`
+pins the invariant in `cargo test`. See
+`docs/2026/11/29/results/compositor-glass-degraded.md`.
 
 ## Marker reference (DRM additions)
 
@@ -257,7 +277,10 @@ AETHER_COMPOSITOR_DRM_DEVICE: path=… atomic=true cursor=64x64
 AETHER_COMPOSITOR_DRM_CONNECTOR: name=eDP-1 mode=1920x1080@60000mhz crtc=…
 AETHER_COMPOSITOR_DRM_RENDERER: backend=gles render_formats=<n>
 AETHER_COMPOSITOR_GLASS_SHADER: programs=3 backend=gles shaders=kawase-down,kawase-up,glass-composite
-AETHER_COMPOSITOR_GLASS_SHADER: tier=… blur=dual-kawase|none frosted=<n> frosted_total=<n> damage_px=<n> frost_px=<n> surface_px=<n> backdrop=<WxH>|none backdrop_px=<n> backdrop_union_px=<n>
+AETHER_COMPOSITOR_GLASS_SHADER: programs=1 backend=gles shaders=glass-composite degraded=true tier=tint-only   (a degraded context)
+AETHER_COMPOSITOR_GLASS_DEGRADED: reason=blur-shaders-unavailable|composite-shader-unavailable tier=tint-only|none   (once, at start-up)
+AETHER_COMPOSITOR_GLASS_SHADERLOG: program=… variant=… log=…   (only when a program fails: the driver's glGetShaderInfoLog)
+AETHER_COMPOSITOR_GLASS_SHADER: tier=… blur=dual-kawase|none|none-degraded frosted=<n> frosted_total=<n> damage_px=<n> frost_px=<n> surface_px=<n> backdrop=<WxH>|none backdrop_px=<n> backdrop_union_px=<n>
 AETHER_COMPOSITOR_GLASS_STATS: surfaces=… passes=… textures=… failures=… frosted_px=… surface_px=… backdrop_px=… backdrop_union_px=…
 AETHER_COMPOSITOR_DRM_OUTPUT: connector=eDP-1 mode=1920x1080 refresh_mhz=60000
 AETHER_COMPOSITOR_DRM_VBLANK: n=<frame> time_ms=<t> total=<n>
@@ -297,7 +320,18 @@ Still to be validated on the Dell:
    driver, the dual-Kawase chain's visual result (blur radius, tint, rim
    highlight on the top edge, refraction band at Full tier), and the 60 fps
    budget with three windows (`AETHER_COMPOSITOR_GLASS_SHADER`).
-   `./compositor/scripts/check-shaders.sh` only proves the sources compile.
+   `./compositor/scripts/check-shaders.sh` proves the sources compile in every
+   variant, but not driver behaviour.
+   **2026-11-29:** the softpipe image failed to compile all three programs
+   (`ShaderCompileError`, every panel flat). Root cause and fix:
+   `docs/2026/11/29/results/compositor-glass-degraded.md`. Verify on the next
+   boot that the marker reads `programs=3` and that no
+   `AETHER_COMPOSITOR_GLASS_DEGRADED` line is present; if the effect still
+   degrades, the `AETHER_COMPOSITOR_GLASS_SHADERLOG` line now carries the
+   driver's own GLSL log:
+   ```sh
+   grep -E 'GLASS_SHADER: programs=|GLASS_DEGRADED|GLASS_SHADERLOG' /var/log/aether/compositor.log
+   ```
 9. Damage-scoped frost on the real swapchain: `frosted_px` must stay well below
    `surface_px` across a run (`AETHER_COMPOSITOR_GLASS_STATS`) and no strip may
    show a stale or torn frost after a window drag.

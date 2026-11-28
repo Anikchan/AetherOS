@@ -6,8 +6,9 @@
 // a full damage-region round trip per surface; `glass.rs` keeps the individual
 // pass kinds for the cost model, so the modelled budget stays conservative.
 //
-// See glass_downsample.frag for the renderer contract (`#version 100` is added
-// by smithay, `//_DEFINES_` is replaced with its variant defines).
+// See glass_downsample.frag for the compile contract: no `#version` of our own
+// (the source compiles as GLSL ES 1.00), and the define marker line below is
+// the only place the marker token may appear in this file.
 //
 // Uniforms:
 //   tint        straight-alpha tint colour (18% white/black at Full/Reduced,

@@ -1,7 +1,8 @@
 // P3-T05 dual-Kawase upsample pass (GLES 2.0 / GLSL ES 1.00).
 //
-// See glass_downsample.frag for the renderer contract (`#version 100` is added
-// by smithay, `//_DEFINES_` is replaced with its variant defines).
+// See glass_downsample.frag for the compile contract: no `#version` of our own
+// (the source compiles as GLSL ES 1.00), and the define marker line below is
+// the only place the marker token may appear in this file.
 //
 // Kernel: the 8-tap tent filter of the dual-Kawase "up" phase, sampling the
 // previous (smaller) level and drawing into the next larger one. `sample_step`

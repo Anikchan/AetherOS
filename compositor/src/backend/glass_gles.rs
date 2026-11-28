@@ -64,8 +64,8 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::Resource;
 use smithay::utils::{Buffer, Physical, Point, Rectangle, Scale, Size, Transform};
 
-use crate::glass::{EffectPlan, GlassMaterial};
-use crate::glass_shader::{self, ShaderProgram, ShaderStage, ShaderValue};
+use crate::glass::{EffectPlan, GlassMaterial, GlassTier};
+use crate::glass_shader::{self, GlassSupport, ShaderProgram, ShaderStage, ShaderValue};
 use crate::wm::Rect;
 
 smithay::backend::renderer::element::render_elements! {
@@ -128,10 +128,18 @@ impl Frost {
 }
 
 /// Compiled glass programs plus the counters reported in the DRM markers.
+///
+/// Each program is optional: a context that cannot compile one of them runs
+/// what it has (see [`glass_shader::glass_support`]) instead of losing the
+/// whole material. On the 2026-11-29 softpipe image the three sources failed
+/// to compile and every panel went flat; a degraded context now draws the
+/// fused composite (tint, rim, rounded corners) and reports it once.
 pub struct GlassPasses {
-    down: GlesTexProgram,
-    up: GlesTexProgram,
-    composite: GlesTexProgram,
+    down: Option<GlesTexProgram>,
+    up: Option<GlesTexProgram>,
+    composite: Option<GlesTexProgram>,
+    /// What the context could compile; drives the degraded composition.
+    support: GlassSupport,
     /// 1x1 placeholder bound when the Minimal tier samples no backdrop.
     empty: GlesTexture,
     /// Backdrop texture reused across frames (reallocated only on size change).
@@ -186,11 +194,48 @@ impl std::fmt::Debug for GlassPasses {
 
 impl GlassPasses {
     /// Compile the three glass programs on the renderer's EGL context.
+    ///
+    /// Each program is compiled on its own: the fallback tier is decided from
+    /// the per-program results, so a shader that does not compile costs only
+    /// the passes it feeds. A failing program also prints the driver's
+    /// `glGetShaderInfoLog` (smithay reports compile failures to `tracing`
+    /// only, and the compositor has no subscriber, so the GLSL log would
+    /// otherwise be lost on device).
     pub fn new(renderer: &mut GlesRenderer) -> Result<Self, GlesError> {
+        // Which GLES the device context really is (the compositor requests
+        // ES 2.0 through `EGL_CONTEXT_CLIENT_VERSION`, configless). The shaders
+        // are GLSL ES 1.00, which an ES3 context accepts too, so this only has
+        // to be evidence, not a code path.
+        if let Some(info) = context_info(renderer) {
+            println!("AETHER_COMPOSITOR_GL_CONTEXT: {info}");
+        }
+        let down = compile(renderer, ShaderProgram::KawaseDownsample);
+        let up = compile(renderer, ShaderProgram::KawaseUpsample);
+        let composite = compile(renderer, ShaderProgram::Composite);
+        for (program, result) in [
+            (ShaderProgram::KawaseDownsample, &down),
+            (ShaderProgram::KawaseUpsample, &up),
+            (ShaderProgram::Composite, &composite),
+        ] {
+            if let Err(err) = result {
+                eprintln!(
+                    "aether-compositor: glass {} unavailable: {err:?}",
+                    program.name()
+                );
+                if let Some(log) = shader_log(renderer, program) {
+                    println!(
+                        "AETHER_COMPOSITOR_GLASS_SHADERLOG: program={} {log}",
+                        program.name()
+                    );
+                }
+            }
+        }
+        let support = glass_shader::glass_support(down.is_ok(), up.is_ok(), composite.is_ok());
         Ok(Self {
-            down: compile(renderer, ShaderProgram::KawaseDownsample)?,
-            up: compile(renderer, ShaderProgram::KawaseUpsample)?,
-            composite: compile(renderer, ShaderProgram::Composite)?,
+            down: down.ok(),
+            up: up.ok(),
+            composite: composite.ok(),
+            support,
             empty: renderer.create_buffer(Fourcc::Argb8888, Size::from((1, 1)))?,
             backdrop: None,
             scratch: HashMap::new(),
@@ -209,6 +254,18 @@ impl GlassPasses {
             frame_backdrop_px: 0,
             frame_backdrop_union_px: 0,
         })
+    }
+
+    /// What the context could compile (see [`glass_shader::glass_support`]).
+    pub fn support(&self) -> GlassSupport {
+        self.support
+    }
+
+    /// The one-shot `AETHER_COMPOSITOR_GLASS_DEGRADED` marker for this context,
+    /// `None` when every program compiled. The caller prints it once, at
+    /// start-up.
+    pub fn degraded_marker(&self) -> Option<String> {
+        glass_shader::degraded_marker(self.support)
     }
 
     /// Reset the per-frame area counters and return the previous frame's
@@ -265,6 +322,11 @@ impl GlassPasses {
         scale: f64,
         output_size: (i32, i32),
     ) -> Option<Backdrop> {
+        // Only the blur chain samples the backdrop. A degraded context draws
+        // the filled composite, so a wallpaper pass here would be pure cost.
+        if !self.support.blurs() {
+            return None;
+        }
         let region = union_region(surfaces, scale, output_size)?;
         let halo = glass_shader::halo_px(&glass_shader::physical_material(material, scale));
         let scoped = glass_shader::backdrop_regions(surfaces, damage, scale, halo, output_size);
@@ -314,6 +376,11 @@ impl GlassPasses {
     /// ([`crate::glass_shader::frost_region_scaled`]), so an idle strip costs a
     /// strip-sized blur. Returns `None` when the surface has no damage this
     /// frame, GL failed, or the surface has no visible area.
+    ///
+    /// A context that could not compile the blur programs (or the whole chain)
+    /// runs [`glass_shader::degraded_stages`] instead: the same fused composite
+    /// pass the Minimal tier uses, which carries the tint, the rim highlight
+    /// and the rounded corners without sampling a backdrop.
     #[allow(clippy::too_many_arguments)]
     pub fn frost(
         &mut self,
@@ -329,6 +396,16 @@ impl GlassPasses {
         if surface.w <= 0 || surface.h <= 0 {
             return None;
         }
+        // Degraded: the blur programs are missing, so the surface falls back to
+        // the filled composite. The Minimal material is what that pass expects
+        // (a solid panel, no backdrop sample, no refraction band).
+        let degraded = !self.support.blurs();
+        let material_owned = if degraded {
+            GlassMaterial::for_tier(GlassTier::Minimal)
+        } else {
+            *material
+        };
+        let material = &material_owned;
         // A blur tier without a captured backdrop (capture failed this frame)
         // falls back to plain composition: the fill path would sample the
         // placeholder and paint a wrong colour.
@@ -406,8 +483,11 @@ impl GlassPasses {
             h: output_rect.size.h,
         };
         let logical_region = shader_region;
-        let stages =
-            glass_shader::shader_stages(&physical_material, plan, logical_surface, logical_region);
+        let stages = if degraded {
+            glass_shader::degraded_stages(logical_surface, logical_region)
+        } else {
+            glass_shader::shader_stages(&physical_material, plan, logical_surface, logical_region)
+        };
 
         // The chain reuses pooled offscreen targets, so a steady-state frame
         // allocates nothing. `owned` tracks the scratch texture currently being
@@ -422,7 +502,16 @@ impl GlassPasses {
                     return None;
                 }
             };
-            let program = self.program(stage.program);
+            let Some(program) = self.program(stage.program) else {
+                // Cannot happen for a stage list `glass_support` produced, but a
+                // missing program must degrade, not panic.
+                self.failures += 1;
+                eprintln!(
+                    "aether-compositor: glass {} program unavailable",
+                    stage.program.name()
+                );
+                return None;
+            };
             if let Err(err) = draw_pass(
                 renderer,
                 program,
@@ -481,11 +570,11 @@ impl GlassPasses {
         )
     }
 
-    fn program(&self, program: ShaderProgram) -> &GlesTexProgram {
+    fn program(&self, program: ShaderProgram) -> Option<&GlesTexProgram> {
         match program {
-            ShaderProgram::KawaseDownsample => &self.down,
-            ShaderProgram::KawaseUpsample => &self.up,
-            ShaderProgram::Composite => &self.composite,
+            ShaderProgram::KawaseDownsample => self.down.as_ref(),
+            ShaderProgram::KawaseUpsample => self.up.as_ref(),
+            ShaderProgram::Composite => self.composite.as_ref(),
         }
     }
 
@@ -579,6 +668,134 @@ fn compile(
         })
         .collect();
     renderer.compile_custom_texture_shader(program.source(), &uniforms)
+}
+
+/// The `#define` sets smithay's `texture_program` compiles for every custom
+/// texture shader, plus the debug copy of each (`DEBUG_FLAGS` added).
+const SHADER_VARIANTS: [(&str, &[&str]); 3] = [
+    ("normal", &[]),
+    ("NO_ALPHA", &["NO_ALPHA"]),
+    ("EXTERNAL", &["EXTERNAL"]),
+];
+
+/// `GL_VERSION` / `GL_SHADING_LANGUAGE_VERSION` / vendor / renderer of the
+/// live context, as one marker field list (spaces become `_` so the marker
+/// stays on one line and greps cleanly).
+///
+/// The device log for the 2026-11-29 softpipe image could not say whether the
+/// context was GLES2 or GLES3, which is the first question a shader failure
+/// raises; this answers it once per boot.
+fn context_info(renderer: &mut GlesRenderer) -> Option<String> {
+    use smithay::backend::renderer::gles::ffi;
+
+    fn gl_string(gl: &ffi::Gles2, name: ffi::types::GLenum) -> String {
+        unsafe {
+            let pointer = gl.GetString(name);
+            if pointer.is_null() {
+                return "unknown".to_string();
+            }
+            let mut length = 0;
+            while *pointer.add(length) != 0 {
+                length += 1;
+            }
+            let bytes = std::slice::from_raw_parts(pointer as *const u8, length);
+            String::from_utf8_lossy(bytes).replace(' ', "_")
+        }
+    }
+
+    renderer
+        .with_context(|gl| {
+            format!(
+                "version={} shading={} vendor={} renderer={}",
+                gl_string(gl, ffi::VERSION),
+                gl_string(gl, ffi::SHADING_LANGUAGE_VERSION),
+                gl_string(gl, ffi::VENDOR),
+                gl_string(gl, ffi::RENDERER),
+            )
+        })
+        .ok()
+}
+
+/// Re-compile `program` the way smithay does and return the driver's log for
+/// the first variant that fails.
+///
+/// smithay reports a GLSL compile failure with `tracing::error!("[GL] …")` and
+/// the compositor installs no `tracing` subscriber, so on device only the bare
+/// `ShaderCompileError` survives. This probe reproduces the same three variants
+/// (the define marker substituted exactly like `texture_program` does, i.e.
+/// *all* occurrences) and captures `glGetShaderInfoLog` into
+/// `AETHER_COMPOSITOR_GLASS_SHADERLOG`, so the next failure names its line.
+fn shader_log(renderer: &mut GlesRenderer, program: ShaderProgram) -> Option<String> {
+    use smithay::backend::renderer::gles::ffi;
+
+    let source = program.source();
+    renderer
+        .with_context(|gl| unsafe {
+            for (name, defines) in SHADER_VARIANTS {
+                for debug in [false, true] {
+                    let mut defines = defines.to_vec();
+                    if debug {
+                        defines.push("DEBUG_FLAGS");
+                    }
+                    // `texture_program` substitutes with `str::replace`, i.e.
+                    // at every occurrence of the marker token.
+                    let replacement: String = defines
+                        .iter()
+                        .map(|define| format!("#define {define}\n"))
+                        .collect();
+                    let expanded = source.replace("//_DEFINES_", &replacement);
+                    let shader = gl.CreateShader(ffi::FRAGMENT_SHADER);
+                    if shader == 0 {
+                        return Some(format!("variant={name} create-shader-failed"));
+                    }
+                    let pointer = expanded.as_ptr();
+                    gl.ShaderSource(
+                        shader,
+                        1,
+                        &pointer as *const *const u8 as *const *const ffi::types::GLchar,
+                        &(expanded.len() as ffi::types::GLint) as *const _,
+                    );
+                    gl.CompileShader(shader);
+                    let mut status = ffi::FALSE as ffi::types::GLint;
+                    gl.GetShaderiv(shader, ffi::COMPILE_STATUS, &mut status as *mut _);
+                    let failed = status == ffi::FALSE as ffi::types::GLint;
+                    let mut log = String::new();
+                    if failed {
+                        let mut length = 0 as ffi::types::GLsizei;
+                        gl.GetShaderiv(shader, ffi::INFO_LOG_LENGTH, &mut length as *mut _);
+                        let mut buffer = vec![0 as ffi::types::GLchar; length.max(1) as usize];
+                        let mut written = 0 as ffi::types::GLsizei;
+                        gl.GetShaderInfoLog(
+                            shader,
+                            buffer.len() as ffi::types::GLsizei,
+                            &mut written as *mut _,
+                            buffer.as_mut_ptr(),
+                        );
+                        let bytes: Vec<u8> = buffer
+                            .iter()
+                            .map(|byte| *byte as u8)
+                            .take_while(|byte| *byte != 0)
+                            .collect();
+                        log = String::from_utf8_lossy(&bytes).into_owned();
+                    }
+                    gl.DeleteShader(shader);
+                    if failed {
+                        let variant = if debug {
+                            format!("debug-{name}")
+                        } else {
+                            name.to_string()
+                        };
+                        return Some(format!(
+                            "variant={variant} log={}",
+                            log.trim().replace('\n', " | ")
+                        ));
+                    }
+                }
+            }
+            None
+        })
+        .ok()
+        .flatten()
 }
 
 /// Translate one stage's neutral uniforms into smithay's GL uniforms.

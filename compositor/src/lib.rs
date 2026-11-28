@@ -68,6 +68,10 @@
 //!          `AETHER_COMPOSITOR_GLASS_GPU_PROFILE: name=… measured=false …`,
 //!          `AETHER_COMPOSITOR_GLASS_PLAN: tier=… windows=… passes=… est_ms=…`,
 //!          `AETHER_COMPOSITOR_GLASS_SHADER: tier=… frosted=… …`,
+//!          `AETHER_COMPOSITOR_GLASS_DEGRADED: reason=… tier=…` (once, when a
+//!          shader did not compile and the renderer fell back to the composite),
+//!          `AETHER_COMPOSITOR_GLASS_SHADERLOG: program=… variant=… log=…`
+//!          (only on a compile failure: the driver's `glGetShaderInfoLog`),
 //!          `AETHER_COMPOSITOR_GLASS_STATS: surfaces=… passes=… failures=…`,
 //!          `AETHER_COMPOSITOR_FRAME: n=… damage_px=… frost_px=… backdrop_px=… tier=… est_ms=…`,
 //!          `AETHER_COMPOSITOR_FRAME_CALLBACKS: n=…`,

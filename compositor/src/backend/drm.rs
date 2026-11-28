@@ -96,6 +96,7 @@ use smithay::wayland::socket::ListeningSocketSource;
 use crate::backend::glass_gles::{Backdrop, DrmRenderElement, GlassPasses};
 use crate::backend::layer_location;
 use crate::glass_shader;
+use crate::glass_shader::GlassSupport;
 use crate::{
     AetherCompositor, ClientState, Frame, GlassSurface, LayerSurfaceEntry, Rect, WindowId,
 };
@@ -476,12 +477,30 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
     );
 
     // P3-T05: compile the glass programs once, on this EGL context. Failure is
-    // non-fatal: the compositor keeps running without the glass passes.
+    // non-fatal: the renderer degrades to the passes that did compile (see
+    // `glass_shader::glass_support`) and reports it once, right here.
     let glass = match GlassPasses::new(&mut renderer) {
         Ok(glass) => {
-            println!(
-                "AETHER_COMPOSITOR_GLASS_SHADER: programs=3 backend=gles shaders=kawase-down,kawase-up,glass-composite"
-            );
+            let support = glass.support();
+            let (programs, shaders) = match support {
+                GlassSupport::Full => (3, "kawase-down,kawase-up,glass-composite"),
+                GlassSupport::TintOnly => (1, "glass-composite"),
+                GlassSupport::None => (0, "none"),
+            };
+            if support == GlassSupport::Full {
+                println!(
+                    "AETHER_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders}"
+                );
+            } else {
+                println!(
+                    "AETHER_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders} degraded=true tier={}",
+                    support.tier_name()
+                );
+            }
+            // Once, at start-up: the effect degraded instead of disappearing.
+            if let Some(marker) = glass.degraded_marker() {
+                println!("{marker}");
+            }
             Some(glass)
         }
         Err(err) => {
@@ -696,8 +715,14 @@ impl DrmBackend {
 
         // P3-T05/P3-T06: capture the backdrop once per frame, over the
         // damage-scoped strips of the glass surfaces (not their whole union).
-        // The Minimal tier needs no backdrop (fill mode).
-        let backdrop = if direct || !glass_shader::tier_blurs(tier) {
+        // The Minimal tier needs no backdrop (fill mode), and neither does a
+        // degraded context: `glass.backdrop` refuses to run without the blur.
+        let blur_available = self
+            .glass
+            .as_ref()
+            .map(|glass| glass.support().blurs())
+            .unwrap_or(false);
+        let backdrop = if direct || !glass_shader::tier_blurs(tier) || !blur_available {
             None
         } else {
             let background = collect_layers(
@@ -743,14 +768,19 @@ impl DrmBackend {
                 .filter(|element| matches!(element, DrmRenderElement::Frost(_)))
                 .count();
             if let Some(glass) = self.glass.as_ref() {
+                // A degraded context runs the filled composite, so it reports
+                // `blur=none-degraded` even at the Full tier.
+                let blur = if !glass.support().blurs() {
+                    "none-degraded"
+                } else if glass_shader::tier_blurs(tier) {
+                    "dual-kawase"
+                } else {
+                    "none"
+                };
                 println!(
                     "AETHER_COMPOSITOR_GLASS_SHADER: tier={} blur={} frosted={} frosted_total={} damage_px={} frost_px={} surface_px={} backdrop={} backdrop_px={} backdrop_union_px={}",
                     tier.name(),
-                    if glass_shader::tier_blurs(tier) {
-                        "dual-kawase"
-                    } else {
-                        "none"
-                    },
+                    blur,
                     frosted,
                     glass.surfaces,
                     frame.damage_pixels,

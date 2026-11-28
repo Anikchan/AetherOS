@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
 # Compile-check the glass shader sources (P3-T05) without a GPU device.
 #
-# The shaders are GLSL ES 1.00 fragment stages (`#version 100` is added by
-# smithay, `//_DEFINES_` is replaced with its variant defines). This script
-# strips the ES-only `precision` qualifiers and the define marker, then:
+# The shaders are GLSL ES 1.00 fragment stages with no `#version` of their own
+# (smithay 0.7.0 never adds one; an unversioned source compiles as 100). Each
+# carry a single define-marker line that the renderer substitutes with variant
+# `#define`s - and it substitutes with a *replace-all* of the literal token, so
+# this script builds every variant the renderer builds (normal, NO_ALPHA,
+# EXTERNAL and the DEBUG_FLAGS debug copy). That expansion is the check that
+# matters: on 2026-11-29 the marker token was also mentioned in the prose
+# comments, the renderer injected `#define`s into the middle of those comments
+# and every glass program failed to compile on the device, while a
+# non-expanded compile check stayed green.
 #
-# - on macOS, compiles and links each fragment stage against the smithay
-#   texture vertex shader with the system OpenGL framework (desktop GLSL 1.20,
-#   which shares the `varying` / `texture2D` syntax used here);
-# - on Linux, uses `glslangValidator -S frag` when it is installed;
-# - otherwise reports SKIP (it never fails the build for a missing tool).
+# On macOS it strips the ES-only `precision` qualifiers and compiles/links each
+# fragment stage against the smithay texture vertex shader with the system
+# OpenGL framework (desktop GLSL 1.20, which shares the `varying` /
+# `texture2D` syntax used here); on Linux it uses `glslangValidator -S frag`
+# when installed; otherwise it reports SKIP (it never fails for a missing tool).
 #
 # It validates syntax, declarations and types. It does *not* prove the shaders
 # run on the target GPU: see compositor/README.md, "Hardware-gated validation".
@@ -67,6 +74,36 @@ static char *desktopize(const char *src) {
   return out;
 }
 
+/* smithay's `texture_program` substitutes the define marker with
+ * `str::replace`, i.e. at *every* occurrence of the literal token. Mirror that
+ * exactly, so a second mention of the token (even inside a comment) is caught
+ * here instead of on the device. */
+#define MARKER "//_DEFINES_"
+static char *expand(const char *src, const char *defines) {
+  size_t marker = strlen(MARKER);
+  size_t grown = strlen(src) + strlen(defines) * 8 + 1;
+  char *out = calloc(1, grown);
+  const char *rest = src;
+  for (;;) {
+    const char *hit = strstr(rest, MARKER);
+    if (!hit) { strcat(out, rest); break; }
+    size_t head = (size_t)(hit - rest);
+    strncat(out, rest, head);
+    strcat(out, defines);
+    rest = hit + marker;
+  }
+  return out;
+}
+
+/* The variant #define sets smithay compiles for every custom texture shader. */
+static const char *VARIANTS[][2] = {
+    {"normal", ""},
+    {"NO_ALPHA", "#define NO_ALPHA\n"},
+    {"EXTERNAL", "#define EXTERNAL\n"},
+    {"DEBUG_FLAGS", "#define DEBUG_FLAGS\n"},
+    {"NO_ALPHA+DEBUG_FLAGS", "#define NO_ALPHA\n#define DEBUG_FLAGS\n"},
+};
+
 static GLuint compile(GLenum type, const char *src, const char *name) {
   GLuint shader = glCreateShader(type);
   glShaderSource(shader, 1, &src, NULL);
@@ -106,18 +143,24 @@ int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     char *src = desktopize(slurp(argv[i]));
     GLuint vs = compile(GL_VERTEX_SHADER, vert, "texture.vert (smithay)");
-    GLuint fs = compile(GL_FRAGMENT_SHADER, src, argv[i]);
-    GLuint prog = glCreateProgram();
-    glAttachShader(prog, vs);
-    glAttachShader(prog, fs);
-    glBindAttribLocation(prog, 0, "vert");
-    glLinkProgram(prog);
-    GLint ok = 0;
-    glGetProgramiv(prog, GL_LINK_STATUS, &ok);
-    char log[8192] = {0};
-    glGetProgramInfoLog(prog, sizeof(log) - 1, NULL, log);
-    printf("%-44s %s%s%s\n", "  link", ok ? "OK" : "FAIL", log[0] ? " :: " : "", log);
-    if (!ok) { failures++; }
+    for (size_t v = 0; v < sizeof(VARIANTS) / sizeof(VARIANTS[0]); v++) {
+      char label[512];
+      snprintf(label, sizeof(label), "%s [%s]", argv[i], VARIANTS[v][0]);
+      char *variant = expand(src, VARIANTS[v][1]);
+      GLuint fs = compile(GL_FRAGMENT_SHADER, variant, label);
+      GLuint prog = glCreateProgram();
+      glAttachShader(prog, vs);
+      glAttachShader(prog, fs);
+      glBindAttribLocation(prog, 0, "vert");
+      glLinkProgram(prog);
+      GLint ok = 0;
+      glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+      char log[8192] = {0};
+      glGetProgramInfoLog(prog, sizeof(log) - 1, NULL, log);
+      printf("%-44s %s%s%s\n", "  link", ok ? "OK" : "FAIL", log[0] ? " :: " : "", log);
+      if (!ok) { failures++; }
+      free(variant);
+    }
     free(src);
   }
   printf(failures ? "RESULT: %d failure(s)\n" : "RESULT: all glass shaders compile\n", failures);
@@ -128,11 +171,23 @@ EOF
   "$tmp/check" "${shaders[@]}"
 elif command -v glslangValidator >/dev/null 2>&1; then
   for shader in "${shaders[@]}"; do
-    # glslang wants `#version 100` and the `//_DEFINES_` marker resolved.
-    tmp_shader="$(mktemp)"
-    { echo "#version 100"; sed -e 's|^//_DEFINES_$||' "$shader"; } > "$tmp_shader"
-    glslangValidator -S frag "$tmp_shader" || exit 1
-    rm -f "$tmp_shader"
+    # glslang wants `#version 100`; build every variant smithay builds, so a
+    # define marker that is also mentioned in prose fails here.
+    for defines in "" "#define NO_ALPHA" "#define EXTERNAL" "#define DEBUG_FLAGS"; do
+      tmp_shader="$(mktemp)"
+      {
+        echo "#version 100"
+        # replace *all* occurrences of the marker, exactly like `str::replace`
+        awk -v repl="$defines" '{
+          while ((i = index($0, "//_DEFINES_")) > 0) {
+            $0 = substr($0, 1, i - 1) repl substr($0, i + 11)
+          }
+          print
+        }' "$shader"
+      } > "$tmp_shader"
+      glslangValidator -S frag "$tmp_shader" || exit 1
+      rm -f "$tmp_shader"
+    done
   done
   echo "RESULT: all glass shaders compile"
 else

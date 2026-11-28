@@ -90,6 +90,20 @@ if [ "$selftest" -eq 1 ]; then
   "$0" --grade "$script_dir/fixtures/kms-minimal-tier.log" --tier minimal >/dev/null 2>&1 \
     && say "selftest OK   : minimal-tier fixture scored PASS" \
     || { say "selftest FAIL : minimal-tier fixture should score PASS"; status=1; }
+  # A context whose blur shaders did not compile must score PASS through the
+  # degraded path (not the old "flat panels" behaviour): composite-only
+  # programs, the GLASS_DEGRADED marker and no backdrop capture.
+  if graded="$("$0" --grade "$script_dir/fixtures/kms-degraded-tier.log" --tier full 2>&1)"; then
+    if printf '%s' "$graded" | grep -q "GLASS_DEGRADED"; then
+      say "selftest OK   : degraded fixture scored PASS on the composite-only path"
+    else
+      say "selftest FAIL : degraded fixture passed without grading the GLASS_DEGRADED marker"
+      status=1
+    fi
+  else
+    say "selftest FAIL : a degraded log (blur shaders unavailable) should score PASS"
+    status=1
+  fi
   broken="$(mktemp)"
   sed -e 's/failures=0/failures=2/' -e 's/AETHER_COMPOSITOR_DRM_VBLANK:/DRM_VBLANK_MISSING:/g' \
     "$script_dir/fixtures/kms-full-tier.log" >"$broken"
@@ -313,11 +327,21 @@ grade_common() {
     warn "$label: no key/button seen — move the pointer and press a key during the run to cover this"
   fi
 
-  # 5. Glass programs.
-  if contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: programs=3"; then
+  # 5. Glass programs. A context that could not compile the blur shaders must
+  #    degrade instead of going flat (2026-11-29): the DEGRADED marker names the
+  #    reason and the tier, and the composite (tint, rim, rounded corners) still
+  #    runs. A degraded run is a WARN here - it is correct behaviour, but a
+  #    hardware boot should compile all three programs.
+  if contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason="; then
+    if contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: programs=1 backend=gles shaders=glass-composite degraded=true"; then
+      warn "$label: glass degraded, not flat ($(grep -m1 'GLASS_DEGRADED' "$log"))"
+    else
+      fail "$label: GLASS_DEGRADED without the composite-only program marker"
+    fi
+  elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: programs=3"; then
     pass "$label: glass programs compiled (3: kawase-down, kawase-up, glass-composite)"
   elif contains "$log" "glass shaders unavailable"; then
-    fail "$label: glass shaders failed to compile ($(grep -m1 'glass shaders unavailable' "$log"))"
+    fail "$label: glass shaders failed to compile and did not degrade ($(grep -m1 'glass shaders unavailable' "$log"))"
   else
     fail "$label: no GLASS_SHADER programs marker"
   fi
@@ -333,7 +357,10 @@ grade_common() {
   else
     fail "$label: EFFECT_TIER: $expected_tier missing"
   fi
-  if contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier=$expected_tier $expected_blur"; then
+  if contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason=" && \
+     contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier=$expected_tier blur=none-degraded"; then
+    warn "$label: per-frame glass runs the filled composite (blur=none-degraded)"
+  elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier=$expected_tier $expected_blur"; then
     pass "$label: per-frame glass passes use $expected_blur"
   elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier="; then
     fail "$label: per-frame glass tier/blur do not match $expected_tier / $expected_blur"
@@ -381,6 +408,7 @@ grade_common() {
 
   # 8. Damage-scoped backdrop capture: the wallpaper pass only rasterises the
   #    strips the frost chain samples, not the whole union of glass surfaces.
+  #    A degraded context captures nothing at all (no blur to feed).
   local shader_frame bpx bunion
   shader_frame="$(grep -m1 'AETHER_COMPOSITOR_GLASS_SHADER: tier=' "$log" || true)"
   if [ -z "$shader_frame" ]; then
@@ -390,6 +418,12 @@ grade_common() {
     bunion="$(printf '%s' "$shader_frame" | sed -n 's/.*[ ]backdrop_union_px=\([0-9]*\).*/\1/p')"
     if [ -z "$bpx" ] || [ -z "$bunion" ]; then
       warn "$label: no backdrop_px/backdrop_union_px counters (compositor built before the damage-scoped capture?)"
+    elif contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason="; then
+      if [ "${bpx:-1}" -eq 0 ] && [ "${bunion:-1}" -eq 0 ]; then
+        pass "$label: no backdrop capture while degraded (nothing to blur)"
+      else
+        fail "$label: degraded glass still captured backdrop px (backdrop_px=$bpx)"
+      fi
     elif [ "$expected_blur" = "blur=none" ]; then
       if [ "${bpx:-1}" -eq 0 ]; then
         pass "$label: no backdrop capture at $expected_tier (fill mode, backdrop_px=0)"

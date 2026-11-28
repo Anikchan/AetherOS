@@ -23,6 +23,14 @@
 //! [`PassKind::Shadow`] has no program yet: the drop shadow is drawn by the
 //! shell's decorated surfaces, so the DRM compositor does not synthesise one.
 //!
+//! **Degradation:** compiling is a per-program decision, not an all-or-nothing
+//! one (2026-11-29). [`glass_support`] maps the three compile results onto
+//! [`GlassSupport`]: no composite → no glass, blur programs missing → the
+//! [composite-only tier](degraded_stages) with a solid tint, the rim highlight
+//! and the rounded corners ([`degraded_marker`] reports it once). A shader that
+//! fails to compile therefore costs the blur, not the whole material, and never
+//! the desktop.
+//!
 //! The blur is *damage-based*: every stage runs at the size of the surface's
 //! damaged region (the union of the frame damage clipped to the surface), so an
 //! idle strip repaint costs a strip-sized blur, matching the design rule in D1
@@ -550,6 +558,89 @@ pub fn shader_stages(
         }
     }
     stages
+}
+
+/// What the EGL context can actually draw, from the programs that compiled.
+///
+/// The fused composite pass is what carries the material (saturation, tint,
+/// rim highlight, rounded-corner mask); the two Kawase programs only feed it a
+/// blurred backdrop. So a context that compiled the composite and nothing else
+/// still draws a usable glass panel, while a context without the composite has
+/// no glass pass at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GlassSupport {
+    /// Blur programs and composite: the full chain.
+    Full,
+    /// Composite only: tint, rim and rounded corners, no backdrop blur.
+    TintOnly,
+    /// No glass program at all: plain composition.
+    None,
+}
+
+impl GlassSupport {
+    /// Tier name reported in the degraded marker and the DRM glass markers.
+    pub fn tier_name(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::TintOnly => "tint-only",
+            Self::None => "none",
+        }
+    }
+
+    /// True only when the context can run the backdrop blur.
+    pub fn blurs(self) -> bool {
+        self == Self::Full
+    }
+}
+
+/// Resolve what the renderer can draw from the per-program compile results.
+///
+/// `down`/`up` are the two Kawase programs, `composite` the fused material
+/// pass. This is the whole fallback decision, kept pure so it unit-tests
+/// without a GPU: a failing blur program must cost only the blur, and a
+/// failing composite must cost only the glass — never the desktop.
+pub fn glass_support(down: bool, up: bool, composite: bool) -> GlassSupport {
+    if !composite {
+        GlassSupport::None
+    } else if down && up {
+        GlassSupport::Full
+    } else {
+        GlassSupport::TintOnly
+    }
+}
+
+/// The one-shot `AETHER_COMPOSITOR_GLASS_DEGRADED` marker for a degraded
+/// context, `None` when the full chain compiled.
+pub fn degraded_marker(support: GlassSupport) -> Option<String> {
+    let reason = match support {
+        GlassSupport::Full => return None,
+        GlassSupport::TintOnly => "blur-shaders-unavailable",
+        GlassSupport::None => "composite-shader-unavailable",
+    };
+    Some(format!(
+        "AETHER_COMPOSITOR_GLASS_DEGRADED: reason={reason} tier={}",
+        support.tier_name()
+    ))
+}
+
+/// Stage list a degraded context runs for one surface region.
+///
+/// This is the fused composite pass on its own, exactly as the Minimal tier
+/// draws it (`fill = 1`): a solid 92 % panel with the rim highlight and the
+/// rounded-corner mask, and it samples no backdrop. It deliberately uses the
+/// Minimal material: the Full/Reduced materials tint a *blurred* backdrop by
+/// 18 %, which is invisible over flat wallpaper, whereas the Minimal panel is
+/// opaque enough to read as glass without one. No Kawase stage is planned, so
+/// a degraded frame needs no backdrop capture either.
+pub fn degraded_stages(surface: Rect, region: Rect) -> Vec<ShaderStage> {
+    debug_assert!(region.w > 0 && region.h > 0, "empty damage region");
+    let material = GlassMaterial::for_tier(GlassTier::Minimal);
+    vec![ShaderStage {
+        program: ShaderProgram::Composite,
+        kind: PassKind::Composite,
+        size: (region.w, region.h),
+        uniforms: composite_uniforms(&material, surface, region),
+    }]
 }
 
 /// True when the tier draws a backdrop blur at all (Full and Reduced).
@@ -1289,6 +1380,122 @@ mod tests {
         assert_eq!(scaled.tint, material.tint);
         // Scale 1 is the identity.
         assert_eq!(physical_material(&material, 1.0), material);
+    }
+
+    #[test]
+    fn define_marker_is_the_only_mention_of_the_token() {
+        // smithay substitutes the marker with a *replace-all* of the literal
+        // token (`gles/shaders/mod.rs`, `texture_program`), once per variant
+        // (normal / NO_ALPHA / EXTERNAL) and again for the debug variants. A
+        // second mention - even inside a comment - gets a `#define` line
+        // injected there, which terminates the comment and dumps its remainder
+        // into the program as code. That is a `ShaderCompileError` on every
+        // driver (the 2026-11-29 softpipe root cause), so the marker must be
+        // exactly one bare line.
+        for program in ShaderProgram::all() {
+            let mentions: Vec<&str> = program
+                .source()
+                .lines()
+                .filter(|line| line.contains("//_DEFINES_"))
+                .map(str::trim)
+                .collect();
+            assert_eq!(
+                mentions,
+                vec!["//_DEFINES_"],
+                "{} must mention the define-marker token exactly once, alone on its line",
+                program.name()
+            );
+        }
+    }
+
+    #[test]
+    fn define_marker_precedes_the_first_declaration() {
+        // The injected `#define`s are only in effect for what follows them, and
+        // the renderer's variant logic relies on them covering the whole body.
+        for program in ShaderProgram::all() {
+            let source = program.source();
+            let marker = source.find("//_DEFINES_").expect("marker");
+            let first_declaration = ["precision ", "uniform ", "varying "]
+                .iter()
+                .filter_map(|needle| source.find(needle))
+                .min()
+                .expect("a declaration");
+            assert!(
+                marker < first_declaration,
+                "{} must place the define marker before its first declaration",
+                program.name()
+            );
+        }
+    }
+
+    #[test]
+    fn a_failed_blur_program_degrades_to_the_tint_pass() {
+        // Fake compile results: what a context that could not build the Kawase
+        // programs at all would report to the renderer.
+        assert_eq!(glass_support(true, true, true), GlassSupport::Full);
+        assert_eq!(glass_support(false, true, true), GlassSupport::TintOnly);
+        assert_eq!(glass_support(true, false, true), GlassSupport::TintOnly);
+        assert_eq!(glass_support(false, false, true), GlassSupport::TintOnly);
+        // Without the composite there is no glass pass to run at all - but the
+        // decision is still "plain composition", never an error.
+        assert_eq!(glass_support(true, true, false), GlassSupport::None);
+        assert_eq!(glass_support(false, true, false), GlassSupport::None);
+        assert_eq!(glass_support(false, false, false), GlassSupport::None);
+        // Only the full chain blurs, so a degraded frame never captures a
+        // backdrop.
+        assert!(GlassSupport::Full.blurs());
+        assert!(!GlassSupport::TintOnly.blurs());
+        assert!(!GlassSupport::None.blurs());
+    }
+
+    #[test]
+    fn degraded_marker_names_the_reason_and_the_tier_once() {
+        assert_eq!(degraded_marker(GlassSupport::Full), None);
+        assert_eq!(
+            degraded_marker(GlassSupport::TintOnly).as_deref(),
+            Some(
+                "AETHER_COMPOSITOR_GLASS_DEGRADED: reason=blur-shaders-unavailable tier=tint-only"
+            )
+        );
+        assert_eq!(
+            degraded_marker(GlassSupport::None).as_deref(),
+            Some("AETHER_COMPOSITOR_GLASS_DEGRADED: reason=composite-shader-unavailable tier=none")
+        );
+    }
+
+    #[test]
+    fn degraded_stages_are_the_filled_composite_without_a_blur() {
+        let stages = degraded_stages(surface(), DAMAGE);
+        assert_eq!(stages.len(), 1, "no Kawase stage is planned");
+        assert_eq!(blur_stages(&stages), 0);
+        let stage = &stages[0];
+        assert_eq!(stage.program, ShaderProgram::Composite);
+        assert_eq!(stage.kind, PassKind::Composite);
+        assert_eq!(stage.size, (DAMAGE.w, DAMAGE.h));
+        let value = |name: &str| {
+            stage
+                .uniforms
+                .iter()
+                .find(|uniform| uniform.name == name)
+                .unwrap()
+                .value
+        };
+        // Solid 92 % panel: no backdrop sample, no refraction displacement.
+        assert_eq!(value("fill"), ShaderValue::Float(1.0));
+        assert_eq!(value("refraction"), ShaderValue::Float(0.0));
+        assert_eq!(value("tint"), ShaderValue::Vec4(0.97, 0.97, 0.98, 0.92));
+        assert_eq!(value("surface"), ShaderValue::Vec2(1152.0, 648.0));
+        assert_eq!(
+            value("region"),
+            ShaderValue::Vec4(64.0, 128.0, 512.0, 256.0)
+        );
+        // The rim and the rounded corners - everything the material needs from
+        // the composite - survive the degradation.
+        assert_eq!(value("edge"), ShaderValue::Vec4(1.0, 0.20, 0.0, 18.0));
+        // It is exactly the Minimal tier's stage list, i.e. a path the Minimal
+        // tier already exercises end to end.
+        let (material, plan, surface, region) = resolved(GlassTier::Minimal);
+        assert_eq!(stages, shader_stages(&material, &plan, surface, region));
     }
 
     #[test]
