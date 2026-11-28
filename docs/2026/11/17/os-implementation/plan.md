@@ -333,6 +333,19 @@ resume without duplication.
   `LIBRARY_PATH=$(brew --prefix)/lib` (the compositor needs xkbcommon).
   Remaining P8/P9/P10 tasks require the live image, RAUC, hardware, or the
   30-day dogfood period.
+- 2026-11-29: **S-dev (installer)** P8-T04 bootloader install plan in
+  `installer/src/bootloader.rs`: `boot-plan` prints the exact commands for UEFI
+  (ESP writes, menu, `efibootmgr --create`, read-back; GRUB by default because
+  that is what the shipped image boots, systemd-boot selectable) and for legacy
+  BIOS (`grub-install --target=i386-pc` plus a deterministic `grub.cfg` that
+  chainloads Windows). Nine ambiguity refusals with tests, and a `guard()` that
+  rejects BootOrder writes, Windows-entry deletion and unverified NVRAM writes.
+  `disk.rs` now reads `lsblk` `PTTYPE` so MBR disks are not reported as GPT.
+  Verified: `cargo test -p aether-installer` 73 tests green (52 lib + 13 boot
+  plan + 3 fuzz + 5 LUKS), clippy clean for the new module, dry-run transcripts
+  in evidence. Hardware-gated: INS-AC-04 and INS-AC-09 (live image on the real
+  machines). Evidence:
+  `docs/2026/11/29/results/installer-p8-t04-bootloader-plan.md`.
 - 2026-11-29: **S-dev (subagent)** P9-T05 checksums in `update/`: streamed
   SHA-256 (64 KiB chunks), GNU `SHA256SUMS` sidecar create/verify that the
   `os-build` script can also verify, a read-only `plan_update` gate (manifest +
