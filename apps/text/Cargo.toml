@@ -20,3 +20,4 @@ encoding_rs = "0.8"
 
 [dev-dependencies]
 i-slint-backend-testing = "1.19.0"
+aether-app-window-harness = { path = "../window-harness" }

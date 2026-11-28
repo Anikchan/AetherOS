@@ -25,6 +25,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
+name = "aether-app-window-harness"
+version = "0.1.0"
+
+[[package]]
 name = "aether-archive"
 version = "0.1.0"
 dependencies = [
@@ -58,6 +62,7 @@ dependencies = [
 name = "aether-calculator"
 version = "0.1.0"
 dependencies = [
+ "aether-app-window-harness",
  "aether-launcher-registry",
  "aether-ui",
  "i-slint-backend-testing",
@@ -116,6 +121,7 @@ dependencies = [
 name = "aether-files"
 version = "0.1.0"
 dependencies = [
+ "aether-app-window-harness",
  "aether-launcher-registry",
  "aether-ui",
  "i-slint-backend-testing",
@@ -295,6 +301,7 @@ dependencies = [
 name = "aether-text"
 version = "0.1.0"
 dependencies = [
+ "aether-app-window-harness",
  "aether-launcher-registry",
  "aether-ui",
  "encoding_rs",

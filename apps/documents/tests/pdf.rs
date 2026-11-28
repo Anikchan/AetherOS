@@ -51,7 +51,7 @@ fn fake_poppler(dir: &Path) -> (PdfAdapter, PathBuf) {
     write_program(
         &bin,
         "pdftoppm",
-        &format!("#!/bin/sh\ncp '{}' \"$9-$5.png\"\n", fixture.display()),
+        &format!("#!/bin/sh\n# -singlefile: the rendered page is \"<prefix>.png\".\ncp '{}' \"${{10}}.png\"\n", fixture.display()),
     );
     let adapter = PdfAdapter::detect_in(&bin.display().to_string()).unwrap();
     (adapter, bin)

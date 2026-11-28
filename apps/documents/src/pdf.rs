@@ -101,7 +101,12 @@ impl PdfAdapter {
         PdfAdapter::detect().is_ok()
     }
 
-    /// `pdftoppm -png -r <dpi> -f <page> -l <page> <pdf> <prefix>`
+    /// `pdftoppm -png -singlefile -r <dpi> -f <page> -l <page> <pdf> <prefix>`
+    ///
+    /// `-singlefile` matters: without it poppler appends a page suffix whose
+    /// zero padding follows the **document's** page count, so a 200-page PDF
+    /// renders `<prefix>-001.png` and a caller that looks for `<prefix>-1.png`
+    /// finds nothing (DA-AC-05 regression, found by `tests/pdf_real.rs`).
     pub fn render_command(
         &self,
         pdf: &Path,
@@ -113,6 +118,7 @@ impl PdfAdapter {
             program: self.pdftoppm.clone(),
             args: vec![
                 "-png".into(),
+                "-singlefile".into(),
                 "-r".into(),
                 dpi.to_string(),
                 "-f".into(),
@@ -142,7 +148,10 @@ impl PdfAdapter {
     }
 
     /// Render one page next to `output_prefix`, returning the produced PNG.
-    /// `pdftoppm` appends `-<page>.png` (zero-padded) to the prefix.
+    ///
+    /// With `-singlefile` poppler writes exactly `<prefix>.png`; the padded
+    /// `-<page>` names are kept as fallbacks for an older `pdftoppm` that
+    /// ignores the flag (and for a fake program in the tests).
     pub fn render_page(
         &self,
         pdf: &Path,
@@ -155,6 +164,7 @@ impl PdfAdapter {
             output_prefix.with_extension("png"),
             PathBuf::from(format!("{}-{page}.png", output_prefix.display())),
             PathBuf::from(format!("{}-{page:02}.png", output_prefix.display())),
+            PathBuf::from(format!("{}-{page:03}.png", output_prefix.display())),
         ] {
             if candidate.exists() {
                 return Ok(candidate);
@@ -572,6 +582,7 @@ mod tests {
             render.args,
             vec![
                 "-png",
+                "-singlefile",
                 "-r",
                 "96",
                 "-f",
@@ -582,13 +593,15 @@ mod tests {
                 "/tmp/aether/page"
             ]
         );
-        assert!(render.command_line().contains("pdftoppm -png -r 96 -f 3 -l 3"));
+        assert!(render
+            .command_line()
+            .contains("pdftoppm -png -singlefile -r 96 -f 3 -l 3"));
 
         // Page numbers are clamped to 1 (poppler treats 0 as "all pages").
         let first = adapter.render_command(pdf, 0, prefix, 150);
-        assert_eq!(first.args[4], "1");
-        assert_eq!(first.args[6], "1");
-        assert_eq!(first.args[2], "150");
+        assert_eq!(first.args[5], "1");
+        assert_eq!(first.args[7], "1");
+        assert_eq!(first.args[3], "150");
 
         let text = adapter.text_command(pdf);
         assert!(text.program.ends_with("pdftotext"));
@@ -626,7 +639,7 @@ mod tests {
         fake_program(
             &bin,
             "pdftoppm",
-            &format!("#!/bin/sh\ncp '{}' \"$9-$5.png\"\n", fixture.display()),
+            &format!("#!/bin/sh\ncp '{}' \"${{10}}.png\"\n", fixture.display()),
         );
         let adapter = PdfAdapter::detect_in(&bin.display().to_string()).unwrap();
         (adapter, bin)

@@ -19,3 +19,4 @@ aether-launcher-registry = { path = "../launcher-registry" }
 
 [dev-dependencies]
 i-slint-backend-testing = "1.19.0"
+aether-app-window-harness = { path = "../window-harness" }

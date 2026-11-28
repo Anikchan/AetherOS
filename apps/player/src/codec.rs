@@ -53,8 +53,11 @@ impl MediaInfo {
 
 /// Parse `gst-discoverer-1.0` output (plain or `-v`).
 ///
-/// Duration line: `Duration: 0:03:12.345000000`; caps lines start with
-/// `audio:` / `video:`. Whitespace and section headers are tolerated.
+/// Duration line: `Duration: 0:03:12.345000000`; stream lines carry the caps
+/// after a colon: `audio: audio/x-vorbis` (the fake scripts in the tests) or
+/// `audio #0: audio/x-vorbis` — the indexed form **every real
+/// `gst-discoverer-1.0 -v` prints**, found missing by `tests/real_tools.rs`.
+/// Whitespace and section headers are tolerated.
 pub fn parse_discoverer(output: &str) -> MediaInfo {
     let mut info = MediaInfo::default();
     for line in output.lines() {
@@ -63,15 +66,13 @@ pub fn parse_discoverer(output: &str) -> MediaInfo {
             info.duration = parse_gst_duration(value.trim());
             continue;
         }
-        if let Some(value) = line.strip_prefix("audio:") {
-            let caps = value.trim().to_string();
+        if let Some(caps) = stream_caps(line, "audio") {
             if !caps.is_empty() {
                 info.audio.push(caps);
             }
             continue;
         }
-        if let Some(value) = line.strip_prefix("video:") {
-            let caps = value.trim().to_string();
+        if let Some(caps) = stream_caps(line, "video") {
             if !caps.is_empty() {
                 info.video.push(caps);
             }
@@ -82,6 +83,29 @@ pub fn parse_discoverer(output: &str) -> MediaInfo {
         }
     }
     info
+}
+
+/// Caps of a `gst-discoverer-1.0 -v` stream line, in both shapes it prints:
+/// `audio: audio/x-wav` and `audio #0: audio/x-wav, rate=44100`.
+///
+/// Returns `None` for a tag line such as `audio codec: Uncompressed 16-bit PCM
+/// audio`, which is a property of the stream, not a stream caps line.
+fn stream_caps(line: &str, kind: &str) -> Option<String> {
+    let rest = line.strip_prefix(kind)?.trim_start();
+    let rest = match rest.strip_prefix('#') {
+        // `#0:` / `#1:` — the stream index the real tool prints.
+        Some(indexed) => indexed.split_once(':')?.1,
+        None => rest.strip_prefix(':')?,
+    };
+    let caps = rest.trim();
+    // `streamheader=(buffer)< … >` is the codec's raw header (4 KB for Theora
+    // in one line). It says nothing about the codec family, so it is dropped
+    // before the caps reach the policy, the UI or a log line.
+    let caps = match caps.find("streamheader=") {
+        Some(index) => caps[..index].trim_end_matches([',', ' ']),
+        None => caps,
+    };
+    Some(caps.to_string())
 }
 
 /// Parse GStreamer's `H:MM:SS.nnnnnnnnn` duration (hours may exceed 24).
@@ -303,6 +327,49 @@ mod tests {
         assert!(info.video.is_empty());
         assert_eq!(info.codec_policy(), CodecPolicy::Allowed);
         assert!(info.blocked_message().is_none());
+        assert!(!info.analysis_failed);
+    }
+
+    /// The shape `gst-discoverer-1.0 -v` really prints (GStreamer 1.28): stream
+    /// lines carry a `#N` index and the codec is also repeated under
+    /// `Codec:`. Found by `tests/real_tools.rs`: the parser used to return no
+    /// caps at all for a real file, so a restricted H.264/AAC file would never
+    /// have shown the "optional codec bundle" message (DA-AC-06).
+    #[test]
+    fn real_gst_discoverer_indexed_stream_lines_are_parsed() {
+        let output = "Analyzing file:///tmp/clip.mp4\n\
+             Done discovering file:///tmp/clip.mp4\n\
+             \n\
+             Properties:\n\
+               Duration: 0:00:02.500000000\n\
+               Seekable: yes\n\
+               Live: no\n\
+               Tags: \n\
+                   container format: Quicktime\n\
+                   audio codec: MPEG-4 AAC\n\
+               audio #0: audio/mpeg, mpegversion=(int)4\n\
+                 Tags:\n\
+                   audio codec: MPEG-4 AAC\n\
+                 Codec:\n\
+                   audio/mpeg, mpegversion=(int)4\n\
+               video #0: video/x-h264, profile=(string)high\n\
+                 Codec:\n\
+                   video/x-h264, profile=(string)high\n";
+        let info = parse_discoverer(output);
+        assert_eq!(info.duration, Some(Duration::from_millis(2500)));
+        assert_eq!(info.audio, vec!["audio/mpeg, mpegversion=(int)4"]);
+        assert_eq!(info.video, vec!["video/x-h264, profile=(string)high"]);
+        // The `audio codec:` tag lines are not stream lines.
+        assert_eq!(info.audio.len(), 1);
+        // A codec header blob is not a codec family: it is trimmed, so a
+        // 4 KB Theora header cannot reach the UI or a log line.
+        let with_header = parse_discoverer(
+            "video #0: video/x-theora, width=(int)320, streamheader=(buffer)< 8074deadbeef >\n",
+        );
+        assert_eq!(with_header.video, vec!["video/x-theora, width=(int)320"]);
+        let codecs = info.restricted_codecs();
+        assert!(codecs.contains(&"H.264".to_string()), "codecs: {codecs:?}");
+        assert!(codecs.contains(&"AAC".to_string()), "codecs: {codecs:?}");
         assert!(!info.analysis_failed);
     }
 
