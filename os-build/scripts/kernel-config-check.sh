@@ -66,8 +66,15 @@ fi
 
 echo "Verifying required options ..."
 fail=0
-for opt in PSI CGROUPS CGROUP_FREEZER MEMCG ZRAM SQUASHFS EXT4_FS BTRFS_FS EFI EFI_STUB DRM DRM_AMDGPU NO_HZ_IDLE SUSPEND VIRTIO ANDROID_BINDER_IPC; do
+# WATCHDOG/ITCO_WDT: the auto-failsafe (systemd RuntimeWatchdogSec + a hung
+# boot resetting itself) is only real if the chip driver is in the kernel.
+for opt in PSI CGROUPS CGROUP_FREEZER MEMCG ZRAM SQUASHFS EXT4_FS BTRFS_FS EFI EFI_STUB DRM DRM_AMDGPU NO_HZ_IDLE SUSPEND VIRTIO ANDROID_BINDER_IPC WATCHDOG WATCHDOG_CORE; do
   grep -q "^CONFIG_${opt}=y" .config || { echo "MISSING: CONFIG_${opt}"; fail=1; }
+done
+# Module-able options: =y or =m both satisfy the requirement (the TCO watchdog
+# is a module so udev/modules-load starts it after the root mount).
+for opt in ITCO_WDT; do
+  grep -qE "^CONFIG_${opt}=[ym]" .config || { echo "MISSING: CONFIG_${opt}"; fail=1; }
 done
 # DRM_I915 may be built-in (=y) or a module (=m); both are valid.
 grep -qE "^CONFIG_DRM_I915=(y|m)" .config || { echo "MISSING: CONFIG_DRM_I915"; fail=1; }
