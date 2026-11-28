@@ -4,12 +4,19 @@
 //! and tested. Writing to disks requires the live image and is guarded.
 
 pub mod boot;
+pub mod bootloader;
 pub mod disk;
 pub mod planner;
 pub mod precheck;
 pub mod uninstall;
 
 pub use boot::{render_entries, render_loader_conf, render_menu, BootEntry, EntryKind};
+pub use bootloader::{
+    parse_efibootmgr, plan as plan_bootloader, render_grub_cfg, select_esp, BootError, BootOptions,
+    BootPlan, BootTarget, CommandStep, EspTarget, Firmware, Manager, Nvram, NvramEntry,
+    AETHER_UKI_PATH, GRUB_EFI_LOADER, GRUB_EFI_SOURCE, MIN_ESP_BYTES, ROOT_PARTUUID_TOKEN,
+    SYSTEMD_BOOT_LOADER, WINDOWS_EFI_PATH,
+};
 pub use disk::{
     detect_system, find_esp_mounts, human_size, inspect_windows_mount, parse_lsblk_json, Disk,
     HardwareReport, OperatingSystem, Partition, PartitionTable, WindowsInfo,

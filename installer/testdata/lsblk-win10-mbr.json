@@ -1,0 +1,31 @@
+{
+  "blockdevices": [
+    {
+      "name": "sda",
+      "size": 500107862016,
+      "model": "WDC WD5000AZLX",
+      "type": "disk",
+      "rm": false,
+      "tran": "sata",
+      "children": [
+        {
+          "name": "sda1",
+          "size": 524288000,
+          "type": "part",
+          "fstype": "ntfs",
+          "mountpoint": null,
+          "parttypename": "Microsoft basic data"
+        },
+        {
+          "name": "sda2",
+          "size": 499000000000,
+          "type": "part",
+          "fstype": "ntfs",
+          "mountpoint": null,
+          "parttypename": "Microsoft basic data"
+        }
+      ],
+      "pttype": "dos"
+    }
+  ]
+}

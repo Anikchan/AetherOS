@@ -146,11 +146,14 @@ struct LsblkRow {
     rm: bool,
     #[serde(default)]
     parttypename: Option<String>,
+    /// Partition table type as reported by lsblk (`gpt`, `dos`, ...).
+    #[serde(default)]
+    pttype: Option<String>,
     #[serde(default)]
     children: Vec<LsblkRow>,
 }
 
-/// Parse `lsblk --json --bytes --output NAME,SIZE,MODEL,TYPE,FSTYPE,MOUNTPOINT,TRAN,RM,PARTTYPENAME`.
+/// Parse `lsblk --json --bytes --output NAME,SIZE,MODEL,TYPE,FSTYPE,MOUNTPOINT,TRAN,RM,PARTTYPENAME,PTTYPE`.
 pub fn parse_lsblk_json(text: &str) -> Result<Vec<Disk>, serde_json::Error> {
     let root: LsblkRoot = serde_json::from_str(text)?;
     let mut disks = Vec::new();
@@ -192,19 +195,32 @@ pub fn parse_lsblk_json(text: &str) -> Result<Vec<Disk>, serde_json::Error> {
             device,
             size_bytes: row.size,
             model: row.model.unwrap_or_else(|| "unknown".into()),
-            table: if row.parttypename.is_some() {
-                PartitionTable::Gpt
-            } else if row.children.is_empty() {
-                PartitionTable::Unknown
-            } else {
-                PartitionTable::Gpt
-            },
+            table: parse_table(row.pttype.as_deref(), row.parttypename.is_some(), &row.children),
             partitions,
             free_bytes: row.size.saturating_sub(used),
             removable: row.rm,
         });
     }
     Ok(disks)
+}
+
+/// Trust `PTTYPE` when lsblk reports it; fall back to the old heuristic
+/// (any partition type name present implies GPT) for older fixtures.
+fn parse_table(pttype: Option<&str>, has_parttypename: bool, children: &[LsblkRow]) -> PartitionTable {
+    match pttype.map(|value| value.trim().to_ascii_lowercase()) {
+        Some(value) if value == "gpt" => PartitionTable::Gpt,
+        Some(value) if value == "dos" || value == "msdos" => PartitionTable::Dos,
+        Some(value) if !value.is_empty() => PartitionTable::Unknown,
+        _ => {
+            if has_parttypename {
+                PartitionTable::Gpt
+            } else if children.is_empty() {
+                PartitionTable::Unknown
+            } else {
+                PartitionTable::Gpt
+            }
+        }
+    }
 }
 
 fn classify(row: &LsblkRow) -> OperatingSystem {
@@ -254,7 +270,7 @@ pub fn detect_system() -> HardwareReport {
             "--json",
             "--bytes",
             "--output",
-            "NAME,SIZE,MODEL,TYPE,FSTYPE,MOUNTPOINT,TRAN,RM,PARTTYPENAME",
+            "NAME,SIZE,MODEL,TYPE,FSTYPE,MOUNTPOINT,TRAN,RM,PARTTYPENAME,PTTYPE",
         ])
         .output()
         .ok()
@@ -420,6 +436,20 @@ mod tests {
         assert_eq!(find_esp_mounts(mounts), vec![PathBuf::from("/boot/efi")]);
     }
 
+    #[test]
+    fn dos_disks_are_not_reported_as_gpt() {
+        // PTTYPE is the only field that distinguishes the two honestly.
+        let json = r#"{"blockdevices":[{"name":"sda","size":500107862016,"type":"disk","pttype":"dos",
+          "children":[{"name":"sda1","size":524288000,"type":"part","fstype":"ntfs"}]}]}"#;
+        let disks = parse_lsblk_json(json).unwrap();
+        assert_eq!(disks[0].table, PartitionTable::Dos);
+    }
+
+    #[test]
+    fn a_fixture_without_pttype_still_classifies_gpt() {
+        let disks = parse_lsblk_json(LSBLK).unwrap();
+        assert_eq!(disks[0].table, PartitionTable::Gpt);
+    }
     #[test]
     fn windows_mount_probe_reads_markers() {
         let dir = std::env::temp_dir().join(format!("aether-win-probe-{}", std::process::id()));
