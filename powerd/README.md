@@ -15,6 +15,7 @@ are pure and unit-tested; mechanisms are trait objects with fakes for tests.
 | P5-T14 Battery benchmark + control-center view | Benchmark done; view is S3 | `bench/battery-sampler.sh`, `aether-battery-sampler`; `PowerStatus` JSON is the control-center contract |
 | P5-T15 Energy-impact column | API done (Activity Manager column is P5-T07) | `BatteryAnalytics::energy_by_app(now, days)` |
 | P5-T16 Battery analytics | Done (logic + tests) | `src/analytics.rs`: cycle count, daily health, estimated cycles, sessions, temp history, standby drain, energy by app, report export |
+| P7-PK-T03 Pack F battery reports | Done (logic + tests) | `src/report.rs`: text report of BAT-01..BAT-09 for `--days/--from/--to`, gaps shown as gaps, estimate labelled, 2-year session retention behind `report_pack` |
 | P5-T17 Screen time | Done (logic + tests) | `src/screentime.rs`: screen-on, per-app focus, pickups, notifications, gaps, focus-log comparison |
 
 ## Commands
@@ -22,9 +23,13 @@ are pure and unit-tested; mechanisms are trait objects with fakes for tests.
 ```bash
 aether-powerd --once          # one battery sample + policy evaluation, status JSON
 aether-powerd --simulate      # rule walk-through, no hardware
+aether-powerd --pack-f        # keep 2 years of sessions (Pack F, BAT-04)
 aether-powerd                 # loop (15 s samples by default)
 
-aether-power-report           # text battery report from the history store
+aether-power-report                        # BAT-01..BAT-09, all retained history
+aether-power-report --days 7               # last 7 days
+aether-power-report --from 1795305600 --to 1795910400
+aether-power-report --json                 # raw analytics store
 aether-battery-sampler --label W1 --hours 1 --interval 300 --out w1.csv
 powerd/bench/battery-sampler.sh W1
 ```
@@ -41,6 +46,7 @@ low_battery_action = "suspend"   # or "hibernate"
 swap_gib = 8
 ram_gib = 16
 suspend_then_hibernate = false
+report_pack = false              # true with Pack F: 2 years of sessions
 ```
 
 Exclusions for the tuner are stored in
@@ -49,7 +55,8 @@ Exclusions for the tuner are stored in
 ## Data
 
 - `battery-history.json` — samples, daily health/temperature, sessions,
-  per-app energy (retention is enforced by the battery-analytics pack).
+  per-app energy. Sessions are pruned on save to 30 days in core and 730 days
+  with Pack F (`report_pack`); daily rows are kept 5 years (F14 section 3).
 - `screen-time.json` — per-day screen-on time, per-app time, pickups,
   notification counts; missing days are gaps.
 - `status.json` — `PowerStatus` for the control center: percentage, source,

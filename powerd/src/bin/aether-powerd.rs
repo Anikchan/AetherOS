@@ -1,6 +1,6 @@
 //! `aether-powerd` — power policy daemon entry point.
 //!
-//! Usage: aether-powerd [--once] [--simulate] [--dry-run] [--config PATH]
+//! Usage: aether-powerd [--once] [--simulate] [--dry-run] [--pack-f] [--config PATH]
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -10,7 +10,7 @@ use aether_powerd::types::{BatteryStatus, LowBatteryAction, PowerSource};
 use aether_powerd::PowerdConfig;
 
 fn usage() -> ! {
-    eprintln!("usage: aether-powerd [--once] [--simulate] [--dry-run] [--config PATH]");
+    eprintln!("usage: aether-powerd [--once] [--simulate] [--dry-run] [--pack-f] [--config PATH]");
     std::process::exit(2);
 }
 
@@ -19,12 +19,15 @@ fn main() {
     let mut simulate = false;
     let mut dry_run = false;
     let mut config_path: Option<PathBuf> = None;
+    let mut report_pack = false;
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--once" => once = true,
             "--simulate" => simulate = true,
             "--dry-run" => dry_run = true,
+            // Pack F keeps 2 years of sessions instead of the core 30 days.
+            "--pack-f" => report_pack = true,
             "--config" => config_path = Some(PathBuf::from(args.next().unwrap_or_else(|| usage()))),
             "-h" | "--help" => usage(),
             other => {
@@ -36,13 +39,16 @@ fn main() {
 
     let mut config = PowerdConfig::default();
     config.dry_run |= dry_run;
+    config.report_pack |= report_pack;
     if let Some(path) = config_path {
         if let Ok(text) = std::fs::read_to_string(&path) {
             if let Ok(parsed) = toml::from_str::<toml::Value>(&text) {
                 if let Some(dir) = parsed.get("state_dir").and_then(|v| v.as_str()) {
                     config.state_dir = PathBuf::from(dir);
-                    // The config file names the directory; keep the Pack D
-                    // history next to the other stores.
+                    // The config file names the directory; keep the history
+                    // stores next to it instead of the XDG default.
+                    config.battery_health_path = config.state_dir.join("battery-history.json");
+                    config.screen_time_path = config.state_dir.join("screen-time.json");
                     config.pack_d_history_path = config.state_dir.join("pack-d-network.json");
                 }
                 if let Some(path) = parsed.get("pack_d_snapshot_path").and_then(|v| v.as_str()) {
@@ -53,6 +59,9 @@ fn main() {
                 }
                 if let Some(dry) = parsed.get("dry_run").and_then(|v| v.as_bool()) {
                     config.dry_run = dry;
+                }
+                if let Some(pack) = parsed.get("report_pack").and_then(|v| v.as_bool()) {
+                    config.report_pack = pack;
                 }
                 if let Some(limit) = parsed.get("charge_limit").and_then(|v| v.as_integer()) {
                     config.charge_limit = Some(limit.clamp(0, 100) as u8);

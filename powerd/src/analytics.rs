@@ -16,6 +16,17 @@ use crate::types::{BatteryStatus, PowerSource};
 /// Seconds in one local day bucket (UTC day; the UI may offset for display).
 pub const DAY_SECS: u64 = 86_400;
 
+/// Core keeps charge and discharge sessions for 30 days (F14 BAT-04).
+pub const CORE_SESSION_RETENTION_DAYS: u32 = 30;
+/// Pack F keeps sessions for the 2-year window in F14 section 3.
+pub const PACK_F_SESSION_RETENTION_DAYS: u32 = 730;
+/// Daily health/temperature records are kept for 5 years (F14 section 3).
+pub const DAILY_RETENTION_DAYS: u32 = 5 * 365;
+
+fn default_session_retention_days() -> u32 {
+    CORE_SESSION_RETENTION_DAYS
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BatterySample {
     pub at: u64,
@@ -28,6 +39,12 @@ pub struct BatterySample {
     pub cycle_count: Option<u32>,
     pub energy_now_wh: Option<f32>,
     pub energy_full_wh: Option<f32>,
+    /// Smoothed time-left estimate at this sample (BAT-07 accuracy).
+    #[serde(default)]
+    pub remaining_est_secs: Option<u64>,
+    /// Charge limit in force at this sample (BAT-06), when one is configured.
+    #[serde(default)]
+    pub charge_limit: Option<u8>,
 }
 
 impl BatterySample {
@@ -43,6 +60,8 @@ impl BatterySample {
             cycle_count: status.cycle_count,
             energy_now_wh: status.energy_now_wh,
             energy_full_wh: status.energy_full_wh,
+            remaining_est_secs: status.time_to_empty.map(|left| left.as_secs()),
+            charge_limit: None,
         }
     }
 }
@@ -64,6 +83,10 @@ pub struct Session {
     pub end_pct: f32,
     pub energy_wh: f64,
     pub avg_power_w: f64,
+    /// Time-left estimate when the session started (BAT-07, may be absent on
+    /// stores written before the estimate was recorded).
+    #[serde(default)]
+    pub start_estimate_secs: Option<u64>,
 }
 
 /// Daily aggregation (BAT-02, BAT-05, BAT-06, BAT-09).
@@ -79,6 +102,12 @@ pub struct DailyBattery {
     pub standby_percent: f32,
     pub minutes_above_80: u32,
     pub charged_to_full: u32,
+    /// True when a charge limit was in force at any sample that day (BAT-06).
+    #[serde(default)]
+    pub charge_limit_applied: bool,
+    /// Lowest charge limit seen that day.
+    #[serde(default)]
+    pub charge_limit_min: Option<u8>,
 }
 
 impl DailyBattery {
@@ -100,7 +129,7 @@ pub struct AppEnergy {
 }
 
 /// Battery history store, persisted as JSON.
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BatteryAnalytics {
     pub samples: Vec<BatterySample>,
     pub sessions: Vec<Session>,
@@ -115,6 +144,25 @@ pub struct BatteryAnalytics {
     open_session: Option<Session>,
     #[serde(default)]
     max_samples: usize,
+    /// Session retention window; 30 days in core, 730 with Pack F (F14 BAT-04).
+    #[serde(default = "default_session_retention_days")]
+    session_retention_days: u32,
+}
+
+impl Default for BatteryAnalytics {
+    fn default() -> Self {
+        Self {
+            samples: Vec::new(),
+            sessions: Vec::new(),
+            daily: BTreeMap::new(),
+            app_energy: VecDeque::new(),
+            discharged_wh_total: 0.0,
+            last: None,
+            open_session: None,
+            max_samples: CORE_SESSION_RETENTION_DAYS as usize * 24 * 60,
+            session_retention_days: CORE_SESSION_RETENTION_DAYS,
+        }
+    }
 }
 
 impl BatteryAnalytics {
@@ -123,6 +171,34 @@ impl BatteryAnalytics {
             max_samples: max_samples.max(1),
             ..Default::default()
         }
+    }
+
+    /// Session retention window in days (30 in core, 730 with Pack F).
+    pub fn session_retention_days(&self) -> u32 {
+        self.session_retention_days.max(1)
+    }
+
+    /// True when the Pack F long-history window is in force.
+    pub fn long_history(&self) -> bool {
+        self.session_retention_days() > CORE_SESSION_RETENTION_DAYS
+    }
+
+    pub fn set_session_retention_days(&mut self, days: u32) {
+        self.session_retention_days = days.max(1);
+    }
+
+    /// Apply the retention policy. Sessions and daily records older than the
+    /// window are dropped; the open session is never dropped. Returns the
+    /// number of sessions removed so the caller can log it honestly.
+    pub fn prune(&mut self, now: u64) -> usize {
+        let session_cutoff = now.saturating_sub(self.session_retention_days() as u64 * DAY_SECS);
+        let sessions_before = self.sessions.len();
+        self.sessions
+            .retain(|session| session.end >= session_cutoff);
+        let daily_cutoff =
+            (now.saturating_sub(DAILY_RETENTION_DAYS as u64 * DAY_SECS) / DAY_SECS) as i64;
+        self.daily.retain(|day, _| *day >= daily_cutoff);
+        sessions_before - self.sessions.len()
     }
 
     /// Record one sample plus the screen state (for standby drain).
@@ -179,6 +255,11 @@ impl BatteryAnalytics {
             // One health point per day (BAT-02).
             daily.health_pct.get_or_insert(health);
         }
+        if let Some(limit) = sample.charge_limit {
+            // BAT-06: record that a charge limit was in use that day.
+            daily.charge_limit_applied = true;
+            daily.charge_limit_min = Some(daily.charge_limit_min.map_or(limit, |v| v.min(limit)));
+        }
         if let Some(temp) = sample.temp_c {
             daily.temp_min = Some(daily.temp_min.map_or(temp, |v| v.min(temp)));
             daily.temp_max = Some(daily.temp_max.map_or(temp, |v| v.max(temp)));
@@ -222,6 +303,7 @@ impl BatteryAnalytics {
                     end_pct: sample.percent,
                     energy_wh,
                     avg_power_w: 0.0,
+                    start_estimate_secs: previous.remaining_est_secs,
                 });
             }
         }
@@ -325,16 +407,51 @@ impl BatteryAnalytics {
 
     /// App energy over the last `days`, highest first (BAT-08).
     pub fn energy_by_app(&self, now: u64, days: u64) -> Vec<(String, f64)> {
-        let cutoff = now.saturating_sub(days * DAY_SECS);
+        self.energy_by_app_between(now.saturating_sub(days * DAY_SECS), now)
+    }
+
+    /// App energy inside a closed period, highest first (BAT-08, BAT-10).
+    pub fn energy_by_app_between(&self, from: u64, to: u64) -> Vec<(String, f64)> {
         let mut totals: BTreeMap<String, f64> = BTreeMap::new();
         for entry in &self.app_energy {
-            if entry.at >= cutoff {
+            if entry.at >= from && entry.at <= to {
                 *totals.entry(entry.app.clone()).or_insert(0.0) += entry.energy_wh;
             }
         }
         let mut rows: Vec<(String, f64)> = totals.into_iter().collect();
         rows.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
         rows
+    }
+
+    /// Closed sessions that overlap [from, to], oldest first (BAT-04).
+    pub fn sessions_between(&self, from: u64, to: u64) -> Vec<&Session> {
+        self.sessions
+            .iter()
+            .filter(|session| session.end >= from && session.start <= to)
+            .collect()
+    }
+
+    /// Daily aggregates inside [from, to], oldest first (BAT-02/05/06/09).
+    pub fn daily_between(&self, from: u64, to: u64) -> Vec<&DailyBattery> {
+        let first = (from / DAY_SECS) as i64;
+        let last = (to / DAY_SECS) as i64;
+        self.daily
+            .range(first..=last)
+            .map(|(_, daily)| daily)
+            .collect()
+    }
+
+    /// Oldest timestamp the store still holds (samples, sessions or daily).
+    pub fn earliest_activity_at(&self) -> Option<u64> {
+        let sample = self.samples.first().map(|sample| sample.at);
+        let session = self.sessions.first().map(|session| session.start);
+        let daily = self.daily.keys().next().map(|day| *day as u64 * DAY_SECS);
+        [sample, session, daily].into_iter().flatten().min()
+    }
+
+    /// Most recent recorded sample.
+    pub fn latest_sample(&self) -> Option<&BatterySample> {
+        self.samples.last()
     }
 
     /// Text report for export (BAT-10 style); missing values are explicit.
@@ -403,6 +520,8 @@ mod tests {
             cycle_count: Some(120),
             energy_now_wh: Some(energy),
             energy_full_wh: Some(53.2),
+            remaining_est_secs: Some(4 * 3600),
+            charge_limit: None,
         }
     }
 
@@ -527,6 +646,77 @@ mod tests {
         assert_eq!(loaded.samples.len(), 1);
         assert_eq!(loaded.cycle_count(), Some(120));
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn old_store_without_the_new_fields_still_loads() {
+        // A store written before BAT-06/BAT-07 fields and retention existed.
+        let json = r#"{
+            "samples": [{
+                "at": 1000, "percent": 80.0, "charging": false, "source": "battery",
+                "rate_w": 10.0, "temp_c": 31.0, "health_pct": 88.0, "cycle_count": 120,
+                "energy_now_wh": 42.0, "energy_full_wh": 53.2
+            }],
+            "sessions": [{
+                "kind": "discharge", "start": 1000, "end": 2000, "start_pct": 80.0,
+                "end_pct": 70.0, "energy_wh": 10.0, "avg_power_w": 36.0
+            }],
+            "daily": {"0": {"day": 0, "health_pct": null, "temp_min": null,
+                "temp_max": null, "temp_sum": 31.0, "temp_count": 1,
+                "standby_wh": 0.0, "standby_percent": 0.0,
+                "minutes_above_80": 0, "charged_to_full": 0}},
+            "app_energy": [],
+            "discharged_wh_total": 10.0,
+            "max_samples": 10
+        }"#;
+        let dir = std::env::temp_dir().join(format!("aether-analytics-old-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("battery.json");
+        fs::write(&path, json).unwrap();
+        let loaded = BatteryAnalytics::load(&path).unwrap();
+        assert_eq!(loaded.session_retention_days(), CORE_SESSION_RETENTION_DAYS);
+        assert_eq!(loaded.samples[0].remaining_est_secs, None);
+        assert_eq!(loaded.samples[0].charge_limit, None);
+        assert_eq!(loaded.sessions[0].start_estimate_secs, None);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn prune_applies_the_configured_window() {
+        let now = 200 * DAY_SECS;
+        let mut store = BatteryAnalytics::new(10);
+        for age in [40u64, 10] {
+            let start = now - age * DAY_SECS;
+            store.sessions.push(Session {
+                kind: SessionKind::Discharge,
+                start,
+                end: start + 3600,
+                start_pct: 80.0,
+                end_pct: 60.0,
+                energy_wh: 20.0,
+                avg_power_w: 20.0,
+                start_estimate_secs: None,
+            });
+        }
+        assert_eq!(store.prune(now), 1);
+        assert_eq!(store.sessions.len(), 1);
+
+        // With Pack F the 40-day session would have survived.
+        let mut store = BatteryAnalytics::new(10);
+        store.set_session_retention_days(PACK_F_SESSION_RETENTION_DAYS);
+        let start = now - 40 * DAY_SECS;
+        store.sessions.push(Session {
+            kind: SessionKind::Discharge,
+            start,
+            end: start + 3600,
+            start_pct: 80.0,
+            end_pct: 60.0,
+            energy_wh: 20.0,
+            avg_power_w: 20.0,
+            start_estimate_secs: None,
+        });
+        assert_eq!(store.prune(now), 0);
+        assert_eq!(store.sessions.len(), 1);
     }
 }
 

@@ -40,6 +40,9 @@ pub struct PowerdConfig {
     pub pack_d_snapshot_path: PathBuf,
     /// Persisted Pack D hourly buckets for the App history window.
     pub pack_d_history_path: PathBuf,
+    /// Pack F (P7-PK-T03): keep 2 years of charge/discharge sessions instead of
+    /// the core 30-day window (F14 BAT-04).
+    pub report_pack: bool,
 }
 
 impl Default for PowerdConfig {
@@ -74,6 +77,7 @@ impl Default for PowerdConfig {
             charge_limit: None,
             pack_d_snapshot_path: PathBuf::from(NETWORK_SNAPSHOT_PATH),
             pack_d_history_path: state.join("pack-d-network.json"),
+            report_pack: false,
         }
     }
 }
@@ -141,8 +145,14 @@ impl PowerDaemon {
         rules: Option<Vec<TunerRule>>,
     ) -> Self {
         let exclusions = Tuner::load_exclusions(&config.exclusions_path).unwrap_or_default();
-        let analytics = BatteryAnalytics::load(&config.battery_health_path)
+        let mut analytics = BatteryAnalytics::load(&config.battery_health_path)
             .unwrap_or_else(|_| BatteryAnalytics::new(30 * 24 * 60));
+        // The installed report pack decides the session retention window.
+        analytics.set_session_retention_days(if config.report_pack {
+            crate::analytics::PACK_F_SESSION_RETENTION_DAYS
+        } else {
+            crate::analytics::CORE_SESSION_RETENTION_DAYS
+        });
         let screentime = ScreenTimeStore::load(&config.screen_time_path)
             .unwrap_or_else(|_| ScreenTimeStore::new());
         let backend = if config.dry_run {
@@ -249,7 +259,9 @@ impl PowerDaemon {
         }
         actions.extend(self.policy.on_event(PowerEvent::BatteryUpdated(status.clone())));
 
-        let sample = BatterySample::from_status(&status, epoch);
+        let mut sample = BatterySample::from_status(&status, epoch);
+        // BAT-06: record the charge limit actually in force, not the request.
+        sample.charge_limit = self.charge.limit().ok().flatten();
         self.analytics.observe(sample, screen_on);
 
         for action in &actions {
@@ -421,6 +433,8 @@ impl PowerDaemon {
             return;
         }
         let _ = std::fs::create_dir_all(&self.config.state_dir);
+        // Retention: 30 days of sessions in core, 2 years with Pack F.
+        self.analytics.prune(epoch);
         let _ = self.analytics.save(&self.config.battery_health_path);
         self.screentime.flush(epoch);
         let _ = self.screentime.save(&self.config.screen_time_path);
@@ -562,6 +576,10 @@ mod tests {
     }
 
     fn harness() -> (PowerDaemon, Arc<Mutex<Recorder>>, Arc<Mutex<VecDeque<BatteryStatus>>>) {
+        harness_with(false)
+    }
+
+    fn unique_dir() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
             "aether-powerd-{}-{}",
             std::process::id(),
@@ -571,34 +589,39 @@ mod tests {
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        let recorder = Arc::new(Mutex::new(Recorder::default()));
-        let queue = Arc::new(Mutex::new(VecDeque::new()));
-        let last = Arc::new(Mutex::new(BatteryStatus::default()));
-        let config = PowerdConfig {
-            state_dir: dir.clone(),
+        dir
+    }
+
+    fn test_config(dir: &std::path::Path, report_pack: bool) -> PowerdConfig {
+        PowerdConfig {
+            state_dir: dir.to_path_buf(),
             dry_run: true,
             sample_interval_secs: 1,
             policy: PowerPolicyConfig::default(),
-            exclusions_path: std::env::temp_dir().join(format!(
-                "aether-powerd-{}-exclusions.toml",
-                std::process::id()
-            )),
-            battery_health_path: std::env::temp_dir().join(format!(
-                "aether-powerd-{}-battery.json",
-                std::process::id()
-            )),
-            screen_time_path: std::env::temp_dir().join(format!(
-                "aether-powerd-{}-screen.json",
-                std::process::id()
-            )),
-            background_policy_path: std::env::temp_dir().join(format!(
-                "aether-powerd-{}-background.json",
-                std::process::id()
-            )),
+            exclusions_path: dir.join("exclusions.toml"),
+            battery_health_path: dir.join("battery.json"),
+            screen_time_path: dir.join("screen.json"),
+            background_policy_path: dir.join("background.json"),
             charge_limit: None,
             pack_d_snapshot_path: dir.join("net-accounting"),
             pack_d_history_path: dir.join("pack-d-network.json"),
-        };
+            report_pack,
+        }
+    }
+
+    fn harness_with(
+        report_pack: bool,
+    ) -> (PowerDaemon, Arc<Mutex<Recorder>>, Arc<Mutex<VecDeque<BatteryStatus>>>) {
+        let dir = unique_dir();
+        harness_from_config(test_config(&dir, report_pack))
+    }
+
+    fn harness_from_config(
+        config: PowerdConfig,
+    ) -> (PowerDaemon, Arc<Mutex<Recorder>>, Arc<Mutex<VecDeque<BatteryStatus>>>) {
+        let recorder = Arc::new(Mutex::new(Recorder::default()));
+        let queue = Arc::new(Mutex::new(VecDeque::new()));
+        let last = Arc::new(Mutex::new(BatteryStatus::default()));
         let daemon = PowerDaemon::new(
             config,
             PowerMechanisms {
@@ -759,6 +782,7 @@ mod tests {
             charge_limit: None,
             pack_d_snapshot_path: snapshot.clone(),
             pack_d_history_path: dir.join("pack-d-network.json"),
+            report_pack: false,
         };
         let mut daemon = PowerDaemon::new(
             config,
@@ -848,5 +872,72 @@ mod tests {
         let history_path = daemon.config().pack_d_history_path.clone();
         let loaded = crate::pack_d::load_history(&history_path).unwrap();
         assert_eq!(loaded.totals_for("org.aether.Browser", 0), (4_000, 1_000));
+    }
+
+    #[test]
+    fn report_pack_sets_the_long_session_retention_window() {
+        let (core, _recorder, _queue) = harness();
+        assert_eq!(
+            core.analytics().session_retention_days(),
+            crate::analytics::CORE_SESSION_RETENTION_DAYS
+        );
+        assert!(!core.analytics().long_history());
+
+        let (pack, _recorder, _queue) = harness_with(true);
+        assert_eq!(
+            pack.analytics().session_retention_days(),
+            crate::analytics::PACK_F_SESSION_RETENTION_DAYS
+        );
+        assert!(pack.analytics().long_history());
+    }
+
+    #[test]
+    fn persist_prunes_sessions_older_than_the_retention_window() {
+        let dir = unique_dir();
+        let config = test_config(&dir, false);
+        let now = 2_000_000_000u64;
+        let day = crate::analytics::DAY_SECS;
+        let mut store = BatteryAnalytics::new(10);
+        store.sessions.push(crate::analytics::Session {
+            kind: crate::analytics::SessionKind::Discharge,
+            start: now - 40 * day,
+            end: now - 40 * day + 3600,
+            start_pct: 80.0,
+            end_pct: 60.0,
+            energy_wh: 20.0,
+            avg_power_w: 20.0,
+            start_estimate_secs: None,
+        });
+        store.sessions.push(crate::analytics::Session {
+            kind: crate::analytics::SessionKind::Discharge,
+            start: now - day,
+            end: now - day + 3600,
+            start_pct: 90.0,
+            end_pct: 70.0,
+            energy_wh: 20.0,
+            avg_power_w: 20.0,
+            start_estimate_secs: None,
+        });
+        store.save(&config.battery_health_path).unwrap();
+
+        let (mut daemon, _recorder, _queue) = harness_from_config(config);
+        assert_eq!(daemon.analytics().sessions_between(0, u64::MAX).len(), 2);
+        daemon.persist(now);
+        let loaded = BatteryAnalytics::load(&daemon.config().battery_health_path).unwrap();
+        assert_eq!(loaded.sessions.len(), 1);
+        assert!(loaded.sessions[0].end >= now - 30 * day);
+    }
+
+    #[test]
+    fn tick_records_the_charge_limit_in_force() {
+        let (mut daemon, _recorder, queue) = harness();
+        daemon.set_charge_limit(80, 50);
+        queue
+            .lock()
+            .unwrap()
+            .push_back(status(60.0, PowerSource::Ac, true));
+        daemon.tick(Instant::now(), 1_000, true);
+        let sample = daemon.analytics().latest_sample().expect("sample");
+        assert_eq!(sample.charge_limit, Some(80));
     }
 }
