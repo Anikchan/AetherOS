@@ -114,6 +114,29 @@ GPU and no seat, a real client window negotiated over xdg-shell, a WM placement
 inside the output, and a `wl_shm` buffer that the compositor composited
 (746 496 damaged pixels = 1152×648, the app's window).
 
+### Also exercised by the project's own CI gate
+
+The same tests are picked up by `cargo test --workspace --all-targets` on the
+`ubuntu-latest` runner. CI run [46197990808](https://github.com/Anikchan/AetherOS/actions/runs/46197990808)
+(commit `de58ba7`) reports:
+
+```text
+Running tests/window_wayland.rs (aether-calculator)
+test launched_calculator_opens_a_toplevel_on_headless_wayland ... ok
+Running tests/window_wayland.rs (aether-files)
+test launched_files_opens_a_toplevel_on_headless_wayland ... ok
+test a_200_page_pdf_opens_and_searches_with_real_poppler ... ok      (SKIP: no poppler on the runner)
+test the_player_plays_one_file_per_base_codec_with_real_gstreamer ... ok (SKIP: no GStreamer on the runner)
+```
+
+`aether-text`'s window test did **not** run in that CI job: `cargo test` stops at
+the first failing test target, and the shell's layer-surface target failed
+earlier in the run (three shell tests, already red on the two commits before
+this one — another session's area). The Text window proof in this document is
+therefore the container run above; it will run in CI as soon as that target is
+green. Neither `pdf_real` nor `real_tools` is red on the runner, they print
+`SKIP` there.
+
 ## 2. Gap 1 — DA-AC-05 (Documents): the only acceptance row still "Blocked" on tooling
 
 Evidence from `docs/2026/11/17/os-addendum-1/F8-default-apps.md` §6:
@@ -202,6 +225,7 @@ real output shape, including the H.264 + AAC restricted-codec path.
 | Workspace type-check | `cargo check --workspace --all-targets` | ok, no errors |
 | App window tests, macOS | `cargo test -p aether-files -p aether-text -p aether-calculator --test window_wayland` | 3 passed (each prints its `SKIP` line) |
 | App window tests, Linux (container, headless) | see §1 | 3 passed: calculator 0.30 s, files 0.18 s, text 0.18 s |
+| App window tests, Linux (project CI, `ubuntu-latest`) | CI run 46197990808, commit `de58ba7` | calculator + files green; text not reached (the run stops at the previously-red shell target), see §1 |
 | Documents | `cargo test -p aether-documents` | 19 lib + `pdf` + `pdf_real` + `launch` + `ui` passed |
 | Player | `cargo test -p aether-player` | 20 lib + `codec` + `real_tools` + `launch` + `transport_edges` + `ui` passed |
 | All app crates | `cargo test -p aether-archive -p aether-browser -p aether-calculator -p aether-calendar -p aether-documents -p aether-files -p aether-images -p aether-player -p aether-terminal -p aether-text -p aether-taskmanager -p aether-launcher-registry -p aether-app-window-harness` | all green |
