@@ -179,3 +179,11 @@ CONFIG_HIBERNATION=y
 CONFIG_PM_SLEEP=y
 CONFIG_ACPI_SLEEP=y
 CONFIG_ACPI=y
+
+# Auto-failsafe part 1: a hung boot must reset itself, not sit on a black
+# panel. The firmware then falls through to Ubuntu (AetherOS is last in
+# BootOrder by construction), so the loop continues without a human.
+CONFIG_WATCHDOG=y
+CONFIG_WATCHDOG_CORE=y
+CONFIG_ITCO_WDT=m
+CONFIG_ITCO_VENDOR_SUPPORT=n
