@@ -453,6 +453,15 @@ impl AetherCompositor {
         let ping_timeout = env_millis("AETHER_COMPOSITOR_PING_TIMEOUT_MS", 5_000);
         let frame_gap = env_millis("AETHER_COMPOSITOR_FRAME_GAP_MS", 1_000);
         let shell_watchdog = env_millis("AETHER_COMPOSITOR_SHELL_WATCHDOG_MS", 5_000);
+        // Three measured frames over budget is enough to prove the rasteriser
+        // cannot hold the tier: at the 1 fps the software path actually
+        // delivered, the old default of 30 cost half a minute of lag before
+        // the first degrade.
+        let tier_dwell = std::env::var("AETHER_COMPOSITOR_TIER_DWELL")
+            .ok()
+            .and_then(|value| value.parse::<u32>().ok())
+            .filter(|dwell| *dwell > 0)
+            .unwrap_or(3);
 
         let mut state = Self {
             compositor: CompositorState::new::<Self>(dh),
@@ -484,7 +493,7 @@ impl AetherCompositor {
             // added below.
             wm: WorkspaceManager::new(0, 0),
             effects,
-            tier_policy: TierPolicy::new(target_fps),
+            tier_policy: TierPolicy::new(target_fps).with_dwell(tier_dwell),
             frames: FrameScheduler::new(target_fps),
             scanout: DirectScanout::new(),
             hang: HangDetector::new(ping_timeout),
