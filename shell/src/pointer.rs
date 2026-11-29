@@ -13,8 +13,10 @@
 //! [`crate::wayland`] feeds the events it reads off `wl_pointer` into
 //! [`PointerRouter::route`]; `shell/tests/pointer_click.rs` drives the same
 //! function with a synthetic dock click, so the host and the test share one
-//! path. The compositor has no headless pointer injection yet, so the socket
-//! leg asserts the binding and the router's own events.
+//! path. The compositor's headless hook (`AETHER_COMPOSITOR_INJECT_POINTER`)
+//! replays a single action per run — one motion, optionally with a click — so
+//! the motion-then-press-then-release sequence is covered here at the router
+//! boundary, where [`PointerGesture`] decides it.
 
 use slint::platform::{PointerEventButton, WindowEvent};
 use slint::{ComponentHandle, LogicalPosition};
@@ -93,12 +95,154 @@ pub fn slint_button(button: u32) -> PointerEventButton {
     }
 }
 
+/// Movement (in window logical pixels) beyond which a press becomes a drag.
+///
+/// A press that travels further than this no longer activates on release: it
+/// is a click-and-move, not a click. 4 px leaves room for hand jitter.
+pub const DRAG_THRESHOLD: f64 = 4.0;
+
+/// What [`PointerGesture`] decides for one event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PointerDecision {
+    /// Forward as a hover move (`PointerMoved`).
+    Hover,
+    /// Forward the press.
+    Press,
+    /// Forward the release; Slint's own hit test decides whether it clicks.
+    Release,
+    /// Drop the in-flight press without activating: the router sends one
+    /// `PointerExited` so the scene clears its pressed/hover state.
+    Cancel,
+    /// The pointer left the surface: `PointerExited` and clear hover.
+    Leave,
+    /// Nothing to forward (a release with no press, or repeated cancels).
+    Ignore,
+}
+
+/// A press the gesture is still tracking.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct PressState {
+    surface: &'static str,
+    origin: (f64, f64),
+    button: u32,
+}
+
+/// Pure pointer state machine: hover, press, drag threshold and release.
+///
+/// Kept free of Slint so `/tests` can assert the decisions directly:
+///
+/// ```text
+/// Idle   --enter/motion--> Hover
+/// Hover  --press---------> Press   (surface + origin + button remembered)
+/// Press  --motion ≤ 4 px-> Hover   (jitter inside the widget, click still valid)
+/// Press  --motion > 4 px-> Cancel  (drag: the press is abandoned once)
+/// Press  --release same--> Release (Slint still rejects an off-widget release)
+/// Press  --release other-> Cancel  (released over another surface)
+/// Press  --leave---------> Leave   (gone: no click on a later release)
+/// Cancel --release-------> Ignore  (a drag never activates)
+/// ```
+#[derive(Debug, Default)]
+pub struct PointerGesture {
+    press: Option<PressState>,
+    dragging: bool,
+    cancelled: bool,
+}
+
+impl PointerGesture {
+    pub fn new() -> PointerGesture {
+        PointerGesture::default()
+    }
+
+    /// True while a press is in flight (for diagnostics and tests).
+    pub fn pressed(&self) -> bool {
+        self.press.is_some()
+    }
+
+    pub fn dragging(&self) -> bool {
+        self.dragging
+    }
+
+    /// Consume one event and decide what the scene should receive.
+    pub fn decide(&mut self, event: PointerEvent) -> PointerDecision {
+        let (x, y) = event.window();
+        match event.kind {
+            PointerKind::Enter => {
+                // A fresh surface: forget any press from the previous one.
+                self.reset();
+                PointerDecision::Hover
+            }
+            PointerKind::Motion => match self.press {
+                Some(press) if !self.dragging => {
+                    let dx = x - press.origin.0;
+                    let dy = y - press.origin.1;
+                    if dx * dx + dy * dy > DRAG_THRESHOLD * DRAG_THRESHOLD {
+                        self.dragging = true;
+                        self.cancelled = true;
+                        return PointerDecision::Cancel;
+                    }
+                    PointerDecision::Hover
+                }
+                // Once cancelled the move is only hover again: the press is
+                // already abandoned, so no second cancel is needed.
+                _ => PointerDecision::Hover,
+            },
+            PointerKind::Press(button) => {
+                self.press = Some(PressState {
+                    surface: event.surface,
+                    origin: (x, y),
+                    button,
+                });
+                self.dragging = false;
+                self.cancelled = false;
+                PointerDecision::Press
+            }
+            PointerKind::Release(button) => {
+                let Some(press) = self.press.take() else {
+                    return PointerDecision::Ignore;
+                };
+                let was_drag = std::mem::replace(&mut self.dragging, false);
+                let already_cancelled = std::mem::replace(&mut self.cancelled, false);
+                let owned = press.surface == event.surface && press.button == button;
+                // A release far from the press is a drag even when no motion
+                // event arrived in between (a fast flick can skip one).
+                let dx = x - press.origin.0;
+                let dy = y - press.origin.1;
+                let moved = dx * dx + dy * dy > DRAG_THRESHOLD * DRAG_THRESHOLD;
+                if was_drag || moved {
+                    // The threshold already sent the one cancel for this press.
+                    return if already_cancelled {
+                        PointerDecision::Ignore
+                    } else {
+                        PointerDecision::Cancel
+                    };
+                }
+                if !owned {
+                    return PointerDecision::Cancel;
+                }
+                PointerDecision::Release
+            }
+            PointerKind::Leave => {
+                self.reset();
+                PointerDecision::Leave
+            }
+        }
+    }
+
+    fn reset(&mut self) {
+        self.press = None;
+        self.dragging = false;
+        self.cancelled = false;
+    }
+}
+
 /// Routes pointer events into the composed Slint scene and remembers what the
 /// pointer is over, so a release after leaving a widget does not click it.
 #[derive(Debug, Default)]
 pub struct PointerRouter {
     /// Surface the pointer is currently on, and its window position.
     last: Option<(&'static str, (f64, f64))>,
+    /// Hover/press/drag decisions, unit-tested without a scene.
+    gesture: PointerGesture,
 }
 
 impl PointerRouter {
@@ -110,20 +254,28 @@ impl PointerRouter {
     pub fn route(&mut self, ui: &ShellRoot, event: PointerEvent) -> String {
         let (x, y) = event.window();
         let position = LogicalPosition::new(x as f32, y as f32);
-        match event.kind {
-            PointerKind::Enter | PointerKind::Motion => {
+        let decision = self.gesture.decide(event);
+        match decision {
+            PointerDecision::Hover => {
                 self.last = Some((event.surface, (x, y)));
                 ui.window()
                     .dispatch_event(WindowEvent::PointerMoved { position });
             }
-            PointerKind::Press(code) => {
+            PointerDecision::Press => {
                 self.last = Some((event.surface, (x, y)));
+                let PointerKind::Press(code) = event.kind else {
+                    unreachable!("a Press decision comes from a press event");
+                };
                 ui.window().dispatch_event(WindowEvent::PointerPressed {
                     position,
                     button: slint_button(code),
                 });
             }
-            PointerKind::Release(code) => {
+            PointerDecision::Release => {
+                self.last = Some((event.surface, (x, y)));
+                let PointerKind::Release(code) = event.kind else {
+                    unreachable!("a Release decision comes from a release event");
+                };
                 // Slint only treats it as a click when the release lands on the
                 // widget that was pressed; moving away in between cancels it.
                 ui.window().dispatch_event(WindowEvent::PointerReleased {
@@ -131,10 +283,16 @@ impl PointerRouter {
                     button: slint_button(code),
                 });
             }
-            PointerKind::Leave => {
+            PointerDecision::Cancel => {
+                // Drop the press without a release: `PointerExited` clears the
+                // scene's hover/grab state, so no `clicked` fires.
+                ui.window().dispatch_event(WindowEvent::PointerExited);
+            }
+            PointerDecision::Leave => {
                 self.last = None;
                 ui.window().dispatch_event(WindowEvent::PointerExited);
             }
+            PointerDecision::Ignore => {}
         }
         event.line()
     }
@@ -177,6 +335,118 @@ mod tests {
         assert!(event(PointerKind::Leave).line().starts_with(
             "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=none state=leave"
         ));
+    }
+
+    fn at(x: f64, y: f64, kind: PointerKind) -> PointerEvent {
+        PointerEvent {
+            surface: "aether-shell-dock",
+            local: (x, y),
+            placement: (0, 0),
+            kind,
+        }
+    }
+
+    #[test]
+    fn a_clean_press_and_release_is_a_click() {
+        let mut gesture = PointerGesture::new();
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Enter)),
+            PointerDecision::Hover
+        );
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT))),
+            PointerDecision::Press
+        );
+        assert!(gesture.pressed());
+        // Hand jitter inside the threshold is still the same click.
+        assert_eq!(
+            gesture.decide(at(22.0, 21.0, PointerKind::Motion)),
+            PointerDecision::Hover
+        );
+        assert_eq!(
+            gesture.decide(at(22.0, 21.0, PointerKind::Release(BTN_LEFT))),
+            PointerDecision::Release
+        );
+        assert!(!gesture.pressed());
+        assert!(!gesture.dragging());
+    }
+
+    #[test]
+    fn movement_past_the_threshold_turns_the_press_into_a_drag() {
+        let mut gesture = PointerGesture::new();
+        gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
+        // 3-4-5 from the origin: just over 4 px.
+        assert_eq!(
+            gesture.decide(at(23.0, 24.0, PointerKind::Motion)),
+            PointerDecision::Cancel
+        );
+        assert!(gesture.dragging());
+        // Further motion while dragging is hover, not another cancel.
+        assert_eq!(
+            gesture.decide(at(60.0, 60.0, PointerKind::Motion)),
+            PointerDecision::Hover
+        );
+        // The release of a drag never activates.
+        assert_eq!(
+            gesture.decide(at(60.0, 60.0, PointerKind::Release(BTN_LEFT))),
+            PointerDecision::Ignore
+        );
+        assert!(!gesture.dragging());
+    }
+
+    #[test]
+    fn a_fast_release_far_from_the_press_is_a_drag() {
+        // No motion event between press and release: the distance alone makes
+        // it a click-and-move, not a click.
+        let mut gesture = PointerGesture::new();
+        gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
+        assert_eq!(
+            gesture.decide(at(40.0, 20.0, PointerKind::Release(BTN_LEFT))),
+            PointerDecision::Cancel
+        );
+    }
+
+    #[test]
+    fn a_release_over_another_surface_does_not_click() {
+        let mut gesture = PointerGesture::new();
+        gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
+        let release = PointerEvent {
+            surface: "aether-shell-launcher",
+            ..at(20.0, 20.0, PointerKind::Release(BTN_LEFT))
+        };
+        assert_eq!(gesture.decide(release), PointerDecision::Cancel);
+    }
+
+    #[test]
+    fn releasing_a_different_button_does_not_click() {
+        let mut gesture = PointerGesture::new();
+        gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Release(BTN_RIGHT))),
+            PointerDecision::Cancel
+        );
+    }
+
+    #[test]
+    fn leave_abandons_the_press_and_late_events_are_ignored() {
+        let mut gesture = PointerGesture::new();
+        gesture.decide(at(20.0, 20.0, PointerKind::Enter));
+        gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Leave)),
+            PointerDecision::Leave
+        );
+        assert!(!gesture.pressed());
+        // A stray release after the leave belongs to no press.
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Release(BTN_LEFT))),
+            PointerDecision::Ignore
+        );
+        // Motion without a press is plain hover.
+        assert_eq!(
+            gesture.decide(at(20.0, 20.0, PointerKind::Motion)),
+            PointerDecision::Hover
+        );
     }
 
     #[test]

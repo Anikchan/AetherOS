@@ -169,6 +169,8 @@ pub struct ShellController {
     a11y: RefCell<A11ySettings>,
     /// F1 SHL-18: keyboard focus (surface + item) and ring visibility.
     keyboard: RefCell<Focus>,
+    /// Where an overlay that took the keyboard must give it back (F1 SHL-18).
+    focus_return: RefCell<kbdnav::FocusReturn>,
     /// G-NH2: the "Not responding" dialog (P3-T08 markers).
     nohang: RefCell<NoHangDialog>,
     /// G-NH2: consecutive starts / safe mode, persisted across restarts.
@@ -209,6 +211,7 @@ impl ShellController {
             effects: RefCell::new(effects),
             a11y: RefCell::new(a11y),
             keyboard: RefCell::new(Focus::default()),
+            focus_return: RefCell::new(kbdnav::FocusReturn::new()),
             nohang: RefCell::new(NoHangDialog::with_default_grace()),
             startup: RefCell::new(startup),
             log: RefCell::new(Vec::new()),
@@ -734,7 +737,9 @@ impl ShellController {
     }
 
     fn launch_app(&self, id: &str) {
+        let before = self.state.borrow().overlay;
         self.state.borrow_mut().launch(id);
+        self.note_overlay_closed(before);
         self.spawn_if_enabled(id);
         self.sync();
     }
@@ -980,6 +985,7 @@ impl ShellController {
     /// Lock screen submit (P4-T06): the backend decides, the model rate-limits,
     /// and the surface shows the reason. Never keeps the password.
     fn submit_unlock(&self, password: &str) {
+        let was_locked = self.state.borrow().overlay == Overlay::Lock;
         if self.state.borrow().lockout_active() {
             // Rate-limited: do not even ask the backend (SHL-AC-08).
             self.ui.set_lock_password(slint::SharedString::new());
@@ -1005,6 +1011,11 @@ impl ShellController {
                 self.log.borrow_mut().push("unlock-failed".to_string());
             }
         }
+        if unlocked && was_locked {
+            // The lock surface stops being exclusive: return the ring before
+            // pushing the new focus into the scene.
+            self.return_focus();
+        }
         self.ui.set_lock_password(slint::SharedString::new());
         self.sync();
         if unlocked {
@@ -1014,19 +1025,62 @@ impl ShellController {
     }
 
     fn request_overlay(&self, overlay: Overlay) {
+        let before = self.state.borrow().overlay;
         self.state.borrow_mut().toggle_overlay(overlay);
+        let after = self.state.borrow().overlay;
         if overlay == Overlay::Lock {
             let _ = self.services.borrow_mut().lock_session();
         }
         if overlay == Overlay::Settings {
             self.refresh_settings_rows();
         }
-        self.focus_overlay();
+        if after != before && after == Overlay::None {
+            // A layer surface giving up `exclusive` keyboard interactivity: the
+            // ring goes back where the overlay took it from.
+            self.return_focus();
+        } else if after != before {
+            // The overlay takes the keyboard; remember the focus it replaced
+            // before moving the ring onto the new surface.
+            let current = self.focus();
+            self.focus_return.borrow_mut().remember(current);
+            self.focus_overlay();
+        } else {
+            self.focus_overlay();
+        }
         self.sync();
     }
 
-    /// F1 SHL-18: an opened surface takes the keyboard focus, and a closed one
-    /// returns it to the menu bar. Visibility stays as it was, so a mouse-only
+    /// Put the keyboard ring back where an overlay took it from.
+    ///
+    /// The compositor owns the seat, so it re-focuses the previous toplevel on
+    /// its own once the layer surface stops being exclusive; this restores the
+    /// shell's half (the ring) and publishes
+    /// `AETHER_SHELL_FOCUS_RETURN: to=<surface|none>`. Without a saved surface
+    /// the ring falls back to the always-visible menu bar.
+    fn return_focus(&self) {
+        let restored = self.focus_return.borrow_mut().restore();
+        if let Some(focus) = restored {
+            *self.keyboard.borrow_mut() = focus;
+        } else {
+            let mut focus = self.keyboard.borrow_mut();
+            focus.surface = Surface::Menubar;
+            focus.index = kbdnav::MENU_LOGO;
+        }
+        self.log.borrow_mut().push(kbdnav::focus_return_line(
+            restored.map(|focus| focus.surface),
+        ));
+    }
+
+    /// Paths that close an overlay by writing `overlay = None` directly
+    /// (unlock, window activation, launch) still return the focus and log it.
+    fn note_overlay_closed(&self, before: Overlay) {
+        if before != Overlay::None && self.state.borrow().overlay == Overlay::None {
+            self.return_focus();
+        }
+    }
+
+    /// F1 SHL-18: an opened surface takes the keyboard focus; closing it uses
+    /// [`Self::return_focus`]. Visibility stays as it was, so a mouse-only
     /// session draws no ring until the first Tab.
     fn focus_overlay(&self) {
         let overlay = self.state.borrow().overlay;
@@ -1370,12 +1424,14 @@ impl ShellController {
                 None => return,
             }
         };
+        let before = self.state.borrow().overlay;
         {
             let mut state = self.state.borrow_mut();
             state.active_app = app_name;
             state.workspace = workspace;
             state.overlay = Overlay::None;
         }
+        self.note_overlay_closed(before);
         self.sync();
     }
 

@@ -240,6 +240,49 @@ impl Focus {
     }
 }
 
+/// Remembers where keyboard focus was before an overlay took the keyboard, so
+/// closing the overlay returns the ring instead of parking it on the menu bar.
+///
+/// The compositor owns the seat: a layer surface that closes stops asking for
+/// `exclusive` keyboard interactivity and the compositor focuses the previous
+/// toplevel again. This type is the shell's half of the same round trip — the
+/// ring follows the seat back to the surface the overlay was opened from.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct FocusReturn {
+    previous: Option<Focus>,
+}
+
+impl FocusReturn {
+    pub fn new() -> FocusReturn {
+        FocusReturn::default()
+    }
+
+    /// Save the focus an overlay is about to replace.
+    pub fn remember(&mut self, focus: Focus) {
+        self.previous = Some(focus);
+    }
+
+    /// Take back the saved focus, if any (only the first call restores).
+    pub fn restore(&mut self) -> Option<Focus> {
+        self.previous.take()
+    }
+
+    /// The remembered focus without consuming it (diagnostics).
+    pub fn pending(&self) -> Option<Focus> {
+        self.previous
+    }
+}
+
+/// `AETHER_SHELL_FOCUS_RETURN: to=<surface|none>` — where a closed overlay put
+/// the keyboard focus back. `none` means there was nothing to return to, so
+/// the ring falls back to the menu bar.
+pub fn focus_return_line(to: Option<Surface>) -> String {
+    format!(
+        "AETHER_SHELL_FOCUS_RETURN: to={}",
+        to.map_or("none", Surface::as_str)
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -349,6 +392,29 @@ mod tests {
         focus.clamp(&counts(&empty, 5));
         assert_eq!(focus.index, 0);
         assert!(focus.line().starts_with("AETHER_SHELL_FOCUS: surface=dock index=0"));
+    }
+
+    #[test]
+    fn focus_return_restores_the_saved_surface_once() {
+        let mut returns = FocusReturn::new();
+        assert_eq!(returns.pending(), None);
+        let saved = Focus {
+            surface: Surface::ControlCenter,
+            index: 8,
+            visible: true,
+        };
+        returns.remember(saved);
+        assert_eq!(returns.pending(), Some(saved));
+        assert_eq!(returns.restore(), Some(saved));
+        assert_eq!(returns.restore(), None, "a return is consumed once");
+        assert_eq!(
+            focus_return_line(Some(Surface::Dock)),
+            "AETHER_SHELL_FOCUS_RETURN: to=dock"
+        );
+        assert_eq!(
+            focus_return_line(None),
+            "AETHER_SHELL_FOCUS_RETURN: to=none"
+        );
     }
 
     #[test]

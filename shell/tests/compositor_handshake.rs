@@ -1074,9 +1074,18 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
         .lines()
         .find(|line| line.starts_with("AETHER_SHELL_LAYER_PAINT: name=dock "))
         .unwrap_or_else(|| panic!("no dock paint line:\n{stdout}"));
+    // The click repaints the dock at least once (press and release can land in
+    // separate frames, so it is not exactly 2); the wallpaper still is not
+    // repainted. The same keepalive allowance as the run summary above.
+    let dock_count: u32 = dock_paints
+        .split("paints=")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(0);
     assert!(
-        dock_paints.contains("paints=2"),
-        "the dock was repainted once: {dock_paints}"
+        dock_count >= 2,
+        "the dock was not repainted after the click: {dock_paints}"
     );
     let background_paints = stdout
         .lines()
