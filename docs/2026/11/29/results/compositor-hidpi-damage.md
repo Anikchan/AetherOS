@@ -52,7 +52,10 @@ exactly the backdrop pass.
 - `AETHER_COMPOSITOR_OUTPUT_SCALE` (DRM, default 1) advertises a fractional
   output scale on the KMS connector, so the HiDPI path can actually run on a
   panel instead of being headless-only. `register_output` reports it as
-  `AETHER_COMPOSITOR_OUTPUT ... scale=/logical=`.
+  `AETHER_COMPOSITOR_OUTPUT ... scale=/logical=`. The pointer stays in logical
+  space with the scaled output: relative libinput motion is divided by the
+  scale and `clamp_to_output` bounds it to the logical (mode / scale) area, so
+  the cursor moves 1:1 with the device and cannot park outside the panel.
 - New marker, emitted once per surface when it first commits a buffer on a
   scaled output (or with `buffer_scale > 1`):
 

@@ -1154,7 +1154,17 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             });
         }
         InputEvent::PointerMotion { event } => {
+            // Relative motion is in device pixels; the pointer lives in output
+            // *logical* coordinates, so a scaled output must divide by its
+            // scale or the cursor travels twice as many physical pixels as the
+            // user moved.
+            let scale = state
+                .outputs
+                .first()
+                .map(|output| output.current_scale().fractional_scale())
+                .unwrap_or(1.0);
             let delta = event.delta();
+            let delta = Point::from((delta.x / scale, delta.y / scale));
             let location = clamp_to_output(state, state.pointer_location + delta);
             // Shared with the headless test hook: hit-test (layer chrome first),
             // forward `wl_pointer` with surface-local coordinates and log
@@ -1201,13 +1211,15 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
     }
 }
 
-/// Clamp the pointer into the primary output's logical area.
+/// Clamp the pointer into the primary output's **logical** area.
 fn clamp_to_output(state: &AetherCompositor, location: Point<f64, Logical>) -> Point<f64, Logical> {
-    let (w, h) = state
-        .outputs
-        .first()
-        .and_then(|output| output.current_mode())
-        .map(|mode| (mode.size.w as f64, mode.size.h as f64))
+    let Some(output) = state.outputs.first() else {
+        return location;
+    };
+    let scale = output.current_scale().fractional_scale();
+    let (w, h) = output
+        .current_mode()
+        .map(|mode| (mode.size.w as f64 / scale, mode.size.h as f64 / scale))
         .unwrap_or((1920.0, 1080.0));
     Point::from((
         location.x.clamp(0.0, (w - 1.0).max(0.0)),
