@@ -1,4 +1,4 @@
-//! One-shot diagnostic frame dump — **not** a feature.
+//! Diagnostic frame dump — **not** a feature.
 //!
 //! On the 2026-11-29 image the DRM backend ran with every marker green
 //! (`GLASS_SHADER: programs=3`, `LAYER_SURFACE` lines, `FRAME` markers, page
@@ -12,9 +12,13 @@
 //!   PPM (`P6`) to `<path>`.
 //! - `AETHER_COMPOSITOR_DUMP_FRAME_AFTER=<n>` — dump the composed image of the
 //!   first frame whose index is `>= n` (default 2, i.e. the first frame that
-//!   follows the initial modeset/setup frames). The dump happens **once**;
-//!   after the file is written the backend stops checking, so an unset (or
-//!   satisfied) variable costs nothing at all.
+//!   follows the initial modeset/setup frames).
+//! - `AETHER_COMPOSITOR_DUMP_FRAME_EVERY=<n>` — dump a *sequence*: one image
+//!   every `n` frames starting at `AFTER` (default 0 = one image). A sequence
+//!   writes `<path>`'s stem with `-<frame index>` before the extension, so a
+//!   blink that alternates between frames is visible by comparing images.
+//! - `AETHER_COMPOSITOR_DUMP_FRAME_COUNT=<n>` — how many images a sequence
+//!   writes (default 1 when `EVERY` is 0, otherwise 24).
 //!
 //! Markers: `AETHER_COMPOSITOR_DUMP_FRAME: enabled path=… frame_after=…`,
 //! `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=… frame=… size=WxH bytes=…` and
@@ -35,15 +39,23 @@ use std::path::{Path, PathBuf};
 pub const PATH_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME";
 /// Env var holding the frame index to dump (default 2).
 pub const AFTER_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_AFTER";
+/// Env var holding the stride of a dump sequence (0 = single image).
+pub const EVERY_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_EVERY";
+/// Env var holding how many images a sequence writes.
+pub const COUNT_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_COUNT";
 /// Frame index used when [`AFTER_ENV`] is unset or unparsable.
 pub const DEFAULT_AFTER: u64 = 2;
+/// Images written by a sequence when [`COUNT_ENV`] is unset.
+pub const DEFAULT_SEQUENCE: u64 = 24;
 
 /// One pending frame dump, created from the environment.
 #[derive(Debug, Clone)]
 pub struct FrameDump {
     path: PathBuf,
     after: u64,
-    written: bool,
+    every: u64,
+    remaining: u64,
+    written: u64,
 }
 
 impl FrameDump {
@@ -64,10 +76,21 @@ impl FrameDump {
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(DEFAULT_AFTER);
+        let every = std::env::var(EVERY_ENV)
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(0);
+        let count = std::env::var(COUNT_ENV)
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(if every > 0 { DEFAULT_SEQUENCE } else { 1 })
+            .max(1);
         Some(Self {
             path: PathBuf::from(path),
             after,
-            written: false,
+            every,
+            remaining: count,
+            written: 0,
         })
     }
 
@@ -75,21 +98,30 @@ impl FrameDump {
     /// was requested even when the run never reached the frame.
     pub fn enabled_marker(&self) -> String {
         format!(
-            "AETHER_COMPOSITOR_DUMP_FRAME: enabled path={} frame_after={}",
+            "AETHER_COMPOSITOR_DUMP_FRAME: enabled path={} frame_after={} every={} count={}",
             self.path.display(),
-            self.after
+            self.after,
+            self.every,
+            self.remaining
         )
     }
 
-    /// True while the dump is still owed and `index` has reached the target.
+    /// True while the dump still owes an image for `index`.
     pub fn should_dump(&self, index: u64) -> bool {
-        !self.written && index >= self.after
+        if self.remaining == 0 || index < self.after {
+            return false;
+        }
+        if self.every == 0 {
+            // One shot: the first frame at or after `after`.
+            return self.written == 0;
+        }
+        (index - self.after) % self.every == 0
     }
 
-    /// Stop trying after a failed dump: the one-shot diagnostic must not retry
+    /// Stop trying after a failed dump: a failed diagnostic must not retry
     /// (and re-log) on every following frame.
     pub fn give_up(&mut self) {
-        self.written = true;
+        self.remaining = 0;
     }
 
     /// The path the PPM is (or was) written to.
@@ -97,7 +129,25 @@ impl FrameDump {
         &self.path
     }
 
-    /// Write the composed image once and stop dumping.
+    /// The file a given frame is written to. A single dump keeps the exact
+    /// configured path; a sequence puts the frame index before the extension.
+    fn path_for(&self, frame: u64) -> PathBuf {
+        if self.every == 0 {
+            return self.path.clone();
+        }
+        let stem = self
+            .path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "frame".to_string());
+        let name = match self.path.extension() {
+            Some(ext) => format!("{stem}-{frame}.{}", ext.to_string_lossy()),
+            None => format!("{stem}-{frame}"),
+        };
+        self.path.with_file_name(name)
+    }
+
+    /// Write one composed image and account for it.
     ///
     /// `rgba` is `width * height * 4` bytes (`R, G, B, A`), the layout
     /// `glReadPixels(GL_RGBA, GL_UNSIGNED_BYTE)` produces; `flipped` marks a
@@ -112,23 +162,25 @@ impl FrameDump {
         frame: u64,
     ) -> Result<String, String> {
         let bytes = ppm_from_rgba(size, rgba, flipped)?;
-        if let Some(parent) = self.path.parent() {
+        let path = self.path_for(frame);
+        if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
                 std::fs::create_dir_all(parent)
                     .map_err(|err| format!("create {}: {err}", parent.display()))?;
             }
         }
-        let file = File::create(&self.path)
-            .map_err(|err| format!("create {}: {err}", self.path.display()))?;
+        let file = File::create(&path)
+            .map_err(|err| format!("create {}: {err}", path.display()))?;
         let mut writer = BufWriter::new(file);
         writer
             .write_all(&bytes)
             .and_then(|_| writer.flush())
-            .map_err(|err| format!("write {}: {err}", self.path.display()))?;
-        self.written = true;
+            .map_err(|err| format!("write {}: {err}", path.display()))?;
+        self.written += 1;
+        self.remaining = self.remaining.saturating_sub(1);
         Ok(format!(
             "AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path={} frame={frame} size={}x{} bytes={}",
-            self.path.display(),
+            path.display(),
             size.0,
             size.1,
             bytes.len()
@@ -176,6 +228,16 @@ pub fn ppm_from_rgba(size: (i32, i32), rgba: &[u8], flipped: bool) -> Result<Vec
 mod tests {
     use super::*;
 
+    fn dump(after: u64, every: u64, count: u64) -> FrameDump {
+        FrameDump {
+            path: PathBuf::from("/tmp/aether.ppm"),
+            after,
+            every,
+            remaining: count,
+            written: 0,
+        }
+    }
+
     #[test]
     fn ppm_is_a_binary_p6_with_a_top_down_scanline() {
         // 2x1: red, green. GL hands this back bottom-up (one row, so the flip
@@ -205,5 +267,37 @@ mod tests {
     #[test]
     fn an_empty_size_is_an_error() {
         assert!(ppm_from_rgba((0, 1080), &[], false).is_err());
+    }
+
+    #[test]
+    fn a_single_dump_happens_once_at_the_target_frame() {
+        let dump = dump(4, 0, 1);
+        assert!(!dump.should_dump(3));
+        assert!(dump.should_dump(4));
+        assert!(dump.should_dump(9), "still owed until it is written");
+    }
+
+    #[test]
+    fn a_sequence_dumps_every_stride_and_stops_at_the_count() {
+        let mut dump = dump(2, 2, 3);
+        assert_eq!(dump.path_for(6), PathBuf::from("/tmp/aether-6.ppm"));
+        for index in [2u64, 3, 4, 5, 6] {
+            assert_eq!(dump.should_dump(index), index % 2 == 0, "frame {index}");
+        }
+        for index in [2u64, 4, 6] {
+            let marker = dump
+                .write((1, 1), &[1, 2, 3, 255], false, index)
+                .expect("write");
+            assert!(marker.contains(&format!("frame={index}")), "{marker}");
+        }
+        assert_eq!(dump.remaining, 0);
+        assert!(!dump.should_dump(8), "the count is exhausted");
+    }
+
+    #[test]
+    fn a_given_up_dump_never_writes_again() {
+        let mut dump = dump(2, 1, 4);
+        dump.give_up();
+        assert!(!dump.should_dump(2));
     }
 }

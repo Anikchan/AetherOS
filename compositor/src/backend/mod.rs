@@ -24,6 +24,11 @@ pub mod drm;
 #[cfg(all(target_os = "linux", feature = "drm"))]
 pub mod glass_gles;
 
+/// Built-in software cursor (drm feature only: the headless backend has no
+/// scanout to point at).
+#[cfg(all(target_os = "linux", feature = "drm"))]
+pub mod cursor;
+
 /// One-shot PPM frame dump for the DRM backend (diagnostic, see the module
 /// docs). Host-compilable on purpose: the encoder is covered by
 /// `cargo test -p aether-compositor` even though the GL path is not.

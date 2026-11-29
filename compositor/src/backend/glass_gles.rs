@@ -58,6 +58,7 @@ use std::collections::HashMap;
 use smithay::backend::allocator::Fourcc;
 use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::element::texture::TextureRenderElement;
+use smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement;
 use smithay::backend::renderer::element::{Element, Id, Kind, RenderElement};
 use smithay::backend::renderer::gles::{
     GlesError, GlesRenderer, GlesTexProgram, GlesTexture, Uniform, UniformName, UniformType,
@@ -79,6 +80,8 @@ smithay::backend::renderer::element::render_elements! {
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     /// The frosted glass texture drawn underneath a glass surface.
     Frost=TextureRenderElement<GlesTexture>,
+    /// The built-in software cursor ([`super::cursor`]).
+    Cursor=MemoryRenderBufferRenderElement<GlesRenderer>,
 }
 
 /// The captured backdrop: an offscreen texture plus the output region it covers.

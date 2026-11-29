@@ -83,6 +83,7 @@ use smithay::backend::input::{
     PointerButtonEvent, PointerMotionEvent,
 };
 use smithay::backend::libinput::{LibinputInputBackend, LibinputSessionInterface};
+use smithay::backend::renderer::element::memory::MemoryRenderBuffer;
 use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::gles::GlesRenderer;
@@ -169,6 +170,9 @@ pub struct DrmBackend {
     /// One-shot diagnostic PPM dump (`AETHER_COMPOSITOR_DUMP_FRAME`), `None`
     /// unless the operator asked for it.
     pub dump: Option<FrameDump>,
+    /// Built-in arrow drawn while no client has set a cursor surface. Without
+    /// it the panel shows no pointer at all (the shell never sets one).
+    pub cursor: MemoryRenderBuffer,
 }
 
 /// Run the compositor on the seat's primary DRM device.
@@ -602,6 +606,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         direct_frames: 0,
         glass,
         dump,
+        cursor: crate::backend::cursor::buffer(),
     })
 }
 
@@ -793,6 +798,7 @@ impl DrmBackend {
             scale,
             &frame.damage,
             backdrop.as_ref(),
+            &self.cursor,
             frame.index,
         );
         if let Some(glass) = self.glass.as_mut() {
@@ -982,9 +988,15 @@ fn collect_elements(
     scale: f64,
     damage: &[Rect],
     backdrop: Option<&Backdrop>,
+    cursor: &MemoryRenderBuffer,
     frame_index: u64,
 ) -> Vec<DrmRenderElement> {
     let mut elements = Vec::new();
+    // Labels of the surfaces that produced an element this frame, in drawing
+    // order: the set is reported whenever it changes, which is what makes a
+    // panel that disappears from alternate frames visible in the log (the
+    // 2026-11-29 "components keep flashing" report).
+    let mut labels: Vec<String> = Vec::new();
 
     // 1. Background/bottom layer surfaces (wallpaper, backdrop).
     for (surface, label, rect) in glass_layer_surfaces(state, output_size, BACKDROP_LAYERS) {
@@ -995,6 +1007,7 @@ fn collect_elements(
             Kind::Unspecified,
         ) {
             state.note_surface_element(&surface, &label, (rect.w, rect.h));
+            labels.push(label.clone());
             elements.push(DrmRenderElement::Surface(element));
         }
     }
@@ -1041,6 +1054,7 @@ fn collect_elements(
             Kind::Unspecified,
         ) {
             state.note_surface_element(&surface, &label, (rect.w, rect.h));
+            labels.push(label.clone());
             elements.push(DrmRenderElement::Surface(element));
         }
     }
@@ -1068,20 +1082,57 @@ fn collect_elements(
             Kind::Unspecified,
         ) {
             state.note_surface_element(&surface, &label, (rect.w, rect.h));
+            labels.push(label.clone());
             elements.push(DrmRenderElement::Surface(element));
         }
     }
 
-    // 4. Software cursor from the client's cursor surface.
-    if let smithay::input::pointer::CursorImageStatus::Surface(surface) = state.cursor_status.clone() {
-        let location = physical(
-            state.pointer_location.x.round() as i32,
-            state.pointer_location.y.round() as i32,
-            scale,
-        );
-        if let Some(element) = surface_element(renderer, &surface, location, Kind::Cursor) {
-            state.note_surface_element(&surface, "cursor", (0, 0));
-            elements.push(DrmRenderElement::Surface(element));
+    // 4. Software cursor: the client's cursor surface when one is set,
+    // otherwise the built-in arrow. `CursorImageStatus::Default` is what a
+    // fresh compositor starts with, and the layer-shell shell never calls
+    // `set_cursor`, so without the fallback there is no pointer at all.
+    let location = physical(
+        state.pointer_location.x.round() as i32,
+        state.pointer_location.y.round() as i32,
+        scale,
+    );
+    let client_cursor = match state.cursor_status.clone() {
+        smithay::input::pointer::CursorImageStatus::Surface(surface) => {
+            surface_element(renderer, &surface, location, Kind::Cursor)
+        }
+        _ => None,
+    };
+    if let Some(element) = client_cursor {
+        state.note_cursor_source("client");
+        labels.push("cursor".to_string());
+        elements.push(DrmRenderElement::Surface(element));
+    } else if !matches!(
+        state.cursor_status,
+        smithay::input::pointer::CursorImageStatus::Hidden
+    ) {
+        match smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement::from_buffer(
+            renderer,
+            Point::<f64, Physical>::from((location.0 as f64, location.1 as f64)),
+            cursor,
+            None,
+            None,
+            None,
+            Kind::Cursor,
+        ) {
+            Ok(element) => {
+                state.note_cursor_source("builtin");
+                labels.push("cursor".to_string());
+                elements.push(DrmRenderElement::Cursor(element));
+            }
+            Err(err) => {
+                // One report per process, not per frame: a broken cursor must
+                // not flood the log.
+                static REPORTED: std::sync::Once = std::sync::Once::new();
+                REPORTED.call_once(|| {
+                    eprintln!("aether-compositor: built-in cursor: {err}");
+                    println!("AETHER_COMPOSITOR_CURSOR_FAILED: {err}");
+                });
+            }
         }
     }
 
@@ -1091,6 +1142,7 @@ fn collect_elements(
     // [`crate::backend::front_to_back`]; handing it the stack in build order
     // made `OutputDamageTracker` treat the wallpaper as the frontmost surface
     // and skip the menu bar and dock as hidden.
+    state.note_element_set(&labels, frame_index);
     crate::backend::front_to_back(elements)
 }
 

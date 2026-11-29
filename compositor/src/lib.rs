@@ -358,6 +358,9 @@ pub struct AetherCompositor {
     /// P3-T09: last pointer position in logical output space.
     pub pointer_location: Point<f64, Logical>,
     /// P3-T09: client-provided cursor image, drawn as a software cursor.
+    /// Starts as a named cursor (the built-in arrow), not `Hidden`: the shell is a
+    /// layer-shell client that never calls `set_cursor`, so `Hidden` meant no
+    /// pointer on screen at all.
     pub cursor_status: CursorImageStatus,
     /// P3-T09: serial source for seat events (keyboard focus, clicks).
     pub serials: SerialCounter,
@@ -378,6 +381,12 @@ pub struct AetherCompositor {
     /// Surface the pointer was over at the last move, so a move onto a new
     /// surface is reported as `event=enter` instead of `event=motion`.
     pointer_over: Option<ObjectId>,
+    /// Labels of the surfaces that produced an element in the last presented
+    /// frame, so a *change* (a panel vanishing from alternate frames) is
+    /// reported as `AETHER_COMPOSITOR_ELEMENT_SET`.
+    last_element_set: Vec<String>,
+    /// Last reported cursor source (`builtin`/`client`).
+    cursor_source: Option<&'static str>,
     /// Buffer each surface presented in the last completed frame. `wl_buffer`
     /// is not reusable until the compositor sends `wl_buffer.release`, and that
     /// may only happen once a newer buffer replaced this one — otherwise the
@@ -485,7 +494,7 @@ impl AetherCompositor {
             next_window_id: 0,
             seat: None,
             pointer_location: Point::from((0.0f64, 0.0)),
-            cursor_status: CursorImageStatus::Hidden,
+            cursor_status: CursorImageStatus::default_named(),
             serials: SerialCounter::new(),
             #[cfg(all(target_os = "linux", feature = "drm"))]
             drm: None,
@@ -493,6 +502,8 @@ impl AetherCompositor {
             inject_pointer: None,
             inject_at: None,
             pointer_over: None,
+            last_element_set: Vec::new(),
+            cursor_source: None,
             reported_surface_elements: std::collections::HashSet::new(),
             presented_buffers: HashMap::new(),
             surface_ids: HashMap::new(),
@@ -954,6 +965,36 @@ impl AetherCompositor {
         );
     }
 
+    /// Report the set of surfaces that produced a render element, whenever it
+    /// changes.
+    ///
+    /// `SURFACE_ELEMENT` is logged once per surface, so a panel that is built on
+    /// one frame and dropped on the next is invisible in the log — the
+    /// 2026-11-29 "components keep flashing" report. This marker is the
+    /// per-frame set, printed only on a change, so a blink shows up as
+    /// `ELEMENT_SET` lines losing and regaining the panel.
+    pub fn note_element_set(&mut self, labels: &[String], frame: u64) {
+        if self.last_element_set.as_slice() == labels {
+            return;
+        }
+        self.last_element_set = labels.to_vec();
+        println!(
+            "AETHER_COMPOSITOR_ELEMENT_SET: n={frame} count={} labels={}",
+            labels.len(),
+            labels.join(",")
+        );
+    }
+
+    /// Report the cursor source once per change: `builtin` (the arrow this
+    /// compositor draws) or `client` (a `wl_pointer.set_cursor` surface).
+    pub fn note_cursor_source(&mut self, source: &'static str) {
+        if self.cursor_source == Some(source) {
+            return;
+        }
+        self.cursor_source = Some(source);
+        println!("AETHER_COMPOSITOR_CURSOR: source={source}");
+    }
+
     /// Composite the active desktop into `frame`, back to front, on the CPU.
     ///
     /// The same order [`crate::backend::drm::collect_elements`] uses (background
@@ -1274,6 +1315,16 @@ impl AetherCompositor {
             .rev()
             .filter(|entry| matches!(entry.layer, Layer::Top | Layer::Overlay))
         {
+            // A layer surface that has no buffer is invisible: it must not
+            // take the pointer. The lazy overlay panels (launcher,
+            // notifications, control-center) are created once and stay in
+            // `layer_surfaces` while unmapped; hit-testing them sent `enter`
+            // events to surfaces the user cannot see, and the shell then
+            // animated panels that were never on screen — the 2026-11-29
+            // "side and middle components keep flashing".
+            if !surface_has_buffer(&entry.surface.wl_surface()) {
+                continue;
+            }
             let Some(rect) = self.layer_surface_rect(entry) else {
                 continue;
             };
@@ -2109,6 +2160,22 @@ fn env_millis(key: &str, default: u64) -> Duration {
             .and_then(|value| value.parse().ok())
             .unwrap_or(default),
     )
+}
+
+/// Whether a surface currently has a buffer attached (i.e. is visible).
+///
+/// The buffer lives in smithay's renderer surface state, not in
+/// `SurfaceAttributes`: our commit handler calls `on_commit_buffer_handler`,
+/// which moves the attachment into `RendererSurfaceStateUserData`. Hit-testing
+/// and element building both have to consult the same place.
+fn surface_has_buffer(surface: &WlSurface) -> bool {
+    with_states(surface, |states| {
+        states
+            .data_map
+            .get::<RendererSurfaceStateUserData>()
+            .and_then(|data| data.lock().ok().map(|data| data.buffer().is_some()))
+            .unwrap_or(false)
+    })
 }
 
 /// Layer-shell size negotiation (the subset the shell needs): anchored edges
