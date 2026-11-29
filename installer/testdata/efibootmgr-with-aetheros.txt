@@ -1,0 +1,6 @@
+BootCurrent: 0000
+Timeout: 1 seconds
+BootOrder: 0000,0002,2001
+Boot0000* Windows Boot Manager	HD(1,GPT,8f1c0d61-1a4e-4a53-9f0c-2a7f2f5c9f01,0x800,0x80000)/File(\EFI\Microsoft\Boot\bootmgfw.efi)
+Boot0002* AetherOS	HD(1,GPT,8f1c0d61-1a4e-4a53-9f0c-2a7f2f5c9f01,0x800,0x80000)/File(\EFI\aether\grubx64.efi)
+Boot2001* EFI USB Device	RC

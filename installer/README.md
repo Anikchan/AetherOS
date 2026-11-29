@@ -16,7 +16,9 @@ aether-installer boot-plan --disk /dev/nvme0n1 --firmware uefi --esp-part 1 \
   --esp-mount /mnt/aether-esp [--json]
 aether-installer boot-plan --disk /dev/sda --firmware bios --windows-boot-part 1 \
   --root-part 3
-aether-installer uninstall-plan --disk /dev/nvme0n1 [--grow-windows]
+aether-installer uninstall-plan --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE]
+aether-installer uninstall --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE] \
+  --apply --yes [--journal FILE]
 aether-installer apply --plan plan.json   # refused outside the live image
 ```
 
@@ -45,6 +47,35 @@ partition whose `\EFI\Microsoft\Boot\bootmgfw.efi` is absent from the ESP, an
 existing `AetherOS` NVRAM entry without `--replace`, GPT without a `bios_grub`
 partition, and legacy BIOS over a UEFI-installed Windows.
 
+## Uninstall execution (P8-T06)
+
+`uninstall-plan` prints the ordered steps; `uninstall --apply --yes` runs them.
+Both need `--nvram FILE` (or a live `efibootmgr`) so the plan names the exact
+AetherOS boot number instead of guessing.
+
+Each step is **read → apply → read back**, through an injected `CommandRunner`
+(so the whole sequence is unit-tested without touching disks):
+
+1. `efibootmgr` read, `efibootmgr --bootnum NNNN --delete` for the AetherOS
+   entry only, then an `efibootmgr` read that must no longer list it.
+2. `parted unit s print`, `parted rm N` for each AetherOS partition in reverse
+   number order, then a print that must no longer list it.
+3. With `--grow-windows`: `parted resizepart W 100%` followed by
+   `ntfsresize --force --expand` and an `ntfsresize --info` read-back.
+
+`UninstallPlan::guard()` runs **before the first command** and refuses a plan
+that would write `BootOrder`, delete a boot entry that is not in the planned
+AetherOS list, delete a partition that is not a planned AetherOS partition, or
+run a program outside `efibootmgr`/`parted`/`ntfsresize`. Execution refuses
+without `--apply`+`--yes`, and refuses when the NVRAM was not inspected.
+
+A `RollbackJournal` records each step (dry-run ok, applied, verified or failed at
+a phase). `--journal FILE` writes it after every step, so a half-applied
+uninstall survives a crash and can be reported or resumed from the first
+step that is not verified. A legacy BIOS disk with Windows is refused: restoring
+the Windows boot sector is not implemented yet, so the plan cannot promise that
+Windows boots after uninstall.
+
 ## Rules
 
 - Alongside install needs ≥ 32 GiB free (64 GiB recommended), an existing ESP,
@@ -63,6 +94,10 @@ partition, and legacy BIOS over a UEFI-installed Windows.
 - The bootloader commands are generated and tested but never executed here:
   `efibootmgr --create`, `grub-install` and the ESP writes run only from the
   live image on the target machine (INS-AC-04, INS-AC-09).
+- Uninstall execution is proven against a simulated NVRAM/partition table only;
+  the real `efibootmgr --delete`, `parted rm` and `ntfsresize` runs need the live
+  image on a machine with Windows (INS-AC-04/09). The legacy BIOS boot-sector
+  repair path is refused until it exists.
 - BitLocker/Fast Startup markers are read from a mounted Windows volume; the
   full `chkdsk`/BitLocker probing on the live image is a follow-up.
 - Secure Boot (P8-T05) is deferred to the public release.

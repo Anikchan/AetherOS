@@ -31,5 +31,9 @@ pub use precheck::{
     PreCheckInput, MIN_FREE_BYTES, RECOMMENDED_FREE_BYTES,
 };
 pub use uninstall::{
-    plan as plan_uninstall, UninstallError, UninstallMode, UninstallOperation, UninstallPlan,
+    device_path, execute as execute_uninstall, plan as plan_uninstall,
+    plan_with_nvram as plan_uninstall_with_nvram, CommandOutput, CommandRunner, ExecuteOptions,
+    ExecutionOutcome, ExecutionReport, Expect, JournalEntry, RollbackJournal, StepPhase,
+    StepStatus, SystemRunner, UninstallError, UninstallExecuteError, UninstallMode,
+    UninstallOperation, UninstallPlan, UninstallStep,
 };

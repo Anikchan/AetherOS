@@ -8,7 +8,9 @@
 //!                         [--fast-startup] [--bitlocker] [--recovery-key-saved]
 //!                         [--on-battery PERCENT] [--ram-gib N] [--force]
 //!                         [--encrypt] [--luks-mapper NAME]
-//!   aether-installer uninstall-plan --disk DEV [--grow-windows] [--json]
+//!   aether-installer uninstall-plan --disk DEV [--grow-windows] [--nvram FILE] [--json]
+//!   aether-installer uninstall --disk DEV [--grow-windows] [--nvram FILE]
+//!                         [--apply --yes] [--journal FILE] [--json]
 //!   aether-installer boot-plan --disk DEV [--firmware uefi|bios] [--esp-part N]
 //!                         [--esp-mount PATH] [--nvram FILE] [--esp-file PATH]...
 //!                         [--no-windows] [--windows-bios] [--windows-boot-part N]
@@ -29,9 +31,10 @@ use std::path::PathBuf;
 use aether_installer::disk::parse_lsblk_json;
 use aether_installer::precheck::{can_proceed, run as run_prechecks, CheckStatus, PreCheckInput};
 use aether_installer::{
-    detect_system, human_size, parse_efibootmgr, plan_bootloader, plan_install_with_options,
-    plan_uninstall, select_esp, BootOptions, BootTarget, EspTarget, Firmware, InstallMode,
-    LuksEncryption, Manager, PlanOptions, UninstallMode,
+    detect_system, execute_uninstall, human_size, parse_efibootmgr, plan_bootloader,
+    plan_install_with_options, plan_uninstall_with_nvram, select_esp, BootOptions, BootTarget,
+    EspTarget, ExecuteOptions, ExecutionOutcome, Firmware, InstallMode, LuksEncryption, Manager,
+    Nvram, PlanOptions, SystemRunner, UninstallMode,
 };
 
 fn main() {
@@ -68,6 +71,9 @@ fn main() {
     let mut timeout_secs = 5u32;
     let mut manager_arg: Option<String> = None;
     let mut grub_efi: Option<String> = None;
+    let mut apply = false;
+    let mut yes = false;
+    let mut journal_path: Option<PathBuf> = None;
 
     let mut index = 1;
     while index < args.len() {
@@ -162,9 +168,15 @@ fn main() {
                 index += 1;
                 grub_efi = args.get(index).cloned();
             }
+            "--apply" => apply = true,
+            "--yes" => yes = true,
+            "--journal" => {
+                index += 1;
+                journal_path = args.get(index).map(PathBuf::from);
+            }
             "-h" | "--help" => {
                 println!(
-                    "usage: aether-installer <detect|hardware|plan|uninstall-plan|boot-plan|apply> [args]"
+                    "usage: aether-installer <detect|hardware|plan|uninstall-plan|uninstall|boot-plan|apply> [args]"
                 );
                 return;
             }
@@ -315,17 +327,97 @@ fn main() {
             } else {
                 UninstallMode::KeepUnallocated
             };
-            match plan_uninstall(disk, mode) {
+            let nvram = read_nvram(&nvram_file);
+            match plan_uninstall_with_nvram(disk, mode, nvram.as_ref()) {
                 Ok(plan) => {
                     if json {
                         println!("{}", serde_json::to_string_pretty(&plan).unwrap_or_default());
                     } else {
                         print!("{}", plan.render_text());
                     }
-                    println!("UNINSTALL_PLAN_OK dry_run={}", plan.dry_run);
+                    println!(
+                        "UNINSTALL_PLAN_OK dry_run={} steps={} nvram_inspected={}",
+                        plan.dry_run,
+                        plan.steps.len(),
+                        plan.nvram_inspected
+                    );
                 }
                 Err(error) => {
                     eprintln!("UNINSTALL_PLAN_FAILED {error}");
+                    std::process::exit(1);
+                }
+            }
+        }
+        "uninstall" => {
+            let Some(device) = &disk_device else {
+                eprintln!("uninstall needs --disk DEV");
+                std::process::exit(2);
+            };
+            let Some(disk) = report.disks.iter().find(|disk| &disk.device == device) else {
+                eprintln!("disk {device} was not detected");
+                std::process::exit(1);
+            };
+            let mode = if grow_windows {
+                UninstallMode::GrowWindows
+            } else {
+                UninstallMode::KeepUnallocated
+            };
+            let nvram = read_nvram(&nvram_file);
+            let plan = match plan_uninstall_with_nvram(disk, mode, nvram.as_ref()) {
+                Ok(plan) => plan,
+                Err(error) => {
+                    eprintln!("UNINSTALL_REFUSED {error}");
+                    std::process::exit(1);
+                }
+            };
+            if !apply {
+                // Plan-only mode: on request only. Execution requires both flags.
+                if json {
+                    println!("{}", serde_json::to_string_pretty(&plan).unwrap_or_default());
+                } else {
+                    print!("{}", plan.render_text());
+                }
+                println!(
+                    "UNINSTALL_PLAN_OK dry_run={} steps={} apply_required=--apply --yes",
+                    plan.dry_run,
+                    plan.steps.len()
+                );
+                return;
+            }
+            if !yes {
+                eprintln!(
+                    "UNINSTALL_REFUSED: --apply also needs --yes; nothing was run"
+                );
+                std::process::exit(2);
+            }
+            let options = ExecuteOptions {
+                apply,
+                yes,
+                journal_path,
+            };
+            let mut runner = SystemRunner;
+            match execute_uninstall(&plan, &options, &mut runner) {
+                Ok(report) => {
+                    print!("{}", report.journal.render_text());
+                    match report.outcome {
+                        ExecutionOutcome::Completed => {
+                            println!("UNINSTALL_OK steps={}", plan.steps.len());
+                        }
+                        ExecutionOutcome::Failed {
+                            step,
+                            detail,
+                            message,
+                        } => {
+                            eprintln!(
+                                "UNINSTALL_FAILED step={} {detail}: {message}",
+                                step + 1
+                            );
+                            std::process::exit(1);
+                        }
+                    }
+                }
+                Err(error) => {
+                    eprintln!("UNINSTALL_REFUSED {error}");
                     std::process::exit(1);
                 }
             }
@@ -459,6 +551,21 @@ fn main() {
         }
     }
     let _ = CheckStatus::Pass;
+}
+
+/// Read the EFI NVRAM from `--nvram FILE` or the live `efibootmgr`. `None`
+/// means it could not be read, which makes execution refuse rather than guess.
+fn read_nvram(file: &Option<PathBuf>) -> Option<Nvram> {
+    match file {
+        Some(path) => std::fs::read_to_string(path)
+            .ok()
+            .and_then(|text| parse_efibootmgr(&text).ok()),
+        None => std::process::Command::new("efibootmgr")
+            .output()
+            .ok()
+            .filter(|output| output.status.success())
+            .and_then(|output| parse_efibootmgr(&String::from_utf8_lossy(&output.stdout)).ok()),
+    }
 }
 
 /// `nvme0n1` -> `p`, `sda` -> "". Matches the partition naming lsblk reports.

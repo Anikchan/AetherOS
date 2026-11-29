@@ -346,6 +346,20 @@ resume without duplication.
   in evidence. Hardware-gated: INS-AC-04 and INS-AC-09 (live image on the real
   machines). Evidence:
   `docs/2026/11/29/results/installer-p8-t04-bootloader-plan.md`.
+- 2026-11-29: **S-dev (installer)** P8-T06 uninstall execution. `uninstall
+  --apply --yes` runs the planned steps through an injected `CommandRunner`
+  (read → apply → read-back), removes only the AetherOS NVRAM entry and only
+  planned AetherOS partitions, then optionally grows Windows
+  (`parted resizepart` + `ntfsresize --expand`). The guard runs before any
+  command and refuses BootOrder writes, non-AetherOS entry/partition deletes and
+  unknown programs; execution refuses without both flags, without a read NVRAM,
+  and on legacy BIOS + Windows (boot-sector repair missing). A per-phase
+  `RollbackJournal` (`--journal FILE`, `resume_from()`) supports reporting and
+  resuming a half-applied uninstall. Verified: `cargo test -p aether-installer`
+  84 tests green (57 lib + 13 boot plan + 3 fuzz + 5 LUKS + 6 uninstall), clippy
+  clean for the module. Hardware-gated: INS-AC-05/06/07 and the real
+  `efibootmgr`/`parted`/`ntfsresize` runs. Evidence:
+  `docs/2026/11/29/results/installer-p8-t06-uninstall-execution.md`.
 - 2026-11-29: **S-dev (subagent)** P9-T05 checksums in `update/`: streamed
   SHA-256 (64 KiB chunks), GNU `SHA256SUMS` sidecar create/verify that the
   `os-build` script can also verify, a read-only `plan_update` gate (manifest +
