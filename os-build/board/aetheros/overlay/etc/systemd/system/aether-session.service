@@ -19,6 +19,12 @@ Documentation=file:/etc/aether/ui-build.txt
 # What a broken graphical start looks like: this unit fails (or is skipped when
 # there is no /dev/dri), multi-user.target is unaffected, sshd answers, and
 # tty2 (Ctrl+Alt+F2) still prints a login prompt.
+#
+# Safe-mode retry (2026-11-29): the wrapper reads the previous boot's health from
+# <esp>/aether-safe-mode and, after one unhealthy boot, starts the compositor
+# with AETHER_COMPOSITOR_EFFECT_TIER=minimal instead of the full effect tier.
+# Nothing about this unit changes for it: same command, same tty, same restart
+# policy.
 After=systemd-user-sessions.service systemd-udev-settle.service
 Wants=aether-shell.service
 # tty1 belongs to KMS: no console getty on the same VT.

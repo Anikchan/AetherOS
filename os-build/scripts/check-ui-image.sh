@@ -371,8 +371,8 @@ if [ -f "$WRAPPER" ] && grep -q 'LIBSEAT_BACKEND' "$WRAPPER" && grep -q 'AETHER_
 else
     fail "aether-session does not export AETHER_COMPOSITOR_BACKEND/LIBSEAT_BACKEND"
 fi
-if [ -f "$WRAPPER" ] && grep -q 'exec /usr/bin/aether-compositor' "$WRAPPER"; then
-    pass "aether-session execs /usr/bin/aether-compositor"
+if [ -f "$WRAPPER" ] && grep -q 'COMPOSITOR=${AETHER_COMPOSITOR:-/usr/bin/aether-compositor}' "$WRAPPER" && grep -q 'exec "$COMPOSITOR"' "$WRAPPER"; then
+    pass "aether-session execs /usr/bin/aether-compositor (AETHER_COMPOSITOR overridable)"
 else
     fail "aether-session does not exec /usr/bin/aether-compositor"
 fi

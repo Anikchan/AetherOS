@@ -132,6 +132,8 @@ gate "boot-switch selftest" \
     bash os-build/test/boot-switch-selftest.sh || true
 gate "support bundle selftest" \
     bash os-build/test/support-selftest.sh || true
+gate "safe-mode retry selftest" \
+    bash os-build/test/safe-mode-selftest.sh || true
 
 # Host-gated suites: make the skip sentence visible (cargo hides it unless the
 # test fails). Same command as the ci.yml step of that name.

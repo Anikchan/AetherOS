@@ -6,6 +6,12 @@ Documentation=file:/etc/aether/ui-build.txt
 # "active", screen black with patches. This gate reads the evidence of a working
 # desktop (frames, mapped client, layer surfaces, a fresh compositor log, a shell
 # that connected and painted) and fails safe when it is missing.
+#
+# Two attempts, not one (same day): the first unhealthy boot only records the
+# failure in <esp>/aether-safe-mode and does not reboot — /usr/bin/aether-session
+# reads it and starts the next boot with AETHER_COMPOSITOR_EFFECT_TIER=minimal.
+# A safe-mode boot that is still unhealthy escalates here, and a boot that has
+# already counted itself is never counted twice by the repeating timer below.
 After=multi-user.target aether-session.service aether-shell.service
 ConditionPathExists=/sys/firmware/efi/efivars
 
