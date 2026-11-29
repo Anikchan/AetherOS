@@ -566,14 +566,22 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         tinted > 3000,
         "the dock paints its glass panel ({tinted} tinted pixels)"
     );
+    // Do not assert one exact pixel: the dock's centre can land on an icon glyph,
+    // and glyph antialiasing depends on the host's fonts (CI saw [198,201,205]
+    // where the dev host saw the panel tint). Assert that the panel body
+    // dominates its middle row and that the centre is not a transparent hole.
+    let row = dock_height / 2;
+    let row_tinted = (0..dock_width)
+        .filter(|x| near(pixel(&dock, dock_width, *x, row), [21, 25, 31], 3))
+        .count();
     assert!(
-        near(
-            pixel(&dock, dock_width, dock_width / 2, dock_height / 2),
-            [21, 25, 31],
-            3
-        ),
-        "the dock's centre is its glass tint, got {:?}",
-        pixel(&dock, dock_width, dock_width / 2, dock_height / 2)
+        row_tinted > dock_width / 2,
+        "the dock's panel dominates its middle row ({row_tinted}/{dock_width} tinted)"
+    );
+    assert_ne!(
+        pixel(&dock, dock_width, dock_width / 2, row),
+        [0, 0, 0],
+        "the dock's centre is transparent (no panel under the icon)"
     );
     assert_eq!(
         pixel(&dock, dock_width, dock_width / 8, dock_height / 2),
