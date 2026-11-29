@@ -477,3 +477,30 @@ resume without duplication.
 - Gates: `cargo test -p aether-compositor` 106 + all suites green,
   `check-linux-target.sh`, `check-shaders.sh`, `kms-checklist.sh --selftest`
   (now 13 cases), fixtures `24/0/1` full, `23/0/2` minimal.
+
+### Phantom frost panels, measured tier, mirrored dumps (2026-11-30 00:40)
+
+- Owner on the pointer image: "movement lags a lot" and "in the middle and
+  right edge there are boxes which does not show anything".
+- **Boxes**: `push_frost()` built a whole glass panel from a layer surface's
+  rect and never asked for a buffer. The shell creates the launcher (middle),
+  notifications (right edge) and control-center surfaces up front and maps them
+  only while open, so full-damage and buffer-age-replay frames composited three
+  empty rounded glass boxes and strip frames dropped them — the owner's boxes
+  and a large part of "flashing". `glass_layer_surfaces()` and
+  `glass_surfaces()` now require `surface_has_buffer()`.
+- **Lag**: the tier policy consumed the modelled `est_ms` (0.000), so softpipe
+  stayed at Full with measured ~1 s frames. `DrmBackend::present` measures
+  itself, reports `render_ms=` and feeds the policy; a measured degrade is
+  latched; the dwell is 3 measured frames (`AETHER_COMPOSITOR_TIER_DWELL`).
+- **Dump orientation**: the readback is bottom-up on this boot (modifier
+  dependent), so every captured frame is a vertical mirror of the panel;
+  `frame-sequence.py` detects and normalises it. 19/19 frames hold the menu bar
+  and dock (`SEQUENCE: stable`).
+- **Reboot at 00:29** with no failsafe evidence: `aether.boot=stay` was set (by
+  design it suppresses the auto-return), so the likely path is the hardware
+  watchdog under sustained ~1 fps load; `BootOrder` (Ubuntu first, AetherOS
+  appended) took the machine back to Ubuntu unaided.
+- Next round: deploy, then a diagnostic boot **without** `stay` (BootNext one
+  shot) so the failsafe can act, armed with the frame sequence; acceptance in
+  `docs/2026/11/29/results/pointer-and-flashing.md` §8.
