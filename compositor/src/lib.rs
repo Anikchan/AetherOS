@@ -387,6 +387,13 @@ pub struct AetherCompositor {
     last_element_set: Vec<String>,
     /// Last reported cursor source (`builtin`/`client`).
     cursor_source: Option<&'static str>,
+    /// Wall-clock milliseconds the last frame spent in the DRM backend
+    /// (element build + glass passes + `render_frame`), reported by
+    /// [`AetherCompositor::note_render_ms`].
+    pub last_render_ms: f64,
+    /// A measured-slow frame latched the tier down: the model's estimate may
+    /// still raise it, so a software rasteriser cannot flap between tiers.
+    tier_latched: bool,
     /// Buffer each surface presented in the last completed frame. `wl_buffer`
     /// is not reusable until the compositor sends `wl_buffer.release`, and that
     /// may only happen once a newer buffer replaced this one — otherwise the
@@ -504,6 +511,8 @@ impl AetherCompositor {
             pointer_over: None,
             last_element_set: Vec::new(),
             cursor_source: None,
+            last_render_ms: 0.0,
+            tier_latched: false,
             reported_surface_elements: std::collections::HashSet::new(),
             presented_buffers: HashMap::new(),
             surface_ids: HashMap::new(),
@@ -698,12 +707,13 @@ impl AetherCompositor {
                 // reported as zero instead of being computed.
                 if frame.damage.is_empty() {
                     println!(
-                        "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects=0 damage_px=0 frost_px=0 backdrop_px=0 backdrop_union_px=0 windows={} tier={} est_ms={:.3}",
+                        "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects=0 damage_px=0 frost_px=0 backdrop_px=0 backdrop_union_px=0 windows={} tier={} est_ms={:.3} render_ms={:.1}",
                         frame.index,
                         frame.time_ms,
                         cost.windows,
                         self.effects.tier().name(),
-                        cost.estimated_ms
+                        cost.estimated_ms,
+                        self.last_render_ms
                     );
                 } else {
                 // P3-T06 damage-scoped frost: the physical area the glass chain
@@ -763,7 +773,7 @@ impl AetherCompositor {
                         (0, 0)
                     };
                 println!(
-                    "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects={} damage_px={} frost_px={} backdrop_px={} backdrop_union_px={} windows={} tier={} est_ms={:.3}",
+                    "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects={} damage_px={} frost_px={} backdrop_px={} backdrop_union_px={} windows={} tier={} est_ms={:.3} render_ms={:.1}",
                     frame.index,
                     frame.time_ms,
                     frame.damage.len(),
@@ -773,7 +783,8 @@ impl AetherCompositor {
                     backdrop_union_px,
                     cost.windows,
                     self.effects.tier().name(),
-                    cost.estimated_ms
+                    cost.estimated_ms,
+                    self.last_render_ms
                 );
                 }
             }
@@ -784,11 +795,22 @@ impl AetherCompositor {
                 self.report_glass_plan(&[]);
             }
 
-            if let Some(next) = self
-                .tier_policy
-                .observe(self.effects.tier(), cost.estimated_ms)
-            {
-                self.set_effect_tier(next, "frame-budget");
+            // Measured backend time when the DRM path reported one, else the
+            // model. A measured degrade is latched: the model may still raise
+            // the tier, but not after the hardware has proved it too slow.
+            let observed_ms = if self.last_render_ms > 0.0 {
+                self.last_render_ms
+            } else {
+                cost.estimated_ms
+            };
+            if let Some(next) = self.tier_policy.observe(self.effects.tier(), observed_ms) {
+                let lowering = next.rank() < self.effects.tier().rank();
+                if lowering || !self.tier_latched {
+                    self.set_effect_tier(next, if lowering { "measured-frame-time" } else { "frame-budget" });
+                    if lowering && self.last_render_ms > 0.0 {
+                        self.tier_latched = true;
+                    }
+                }
             }
         }
 
@@ -983,6 +1005,18 @@ impl AetherCompositor {
             labels.len(),
             labels.join(",")
         );
+    }
+
+    /// Record how long the backend actually took to build and render a frame.
+    ///
+    /// The tier policy used to be fed the *modelled* cost (`est_ms`), which is
+    /// 0 on this build, so a software rasteriser (softpipe) sat at the Full
+    /// tier with measured frames far over the 16 ms budget: the desktop ran at
+    /// roughly one frame per second and the pointer lagged by seconds. The
+    /// measurement is the only honest input; it may only ever *lower* the
+    /// tier, so the desktop cannot flap between glass and no glass.
+    pub fn note_render_ms(&mut self, ms: f64) {
+        self.last_render_ms = ms;
     }
 
     /// Report the cursor source once per change: `builtin` (the arrow this
@@ -2168,7 +2202,7 @@ fn env_millis(key: &str, default: u64) -> Duration {
 /// `SurfaceAttributes`: our commit handler calls `on_commit_buffer_handler`,
 /// which moves the attachment into `RendererSurfaceStateUserData`. Hit-testing
 /// and element building both have to consult the same place.
-fn surface_has_buffer(surface: &WlSurface) -> bool {
+pub(crate) fn surface_has_buffer(surface: &WlSurface) -> bool {
     with_states(surface, |states| {
         states
             .data_map

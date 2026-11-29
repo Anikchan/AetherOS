@@ -740,6 +740,7 @@ impl DrmBackend {
     /// `Ok(true)` = a frame was queued to KMS, `Ok(false)` = nothing visible
     /// changed (the compositor reported an empty frame).
     fn present(&mut self, state: &mut AetherCompositor, frame: &Frame) -> Result<bool, String> {
+        let started = std::time::Instant::now();
         let output_size = self.logical_size();
         let physical_size = self.physical_size();
         let scale = self.output.current_scale().fractional_scale();
@@ -915,6 +916,9 @@ impl DrmBackend {
             })
             .map_err(|err| format!("queue_frame: {err:?}"))?;
         self.frames_queued += 1;
+        // Measured, not modelled: the tier policy degrades the glass tier from
+        // this number when the rasteriser cannot hold the frame budget.
+        state.note_render_ms(started.elapsed().as_secs_f64() * 1000.0);
         Ok(true)
     }
 
@@ -1158,6 +1162,16 @@ fn glass_layer_surfaces(
         .layer_surfaces
         .iter()
         .filter(|entry| layers.contains(&entry.layer))
+        // A layer surface without a buffer is not on screen, so it must not
+        // produce a frost panel either. The shell creates the launcher,
+        // notifications and control-center surfaces up front and maps them
+        // only while their overlay is open; `push_frost` used to build a glass
+        // panel from the rect alone, so on every frame whose plan included them
+        // (full-damage and buffer-age-replay frames) three empty rounded boxes
+        // appeared in the middle and along the right edge, and vanished again on
+        // the next strip frame. That is the owner's "boxes which show nothing"
+        // and a large part of "components keep flashing".
+        .filter(|entry| crate::surface_has_buffer(&entry.surface.wl_surface()))
         .map(|entry| {
             (
                 entry.surface.wl_surface().clone(),
@@ -1224,6 +1238,7 @@ fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<(Obj
         .layer_surfaces
         .iter()
         .filter(|entry| CHROME_LAYERS.contains(&entry.layer))
+        .filter(|entry| crate::surface_has_buffer(&entry.surface.wl_surface()))
     {
         rects.push((
             entry.surface.wl_surface().id(),
