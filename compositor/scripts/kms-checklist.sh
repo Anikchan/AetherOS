@@ -202,6 +202,28 @@ if [ "$selftest" -eq 1 ]; then
     && say "selftest OK   : written frame dump scored PASS" \
     || { say "selftest FAIL : a log with a written PPM should score PASS"; status=1; }
   rm -f "$dump_written"
+  # The element set must keep the chrome: a log whose last ELEMENT_SET dropped
+  # the dock is the "components keep flashing" failure and must score FAIL,
+  # while the full set plus the built-in cursor must score PASS.
+  set_missing="$(mktemp)"
+  { cat "$script_dir/fixtures/kms-full-tier.log"
+    printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=9 count=3 labels=background,menubar,cursor\n'
+    printf 'AETHER_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_missing"
+  if "$0" --grade "$set_missing" --tier full >/dev/null 2>&1; then
+    say "selftest FAIL : an element set without the dock should score FAIL"
+    status=1
+  else
+    say "selftest OK   : element set missing the dock scored FAIL"
+  fi
+  rm -f "$set_missing"
+  set_full="$(mktemp)"
+  { cat "$script_dir/fixtures/kms-full-tier.log"
+    printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=9 count=4 labels=background,menubar,dock,cursor\n'
+    printf 'AETHER_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_full"
+  "$0" --grade "$set_full" --tier full >/dev/null 2>&1 \
+    && say "selftest OK   : full element set with the built-in cursor scored PASS" \
+    || { say "selftest FAIL : a log with the full element set should score PASS"; status=1; }
+  rm -f "$set_full"
   [ "$status" -eq 0 ] && say "SELFTEST: PASSED" || say "SELFTEST: FAILED"
   exit "$status"
 fi
@@ -630,6 +652,34 @@ grade_common() {
       pass "$label: composed frame dumped as PPM ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN:' "$log" | sed 's/^AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: //'))"
     else
       fail "$label: AETHER_COMPOSITOR_DUMP_FRAME was requested but no PPM was written ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_FAILED:' "$log" || echo 'no DUMP_FRAME_FAILED marker'))"
+    fi
+  fi
+
+  # 15. Composition set and pointer (2026-11-29). ELEMENT_SET is the per-frame
+  #     set of surfaces that produced a render element, printed only when it
+  #     changes: a panel that vanishes from alternate frames (the owner's
+  #     "components keep flashing") shows up as a line that loses it, which the
+  #     once-per-surface SURFACE_ELEMENT marker cannot express. CURSOR is the
+  #     built-in arrow drawn while no client sets a cursor surface — without it
+  #     the panel shows no pointer at all (the shell never calls set_cursor).
+  if contains "$log" "AETHER_COMPOSITOR_ELEMENT_SET: "; then
+    last_set="$(grep 'AETHER_COMPOSITOR_ELEMENT_SET:' "$log" | tail -1)"
+    missing=""
+    for want in background menubar dock; do
+      case "$last_set" in
+        *"$want"*) ;;
+        *) missing="$missing $want" ;;
+      esac
+    done
+    if [ -n "$missing" ]; then
+      fail "$label: the composed element set lost chrome ($missing): $last_set"
+    else
+      pass "$label: composited element set stable ($(printf '%s' "$last_set" | sed 's/^AETHER_COMPOSITOR_ELEMENT_SET: //'))"
+    fi
+    if contains "$log" "AETHER_COMPOSITOR_CURSOR: source="; then
+      pass "$label: pointer drawn ($(grep -m1 'AETHER_COMPOSITOR_CURSOR:' "$log" | sed 's/^AETHER_COMPOSITOR_CURSOR: //'))"
+    else
+      fail "$label: no AETHER_COMPOSITOR_CURSOR marker — the desktop has no pointer"
     fi
   fi
 }
