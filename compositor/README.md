@@ -315,7 +315,13 @@ Still to be validated on the Dell:
 5. Session pause/resume (VT switch) and its full-output repaint.
 6. Second KMS output / hotplug reconfiguration (headless already proves the
    two-output layout; the DRM path currently drives one connector).
-7. HiDPI on KMS (`output` scale is 1.0 today; the layout maths is scale-aware).
+7. HiDPI on KMS: `AETHER_COMPOSITOR_OUTPUT_SCALE=2` advertises a fractional scale
+   and the render path draws layer/toplevel buffers at `buffer_scale` (the
+   backdrop capture now rasterises the wallpaper at the output scale too).
+   Verify `AETHER_COMPOSITOR_OUTPUT ... scale=2 logical=…`, a
+   `AETHER_COMPOSITOR_SURFACE_RENDER ... physical=logical*scale` marker and sharp
+   text. The layout maths and the physical render-size/damage conversions are
+   covered by `cargo test` at 1.5x and 2x.
 8. The glass shader chain on the real GPU: shader compilation through the i915
    driver, the dual-Kawase chain's visual result (blur radius, tint, rim
    highlight on the top edge, refraction band at Full tier), and the 60 fps

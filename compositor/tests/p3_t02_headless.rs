@@ -484,6 +484,27 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
         log.contains("AETHER_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale=2"),
         "buffer scale 2 recorded:\n{log}"
     );
+    // Device-scale evidence: the panel is configured at 1920x32 logical on the
+    // 1.5x output, so the renderer draws it over 2880x48 physical texels and the
+    // client's buffer scale 2 covers them.
+    assert!(
+        log.contains(
+            "AETHER_COMPOSITOR_SURFACE_RENDER: surface=aether-shell-test buffer_scale=2 \
+             logical=1920x32 physical=2880x48 output_scale=1.5"
+        ),
+        "device-scale render size recorded:\n{log}"
+    );
+    // Multi-output damage: the panel lives on the secondary output (layout
+    // origin 1920,0), so its damage must enter the shared damage space at
+    // x >= 1920, not at the primary output's coordinates.
+    assert!(
+        log.contains(
+            "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace=aether-shell-test placement=0,0 \
+             local=0,0,1920x32 output=0,0,1920x32 global=1920,0,1920x32 \
+             output_name=aether-headless-1"
+        ),
+        "secondary-output layer damage lands on the secondary output:\n{log}"
+    );
     assert!(
         log.contains("AETHER_COMPOSITOR_CLIENT_MAPPED"),
         "compositor observed a mapped surface:\n{log}"

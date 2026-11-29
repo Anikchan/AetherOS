@@ -368,6 +368,51 @@ pub fn union_rects(rects: &[Rect]) -> Option<Rect> {
     union
 }
 
+/// Union of the logical `rects` in **physical** output pixels, clipped to the
+/// physical output size.
+///
+/// This is the extent of the backdrop texture the glass chain samples: at a
+/// scaled output the union must be in device pixels, or the capture would cover
+/// only the logical top-left corner. Every rect goes through [`physical_rect`],
+/// so the texture origin and the frost/capture strips round identically.
+pub fn union_region(rects: &[Rect], scale: f64, output_size: (i32, i32)) -> Option<Rect> {
+    let output = Rect {
+        x: 0,
+        y: 0,
+        w: output_size.0.max(0),
+        h: output_size.1.max(0),
+    };
+    let mut union: Option<Rect> = None;
+    for rect in rects {
+        let Some(physical) = intersect_rects(physical_rect(*rect, scale), output) else {
+            continue;
+        };
+        if physical.w <= 0 || physical.h <= 0 {
+            continue;
+        }
+        union = Some(match union {
+            None => physical,
+            Some(current) => union_rects(&[current, physical]).unwrap_or(current),
+        });
+    }
+    union
+}
+
+/// Physical (device) size a logical surface is drawn at on an output at
+/// `scale`.
+///
+/// The renderer places every element in physical pixels, so a layer/toplevel
+/// whose surface is `logical` is drawn over these many texels. When the client
+/// set `wl_surface.buffer_scale` to the output scale it supplies exactly this
+/// many buffer pixels, and the draw is 1:1 (`buffer == physical`); a client that
+/// draws at the logical size is upscaled to it.
+pub fn physical_render_size(logical: (i32, i32), scale: f64) -> (i32, i32) {
+    (
+        (logical.0 as f64 * scale).round().max(0.0) as i32,
+        (logical.1 as f64 * scale).round().max(0.0) as i32,
+    )
+}
+
 /// Output-space regions the backdrop has to be (re)captured for this frame.
 ///
 /// One region per glass surface: exactly the [frost region](frost_region_scaled)
@@ -893,6 +938,169 @@ mod tests {
             assert!(frost.x + frost.w <= origin.x + origin.w);
             assert!(frost.y + frost.h <= origin.y + origin.h);
         }
+    }
+
+    #[test]
+    fn backdrop_texture_is_the_physical_union_at_15_and_2() {
+        // A logical surface placed inside the output. The backdrop texture the
+        // glass chain samples must cover its *physical* footprint, not its
+        // logical one: the earlier capture-bound fix sized the texture with the
+        // physical output, and this pins the extent itself.
+        let surface = Rect {
+            x: 100,
+            y: 50,
+            w: 400,
+            h: 300,
+        };
+        assert_eq!(
+            union_region(&[surface], 1.5, (2880, 1800)),
+            Some(Rect {
+                x: 150,
+                y: 75,
+                w: 600,
+                h: 450
+            })
+        );
+        assert_eq!(
+            union_region(&[surface], 2.0, (1920, 1080)),
+            Some(Rect {
+                x: 200,
+                y: 100,
+                w: 800,
+                h: 600
+            })
+        );
+        // The texture is clipped to the physical output at the right/bottom
+        // edge (2880x1800 at 1.5x, 1920x1080 at 2x).
+        let edge_15 = Rect {
+            x: 1700,
+            y: 1000,
+            w: 400,
+            h: 400,
+        };
+        assert_eq!(
+            union_region(&[edge_15], 1.5, (2880, 1800)),
+            Some(Rect {
+                x: 2550,
+                y: 1500,
+                w: 330,
+                h: 300
+            })
+        );
+        let edge_2 = Rect {
+            x: 900,
+            y: 500,
+            w: 400,
+            h: 300,
+        };
+        assert_eq!(
+            union_region(&[edge_2], 2.0, (1920, 1080)),
+            Some(Rect {
+                x: 1800,
+                y: 1000,
+                w: 120,
+                h: 80
+            })
+        );
+        // Two disjoint surfaces union to their physical bounding box.
+        let left = Rect {
+            x: 0,
+            y: 0,
+            w: 100,
+            h: 100,
+        };
+        let right = Rect {
+            x: 300,
+            y: 200,
+            w: 100,
+            h: 100,
+        };
+        assert_eq!(
+            union_region(&[left, right], 2.0, (1920, 1080)),
+            Some(Rect {
+                x: 0,
+                y: 0,
+                w: 800,
+                h: 600
+            })
+        );
+        // Nothing on screen captures nothing.
+        assert_eq!(union_region(&[], 2.0, (1920, 1080)), None);
+        assert_eq!(
+            union_region(&[Rect { x: 5000, y: 5000, w: 10, h: 10 }], 2.0, (1920, 1080)),
+            None
+        );
+    }
+
+    #[test]
+    fn physical_render_size_draws_device_scale_buffers_1_to_1() {
+        // A 360x32 logical shell panel drawn on a scaled output.
+        assert_eq!(physical_render_size((360, 32), 1.5), (540, 48));
+        assert_eq!(physical_render_size((360, 32), 2.0), (720, 64));
+        // A client that honours the output scale renders exactly this many
+        // buffer pixels, so the compositor's draw is 1:1 (no upscale): at 2x the
+        // device-scale buffer is 720x64, at 1.5x a client using the integer
+        // rounded `wl_output.scale` 2 draws 720x64 while the output footprint is
+        // 540x48 (downsampled, still device resolution or better).
+        assert_eq!((720, 64), physical_render_size((360, 32), 2.0));
+        assert!((720, 64).0 >= physical_render_size((360, 32), 1.5).0);
+        // A 1x output is the identity, so the fix cannot change scale-1 runs.
+        assert_eq!(physical_render_size((1920, 1080), 1.0), (1920, 1080));
+        // Negative logical sizes never produce negative texels.
+        assert_eq!(physical_render_size((-10, -4), 2.0), (0, 0));
+    }
+
+    #[test]
+    fn damage_rects_scale_consistently_at_15_and_2() {
+        // The absolute damage placement (`physical_rect`) and the surface-local
+        // frost strip (`physical_damage`) must describe the same texels, or the
+        // capture and the blur would disagree at a scaled output.
+        let surface = Rect {
+            x: 1000,
+            y: 200,
+            w: 300,
+            h: 120,
+        };
+        let damage = Rect {
+            x: 1012,
+            y: 208,
+            w: 40,
+            h: 20,
+        };
+        for scale in [1.5, 2.0] {
+            let physical_surface = physical_rect(surface, scale);
+            let local = physical_damage(surface, damage, scale);
+            let absolute = physical_rect(damage, scale);
+            assert_eq!(
+                (physical_surface.x + local.x, physical_surface.y + local.y),
+                (absolute.x, absolute.y),
+                "damage origin at {scale}x"
+            );
+            assert_eq!((local.w, local.h), (absolute.w, absolute.h), "size at {scale}x");
+            // And the damage stays inside the physical surface footprint.
+            assert!(local.x >= 0 && local.y >= 0);
+            assert!(local.x + local.w <= physical_surface.w);
+            assert!(local.y + local.h <= physical_surface.h);
+        }
+        // Spot-check the absolute values so a silent rounding change is caught.
+        assert_eq!(
+            physical_rect(damage, 1.5),
+            Rect {
+                x: 1518,
+                y: 312,
+                w: 60,
+                h: 30
+            }
+        );
+        assert_eq!(
+            physical_rect(damage, 2.0),
+            Rect {
+                x: 2024,
+                y: 416,
+                w: 80,
+                h: 40
+            }
+        );
     }
 
     #[test]

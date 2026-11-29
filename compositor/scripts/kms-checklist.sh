@@ -15,7 +15,9 @@
 #   5. the effect tier (full/reduced/minimal) and its glass program set,
 #   6. `failures=0` in the glass counters,
 #   7. damage-scoped frost (`frosted_px` far below `surface_px`),
-#   8. damage-scoped backdrop capture (`backdrop_px` below `backdrop_union_px`).
+#   8. damage-scoped backdrop capture (`backdrop_px` below `backdrop_union_px`),
+#   9. HiDPI device-scale render size (`SURFACE_RENDER` at scale > 1: the client's
+#      `buffer_scale` covers the output scale and `physical == logical * scale`).
 #
 # Usage:
 #   ./compositor/scripts/kms-checklist.sh                    # build + 15 s at Full, 6 s at Minimal
@@ -149,6 +151,23 @@ if [ "$selftest" -eq 1 ]; then
     say "selftest OK   : malformed pointer marker scored FAIL (event=hover)"
   fi
   rm -f "$bad_pointer"
+  # A scaled (HiDPI) output must render at device resolution: the 2x fixture
+  # carries buffer_scale=2 and physical=720x64 for a 360x32 logical dock.
+  "$0" --grade "$script_dir/fixtures/kms-hidpi-tier.log" --tier full >/dev/null 2>&1 \
+    && say "selftest OK   : HiDPI fixture scored PASS (2x device-scale render size)" \
+    || { say "selftest FAIL : the 2x HiDPI fixture should score PASS"; status=1; }
+  # A client that still draws at the logical size (physical == logical, no
+  # device-scale buffer_scale) must not pass the render-size grade.
+  hidpi_soft="$(mktemp)"
+  sed -e 's/physical=720x64/physical=360x32/' \
+    "$script_dir/fixtures/kms-hidpi-tier.log" >"$hidpi_soft"
+  if "$0" --grade "$hidpi_soft" --tier full >/dev/null 2>&1; then
+    say "selftest FAIL : a logical-size render on a 2x output should score FAIL"
+    status=1
+  else
+    say "selftest OK   : soft (logical-size) render on a 2x output scored FAIL"
+  fi
+  rm -f "$hidpi_soft"
   [ "$status" -eq 0 ] && say "SELFTEST: PASSED" || say "SELFTEST: FAILED"
   exit "$status"
 fi
@@ -505,6 +524,50 @@ grade_common() {
     else
       fail "$label: layer damage was not translated by the placement: $(printf '%s' "$layer_bad" | head -n 2 | tr '\n' ';')"
     fi
+  fi
+
+  # 12. HiDPI device-scale render size. A scaled output must draw its content at
+  #     device resolution: the client's `wl_surface.buffer_scale` has to cover
+  #     the output scale, and the physical render size the compositor reports
+  #     must be `round(logical * output_scale)`. At scale 1 there is nothing to
+  #     grade (the marker is absent), so that is a WARN, never a FAIL.
+  local output_line out_scale
+  output_line="$(grep -m1 'AETHER_COMPOSITOR_OUTPUT: name=' "$log" || true)"
+  out_scale="$(printf '%s' "$output_line" | sed -n 's/.* scale=\([0-9][0-9.]*\).*/\1/p')"
+  if [ -z "$out_scale" ]; then
+    warn "$label: no OUTPUT scale marker, so the HiDPI render size is unscored"
+  elif awk -v os="$out_scale" 'BEGIN { exit !(os > 1) }'; then
+    local render_lines render_bad
+    render_lines="$(grep -F 'AETHER_COMPOSITOR_SURFACE_RENDER: ' "$log" || true)"
+    if [ -z "$render_lines" ]; then
+      fail "$label: output scale=$out_scale but no AETHER_COMPOSITOR_SURFACE_RENDER marker"
+    else
+      render_bad="$(printf '%s\n' "$render_lines" | awk -v os="$out_scale" '
+        {
+          if (!match($0, /buffer_scale=[0-9]+/)) { print "unparsable: " $0; next }
+          bs = substr($0, RSTART + 13, RLENGTH - 13) + 0
+          if (!match($0, /logical=[0-9]+x[0-9]+/)) { print "unparsable: " $0; next }
+          split(substr($0, RSTART + 8, RLENGTH - 8), logical, "x")
+          if (!match($0, /physical=[0-9]+x[0-9]+/)) { print "unparsable: " $0; next }
+          split(substr($0, RSTART + 9, RLENGTH - 9), physical, "x")
+          if (!match($0, /output_scale=[0-9]+(\.[0-9]+)?/)) { print "unparsable: " $0; next }
+          s = substr($0, RSTART + 13, RLENGTH - 13) + 0
+          ceil = int(s); if (s > ceil) ceil += 1
+          if (bs < ceil)
+            print "buffer_scale " bs " cannot cover output scale " s ": " $0
+          if (s + 0.0001 < os || s - 0.0001 > os)
+            print "output_scale " s " does not match the OUTPUT marker " os ": " $0
+          if (physical[1] != int(logical[1] * s + 0.5) || physical[2] != int(logical[2] * s + 0.5))
+            print "render size " physical[1] "x" physical[2] " is not logical*scale: " $0
+        }')"
+      if [ -z "$render_bad" ]; then
+        pass "$label: device-scale render size at ${out_scale}x ($(printf '%s\n' "$render_lines" | grep -m1 'SURFACE_RENDER:' | sed 's/^AETHER_COMPOSITOR_SURFACE_RENDER: //'))"
+      else
+        fail "$label: scaled output did not render at device resolution: $(printf '%s' "$render_bad" | head -n 2 | tr '\n' ';')"
+      fi
+    fi
+  else
+    warn "$label: output runs at scale $out_scale, so no HiDPI render size to grade"
   fi
 }
 

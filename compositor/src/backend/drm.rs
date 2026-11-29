@@ -509,7 +509,11 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         }
     };
 
-    // Advertising output: the connector's mode at scale 1.
+    // Advertising output. Scale defaults to 1 (the connector's mode in logical
+    // pixels, as before); `AETHER_COMPOSITOR_OUTPUT_SCALE=1.5` or `=2` runs a
+    // HiDPI output so the shell is configured in logical pixels and draws into a
+    // device-scale buffer. `register_output` prints the resulting
+    // `AETHER_COMPOSITOR_OUTPUT ... scale=/logical=`.
     let output = Output::new(
         connector_name.clone(),
         PhysicalProperties {
@@ -519,10 +523,16 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
             model: connector_name.clone(),
         },
     );
+    let output_scale = std::env::var("AETHER_COMPOSITOR_OUTPUT_SCALE")
+        .ok()
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .filter(|scale| *scale > 0.0)
+        .map(Scale::Fractional)
+        .unwrap_or(Scale::Integer(1));
     output.change_current_state(
         Some(output_mode),
         Some(Transform::Normal),
-        Some(Scale::Integer(1)),
+        Some(output_scale),
         Some((0, 0).into()),
     );
     output.set_preferred(output_mode);

@@ -347,7 +347,7 @@ impl GlassPasses {
             .map(|rect| rect.size.w.max(0) as u64 * rect.size.h.max(0) as u64)
             .sum();
         let union_px = region.size.w.max(0) as u64 * region.size.h.max(0) as u64;
-        match self.capture(renderer, background, region, &captured) {
+        match self.capture(renderer, background, region, &captured, scale) {
             Ok(texture) => {
                 self.backdrop_px += captured_px;
                 self.backdrop_union_px += union_px;
@@ -594,6 +594,7 @@ impl GlassPasses {
         background: &[WaylandSurfaceRenderElement<GlesRenderer>],
         region: Rectangle<i32, Physical>,
         captured: &[Rectangle<i32, Physical>],
+        scale: f64,
     ) -> Result<GlesTexture, GlesError> {
         let size = region.size;
         let buffer_size = Size::<i32, Buffer>::from((size.w, size.h));
@@ -613,7 +614,14 @@ impl GlassPasses {
             // without wallpaper blurs to the same colour it composites on.
             frame.clear([0.0f32, 0.0, 0.0, 1.0].into(), damage)?;
             for element in background {
-                let geometry = element.geometry(Scale::from(1.0f64));
+                // The element's location is already physical; its geometry must
+                // be scaled to the output too. Using 1.0 here drew the wallpaper
+                // at its logical size into a physical-sized texture, so at 1.5x
+                // or 2x the frosted surface sampled an upscaled, misaligned
+                // backdrop. The element's own `buffer_scale` drives the source
+                // rect, so passing the output scale makes a device-scale
+                // wallpaper 1:1.
+                let geometry = element.geometry(Scale::from(scale));
                 if geometry.size.w <= 0 || geometry.size.h <= 0 {
                     continue;
                 }
@@ -847,32 +855,19 @@ fn draw_pass(
 }
 
 /// Union of the logical rects in physical output pixels, clipped to the output.
+///
+/// Delegates to [`glass_shader::union_region`] so the extent is covered by the
+/// host-side unit tests (the GL path only compiles for the Linux DRM target).
 fn union_region(
     rects: &[Rect],
     scale: f64,
     output_size: (i32, i32),
 ) -> Option<Rectangle<i32, Physical>> {
-    let mut union: Option<Rectangle<i32, Physical>> = None;
-    let output = Rectangle::from_size(Size::<i32, Physical>::from(output_size));
-    for rect in rects {
-        let Some(physical) = physical(*rect, scale).intersection(output) else {
-            continue;
-        };
-        if physical.size.w <= 0 || physical.size.h <= 0 {
-            continue;
-        }
-        union = Some(match union {
-            None => physical,
-            Some(current) => {
-                let x0 = current.loc.x.min(physical.loc.x);
-                let y0 = current.loc.y.min(physical.loc.y);
-                let x1 = (current.loc.x + current.size.w).max(physical.loc.x + physical.size.w);
-                let y1 = (current.loc.y + current.size.h).max(physical.loc.y + physical.size.h);
-                Rectangle::new(Point::from((x0, y0)), Size::from((x1 - x0, y1 - y0)))
-            }
-        });
-    }
-    union
+    let union = glass_shader::union_region(rects, scale, output_size)?;
+    Some(Rectangle::new(
+        Point::from((union.x, union.y)),
+        Size::from((union.w, union.h)),
+    ))
 }
 
 /// Logical rect -> physical output rect.

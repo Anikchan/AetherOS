@@ -60,6 +60,8 @@
 //!          `AETHER_COMPOSITOR_LAYER_SURFACE: …`,
 //!          `AETHER_COMPOSITOR_LAYER_CONFIGURE: …`,
 //!          `AETHER_COMPOSITOR_BUFFER_SCALE: …`,
+//!          `AETHER_COMPOSITOR_SURFACE_RENDER: surface=… buffer_scale=… logical=… physical=… output_scale=…`
+//!          (device-scale evidence: a scaled output or a `buffer_scale > 1` client),
 //!          `AETHER_COMPOSITOR_CLIENT_MAPPED`,
 //!          `AETHER_COMPOSITOR_FRAME_RATE: 60`,
 //!          `AETHER_COMPOSITOR_EFFECT_TIER: full`,
@@ -103,6 +105,9 @@
 //! Wayland ping watchdog; `AETHER_COMPOSITOR_FRAME_GAP_MS` (default 1000) is the
 //! frame-gap logging threshold; `AETHER_COMPOSITOR_SHELL_WATCHDOG_MS` (default
 //! 5000) is the layer-shell commit-freshness timeout.
+//! `AETHER_COMPOSITOR_OUTPUT_SCALE` (DRM only, default 1) advertises a fractional
+//! output scale, so a HiDPI panel is configured in logical pixels and clients
+//! draw into device-scale buffers.
 //!
 //! The Rust module and the wire protocol share the word "compositor"; see
 //! [`AetherCompositor`] (state) vs. `wayland::compositor` (protocol).
@@ -948,15 +953,30 @@ impl AetherCompositor {
 
     /// Translate one layer surface's surface-local damage into output space and
     /// record it, printing the placement when it changes.
+    ///
+    /// Layer placements are relative to the surface's **own** output, but the
+    /// frame scheduler keeps one damage space whose origin is the primary
+    /// output's top-left. The rect the renderer draws (`output=`) stays
+    /// output-local; the rect queued for damage (`global=`) is offset by the
+    /// output's layout position, so a dock on the secondary monitor damages the
+    /// secondary output instead of the primary's coordinates.
     fn record_layer_damage(&mut self, index: usize, damage: &[Rect]) {
         let Some(entry) = self.layer_surfaces.get(index) else {
             return;
         };
         let namespace = entry.namespace.clone();
         let surface_id = entry.surface.wl_surface().id();
+        let output_name = entry.output.clone().unwrap_or_else(|| "all".to_string());
         let Some(placement) = self.layer_surface_rect(entry) else {
             return;
         };
+        // Global layout position of the surface's output (primary is (0, 0)).
+        let location = entry
+            .output
+            .as_deref()
+            .and_then(|name| self.output_by_name(name))
+            .map(|output| (output.current_location().x, output.current_location().y))
+            .unwrap_or((0, 0));
         let local: Vec<Rect> = if damage.is_empty() {
             vec![Rect {
                 x: 0,
@@ -969,12 +989,14 @@ impl AetherCompositor {
         };
         let translated =
             layer_damage_rects((placement.x, placement.y), (placement.w, placement.h), &local);
+        let output_rects: Vec<Rect> = translated.iter().map(|(_, output)| *output).collect();
+        let global = offset_rects(&output_rects, location);
         if self.reported_layer_placement.get(&surface_id) != Some(&placement) {
             self.reported_layer_placement
                 .insert(surface_id, placement);
-            for (local, output) in &translated {
+            for ((local, output), global) in translated.iter().zip(&global) {
                 println!(
-                    "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace={namespace} placement={},{} local={},{},{}x{} output={},{},{}x{}",
+                    "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace={namespace} placement={},{} local={},{},{}x{} output={},{},{}x{} global={},{},{}x{} output_name={output_name}",
                     placement.x,
                     placement.y,
                     local.x,
@@ -984,11 +1006,15 @@ impl AetherCompositor {
                     output.x,
                     output.y,
                     output.w,
-                    output.h
+                    output.h,
+                    global.x,
+                    global.y,
+                    global.w,
+                    global.h
                 );
             }
         }
-        for (_, output) in translated {
+        for output in global {
             self.frames.add_damage(output);
         }
     }
@@ -1456,7 +1482,8 @@ impl AetherCompositor {
     /// size placed by the anchors (`backend::layer_location`). Mirrors the DRM
     /// backend's `layer_rect`, so damage enters output space at exactly the
     /// offset the surface is rendered with. Positions are relative to the
-    /// surface's own output, like the frame scheduler's damage space.
+    /// surface's own output; [`Self::record_layer_damage`] offsets them by the
+    /// output's layout position before they enter the shared damage space.
     fn layer_surface_rect(&self, entry: &LayerSurfaceEntry) -> Option<Rect> {
         let surface = entry.surface.wl_surface();
         let cached = with_states(surface, |states| {
@@ -1649,6 +1676,88 @@ impl AetherCompositor {
         output.enter(surface);
         let scale = output.current_scale().fractional_scale();
         self.surface_scales.insert(surface.id(), scale);
+    }
+
+    /// Fractional scale of the output a surface was assigned to (falling back to
+    /// the primary output, then scale 1).
+    fn surface_output_scale(&self, surface: &WlSurface) -> f64 {
+        self.surface_scales
+            .get(&surface.id())
+            .copied()
+            .or_else(|| {
+                self.outputs
+                    .first()
+                    .map(|output| output.current_scale().fractional_scale())
+            })
+            .unwrap_or(1.0)
+    }
+
+    /// Marker label of a surface: its layer-shell namespace, `window-<id>` for a
+    /// managed toplevel, or `surface` for anything else.
+    fn surface_label(&self, surface: &WlSurface) -> String {
+        if let Some(entry) = self
+            .layer_surfaces
+            .iter()
+            .find(|entry| entry.surface.wl_surface() == surface)
+        {
+            return entry.namespace.clone();
+        }
+        if let Some(index) = self
+            .toplevels
+            .iter()
+            .position(|toplevel| toplevel.wl_surface() == surface)
+        {
+            return format!("window-{index}");
+        }
+        "surface".to_string()
+    }
+
+    /// Logical rect a surface occupies on its output, if it is placed yet.
+    fn surface_logical_rect(&self, surface: &WlSurface) -> Option<Rect> {
+        if let Some(index) = self
+            .toplevels
+            .iter()
+            .position(|toplevel| toplevel.wl_surface() == surface)
+        {
+            return self
+                .wm
+                .windows
+                .get(&WindowId(index as u64))
+                .map(|window| window.rect);
+        }
+        let entry = self
+            .layer_surfaces
+            .iter()
+            .find(|entry| entry.surface.wl_surface() == surface)?;
+        self.layer_surface_rect(entry)
+    }
+
+    /// HiDPI evidence for a committed surface: the buffer scale the client used,
+    /// the logical size it is placed at, and the physical (device) size the
+    /// renderer draws it over.
+    ///
+    /// At a scaled output a client that honours `wp_fractional_scale_v1` sets
+    /// `buffer_scale` to the (integer-rounded) scale and supplies `physical`
+    /// buffer pixels, so the draw is 1:1. A client that still draws at the
+    /// logical size commits `buffer_scale=1` while the marker's `physical` is
+    /// larger than its `logical` size: exactly the soft-text case the
+    /// `kms-checklist.sh` render-size grade looks for.
+    fn report_surface_render_size(&self, surface: &WlSurface, buffer_scale: i32, output_scale: f64) {
+        let Some(rect) = self.surface_logical_rect(surface) else {
+            return;
+        };
+        let logical = (rect.w.max(1), rect.h.max(1));
+        let physical = crate::glass_shader::physical_render_size(logical, output_scale);
+        println!(
+            "AETHER_COMPOSITOR_SURFACE_RENDER: surface={} buffer_scale={} logical={}x{} physical={}x{} output_scale={}",
+            self.surface_label(surface),
+            buffer_scale.max(1),
+            logical.0,
+            logical.1,
+            physical.0,
+            physical.1,
+            output_scale
+        );
     }
 
     /// Send a configure with a concrete size to the layer surface behind
@@ -1896,9 +2005,21 @@ impl CompositorHandler for AetherCompositor {
             (buffer_scale, has_buffer, damage)
         });
 
-        // HiDPI evidence: a client drawing for a scaled output.
-        if buffer_scale > 1 && self.scaled_surfaces.insert(surface.id()) {
-            println!("AETHER_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale={buffer_scale}");
+        // HiDPI evidence: a client drawing for a scaled output. `SURFACE_RENDER`
+        // is also printed when the output is scaled but the client still draws
+        // at the logical size (buffer_scale=1): that is exactly the soft-text
+        // case the render-size grade must catch. Only report once a buffer is
+        // attached, so the first (bufferless) commit cannot freeze a stale
+        // `buffer_scale=1` before the client sets the real scale.
+        let output_scale = self.surface_output_scale(surface);
+        if has_buffer
+            && (buffer_scale > 1 || output_scale > 1.0)
+            && self.scaled_surfaces.insert(surface.id())
+        {
+            if buffer_scale > 1 {
+                println!("AETHER_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale={buffer_scale}");
+            }
+            self.report_surface_render_size(surface, buffer_scale, output_scale);
         }
 
         if !self.mapped && has_buffer {
@@ -2636,6 +2757,26 @@ pub(crate) fn layer_damage_rects(
     translated
 }
 
+/// Offset output-local rects into the shared damage space, whose origin is the
+/// primary output's top-left.
+///
+/// Layer placements are resolved against the surface's own output (0,0 is that
+/// output's corner), but the frame scheduler keeps one rect per output side by
+/// side. A dock on the secondary output therefore has to be shifted by that
+/// output's layout position before it is queued, or it would repaint primary
+/// coordinates.
+pub(crate) fn offset_rects(rects: &[Rect], location: (i32, i32)) -> Vec<Rect> {
+    rects
+        .iter()
+        .map(|rect| Rect {
+            x: rect.x + location.0,
+            y: rect.y + location.1,
+            w: rect.w,
+            h: rect.h,
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod layer_damage_tests {
     use super::*;
@@ -2701,6 +2842,53 @@ mod layer_damage_tests {
         assert_eq!(
             layer_damage_rects((0, 0), (1920, 32), &[rect]),
             vec![(rect, rect)]
+        );
+    }
+
+    #[test]
+    fn secondary_output_damage_is_offset_into_the_shared_space() {
+        // The HiDPI test output sits at layout x=1920. A panel anchored at its
+        // top-left is at (0,0) on that output; its damage must enter the frame
+        // scheduler at x>=1920, or it would repaint the primary output.
+        let placement = (0, 0);
+        let size = (1920, 32);
+        let local = Rect { x: 0, y: 0, w: 1920, h: 32 };
+        let translated = layer_damage_rects(placement, size, &[local]);
+        let output: Vec<Rect> = translated.iter().map(|(_, output)| *output).collect();
+        assert_eq!(output[0], local, "output-local rect stays at the origin");
+        assert_eq!(
+            offset_rects(&output, (1920, 0)),
+            vec![Rect { x: 1920, y: 0, w: 1920, h: 32 }],
+            "global damage is shifted by the output's layout position"
+        );
+        // The primary output is the origin, so its damage is unchanged.
+        assert_eq!(offset_rects(&output, (0, 0)), output);
+        // A dock at the bottom of the secondary output is offset too.
+        let dock = Rect { x: 600, y: 1016, w: 720, h: 64 };
+        assert_eq!(
+            offset_rects(&[dock], (1920, 0)),
+            vec![Rect { x: 2520, y: 1016, w: 720, h: 64 }]
+        );
+    }
+
+    #[test]
+    fn device_render_size_is_physical_at_the_output_scale() {
+        // A 1920x32 logical panel on the headless 1.5x output is drawn over
+        // 2880x48 device texels; a client with buffer_scale 2 supplies exactly
+        // that many buffer pixels.
+        assert_eq!(
+            crate::glass_shader::physical_render_size((1920, 32), 1.5),
+            (2880, 48)
+        );
+        // At 2x the same logical surface maps 1:1 onto a 3840x64 buffer.
+        assert_eq!(
+            crate::glass_shader::physical_render_size((1920, 32), 2.0),
+            (3840, 64)
+        );
+        // Scale 1 (the default DRM output) is the identity.
+        assert_eq!(
+            crate::glass_shader::physical_render_size((1920, 1080), 1.0),
+            (1920, 1080)
         );
     }
 }

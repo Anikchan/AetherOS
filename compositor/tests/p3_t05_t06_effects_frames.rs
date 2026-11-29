@@ -182,7 +182,14 @@ fn damage_scoped_backdrop_does_not_reuse_a_stale_strip() {
 fn assert_backdrop_follows_the_damage(log: &str) {
     let frames: Vec<&str> = log
         .lines()
-        .filter(|line| line.contains("AETHER_COMPOSITOR_FRAME: ") && line.contains("windows=3"))
+        .filter(|line| {
+            line.contains("AETHER_COMPOSITOR_FRAME: ")
+                && line.contains("windows=3")
+                // Callback-only frames carry no damage and report a zero
+                // backdrop union; they are real frames but prove nothing about
+                // the damage-scoped capture.
+                && !line.contains("damage_rects=0 ")
+        })
         .collect();
     assert!(
         frames.len() >= 2,
