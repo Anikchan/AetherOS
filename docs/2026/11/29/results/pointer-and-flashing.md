@@ -84,6 +84,14 @@ grep -E 'ELEMENT_SET|CURSOR|SURFACE_ELEMENT' /var/log/aether/compositor.log
 ls -l /tmp/frames/ | head
 ```
 
+and grade the sequence off the device with the new helper (it reports, per
+frame, whether the menu bar band and the dock rect hold panel pixels or are
+identical to the wallpaper, and asserts the verdict):
+
+```
+compositor/scripts/frame-sequence.py /tmp/frames --expect stable
+```
+
 Acceptance:
 
 | Check | Expected |
