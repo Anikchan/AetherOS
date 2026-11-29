@@ -892,15 +892,8 @@ impl LayerHost {
             if !slot.mapped || !slot.frame_ready(FRAME_FALLBACK) {
                 continue;
             }
-            // No attach: the current buffer stays. Damage the whole surface,
-            // not one pixel: the compositor's frame damage decides what is
-            // repainted, and with a 1×1 keepalive the chrome elements were
-            // clipped away frame after frame (2026-11-29: menu bar and dock
-            // never appeared while the wallpaper did). A full-surface damage
-            // every keepalive costs one repaint per two seconds and guarantees
-            // the whole desktop is re-composited.
-            let (bw, bh) = slot.buffer_size();
-            slot.wl_surface.damage_buffer(0, 0, bw as i32, bh as i32);
+            // No attach: the current buffer stays, only one pixel is damaged.
+            slot.wl_surface.damage_buffer(0, 0, 1, 1);
             let callback = slot.wl_surface.frame(&qh, index);
             slot.wl_surface.commit();
             slot.frame = Some(FrameWait {
