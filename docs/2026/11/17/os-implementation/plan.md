@@ -443,3 +443,37 @@ resume without duplication.
   `kms-checklist.sh --selftest` and the four fixtures). Evidence:
   `docs/2026/11/29/results/compositor-chrome-damage.md`. Hardware confirmation
   comes with the next flash.
+
+### Pointer, invisible panels and the flashing chrome (2026-11-29 late)
+
+- Owner report after the first pixel-verified desktop: "side and middle
+  components keeps flashing" and "mouse point is not available".
+- **No pointer**: the shell never calls `wl_pointer.set_cursor` and the
+  compositor started `CursorImageStatus::Hidden`, so the arrow only existed for
+  a client cursor surface. New `backend/cursor.rs` draws a 12x19 arrow from a
+  mask (black outline, white fill, hotspot at the tip) as a
+  `MemoryRenderBufferRenderElement` with `Kind::Cursor`, for every status except
+  `Hidden`/`Surface`; `AETHER_COMPOSITOR_CURSOR: source=builtin|client` on
+  change. The DRM path damages a 32x32 box on motion, so only the cursor
+  repaints.
+- **Invisible panels took the pointer**: `pointer_target()` hit-tested Top and
+  Overlay layer surfaces by geometry. The three lazy overlays (launcher,
+  notifications, control-center) are created on first open and stay unmapped,
+  so they received `enter`/`motion` (log evidence) while
+  `LAYER_DAMAGE` only listed background/menubar/dock. `surface_has_buffer()`
+  (renderer surface state, the same source the elements use) now gates the hit
+  test.
+- **Flashing is instrumented, not yet fixed**: `SURFACE_ELEMENT` logs once and
+  `FRAME` is sampled, so a panel missing from alternate frames was invisible.
+  `AETHER_COMPOSITOR_ELEMENT_SET` prints the composited set on change, the frame
+  dump captures sequences (`DUMP_FRAME_EVERY`/`_COUNT`), and
+  `compositor/scripts/frame-sequence.py` grades a folder of PPMs
+  (`--expect stable`). The KMS checklist grades both (`element set`, `pointer
+  drawn`) with two new selftest cases.
+- Device evidence from the previous image: the three shell SHM buffer pairs are
+  stable (`dock` buffers byte-identical, `menubar` differs by 63 px of clock
+  text, background buffer 1 unused), so the blink is compositor-side and the
+  frame sequence will identify the frame class that loses the panels.
+- Gates: `cargo test -p aether-compositor` 106 + all suites green,
+  `check-linux-target.sh`, `check-shaders.sh`, `kms-checklist.sh --selftest`
+  (now 13 cases), fixtures `24/0/1` full, `23/0/2` minimal.
