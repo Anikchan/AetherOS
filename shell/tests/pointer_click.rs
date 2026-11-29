@@ -147,8 +147,12 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // that is: the dock list comes from the launcher registry, which differs
     // between a dev host and a bare CI runner (2026-11-29: CI activated
     // "AetherOS", the dev host "Files"). The wiring is what this test proves.
-    let first = controller.state().dock_apps().first().cloned();
-    let first = first.expect("the dock has at least one app");
+    let state = controller.state();
+    let first = state
+        .dock_apps()
+        .first()
+        .cloned()
+        .expect("the dock has at least one app");
     assert_eq!(
         controller.state().active_app,
         first.name,
