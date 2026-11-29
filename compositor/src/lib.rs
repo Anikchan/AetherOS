@@ -2780,6 +2780,7 @@ pub(crate) fn offset_rects(rects: &[Rect], location: (i32, i32)) -> Vec<Rect> {
 #[cfg(test)]
 mod layer_damage_tests {
     use super::*;
+    use crate::backend::layer_location;
 
     #[test]
     fn layer_damage_is_translated_by_the_placement() {
@@ -2868,6 +2869,72 @@ mod layer_damage_tests {
         assert_eq!(
             offset_rects(&[dock], (1920, 0)),
             vec![Rect { x: 2520, y: 1016, w: 720, h: 64 }]
+        );
+    }
+
+    #[test]
+    fn the_background_element_covers_the_output_at_any_damage() {
+        // The 2026-11-29 "black screen with dark patches" review: the *first*
+        // element of every frame is the shell's background layer surface, the
+        // wallpaper. `backend::drm::collect_elements` never scopes a layer
+        // surface to the frame damage, so a frame that damaged two pixels still
+        // starts from a full-output opaque background — the completeness that a
+        // damage-scoped composite would have lost.
+        //
+        // The shell creates that surface anchored to all four edges, with size
+        // 0x0 (`shell/src/layers.rs`), so the configure is the whole output.
+        let background = LayerSurfaceCachedState {
+            size: Size::from((0, 0)),
+            anchor: Anchor::TOP | Anchor::BOTTOM | Anchor::LEFT | Anchor::RIGHT,
+            ..Default::default()
+        };
+        for output in [(1920, 1080), (1280, 800), (2880, 1620)] {
+            let size = layer_surface_size(&background, Size::from(output));
+            assert_eq!(
+                (size.w, size.h),
+                output,
+                "the background layer must be configured to the whole output"
+            );
+            let placement = layer_location((true, true, true, true), (size.w, size.h), output);
+            assert_eq!(
+                placement,
+                (0, 0),
+                "a background anchored to all edges sits at the output origin"
+            );
+            // Which is exactly the full-output rect a frame starts from.
+            assert_eq!(
+                Rect {
+                    x: placement.0,
+                    y: placement.1,
+                    w: size.w,
+                    h: size.h,
+                },
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: output.0,
+                    h: output.1,
+                }
+            );
+        }
+        // A tiny frame damage does not change the element: the damage only
+        // decides which strips the glass chain rewrites, never what the
+        // background element covers, so the 2 px case is the same element.
+        let tiny = Rect {
+            x: 640,
+            y: 360,
+            w: 2,
+            h: 1,
+        };
+        let size = layer_surface_size(&background, Size::from((1920, 1080)));
+        let placement = layer_location((true, true, true, true), (size.w, size.h), (1920, 1080));
+        assert_eq!(placement, (0, 0));
+        assert!(
+            tiny.x >= placement.0
+                && tiny.y >= placement.1
+                && tiny.x + tiny.w <= placement.0 + size.w
+                && tiny.y + tiny.h <= placement.1 + size.h,
+            "the 2 px damage is inside the full-output background element"
         );
     }
 

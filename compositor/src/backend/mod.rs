@@ -24,6 +24,11 @@ pub mod drm;
 #[cfg(all(target_os = "linux", feature = "drm"))]
 pub mod glass_gles;
 
+/// One-shot PPM frame dump for the DRM backend (diagnostic, see the module
+/// docs). Host-compilable on purpose: the encoder is covered by
+/// `cargo test -p aether-compositor` even though the GL path is not.
+pub mod frame_dump;
+
 /// Environment variable that selects the output backend.
 pub const BACKEND_ENV: &str = "AETHER_COMPOSITOR_BACKEND";
 

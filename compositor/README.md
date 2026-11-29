@@ -193,8 +193,9 @@ Per frame the backend:
 2. runs the blur chain per surface over that surface's **damage-scoped region**
    (the frame damage clipped to the surface, grown by a blur halo), not the
    whole surface;
-3. composites saturation/tint/edge/refraction into a frost texture and pushes it
-   as a `DrmRenderElement::Frost` element *under* the surface's own content;
+3. composites saturation/tint/edge/refraction into a **strip** of the surface's
+   full-panel frost image and pushes the whole image as a
+   `DrmRenderElement::Frost` element *under* the surface's own content;
 4. draws shell chrome (Top/Overlay layer surfaces) and windows through the same
    path, so a translucent client buffer shows the frosted backdrop.
 
@@ -212,17 +213,24 @@ runtime pass failure still composes that surface plainly and is counted in
 `AETHER_COMPOSITOR_GLASS_STATS`.
 
 Damage scope: every frame lands in a different KMS swapchain slot, so a
-whole-surface frost element would repaint the entire window each frame.
-`glass_shader::frost_region` therefore resolves the strip to rewrite — the
-damage clipped to the surface plus `halo_px` (blur radius + refraction band) on
-every side so the blur never samples a clamped strip edge — and the frost
-element covers exactly that region. `DrmCompositor::render_frame` adds each
-element's damage to the buffer-age damage of the slot it draws into, so the rest
-of the slot keeps the strip written the last time that slot was used. When the
-grown region covers half the surface (`FULL_FROST_RATIO`) the whole surface is
-repainted in one pass, which is cheaper than scoping it. The frost element keeps
-one stable `Id` per `wl_surface` so the tracker diffs instances between frames
-instead of treating every frost as a brand-new element.
+whole-surface frost *blur* would repaint the entire window each frame.
+`glass_shader::frost_region` therefore resolves the strip the chain rewrites —
+the damage clipped to the surface plus `halo_px` (blur radius + refraction band)
+on every side so the blur never samples a clamped strip edge. When the grown
+region covers half the surface (`FULL_FROST_RATIO`) the whole surface is
+recomputed in one pass, which is cheaper than scoping it.
+
+What reaches the screen is **not** that strip (2026-11-29 fix). Each frosted
+`wl_surface` owns one full-surface image texture
+(`GlassPasses::frost_image`), the strip is blitted into it, and the frost
+element covers the **whole panel** (`glass_shader::panel_region_scaled`). The
+reason is the buffer-age damage above: on a freshly rotated slot, after a VT
+switch, or when `DrmCompositor` replays an older frame's damage, the slot needs
+a repaint far larger than this frame's own damage. With a strip-sized element the
+rest of the panel kept whatever the slot held — black on the device — while every
+marker reported a composed frame. The element keeps one stable `Id` per
+`wl_surface` so the tracker diffs instances between frames instead of treating
+every frost as a brand-new element.
 
 The **backdrop capture is scoped the same way** (`backdrop_regions`): one region
 per frosted surface — the exact rect the chain samples, moved to output pixels —
@@ -241,7 +249,12 @@ frost_px=… surface_px=… backdrop_px=… backdrop_union_px=…` (DRM) and
 `tests/p3_t05_t06_effects_frames.rs` (three 1152×648 windows with a 320×100
 damage strip each → `frost_px` ≈ 7 % of `covered_px`, `backdrop_px` ≈ 22 % of
 `backdrop_union_px`, and exactly `damage_px × 3` at the Minimal tier, which has
-no halo and captures no backdrop at all).
+no halo and captures no backdrop at all). The completeness side is pinned
+host-side where it can be: `glass_shader`'s
+`a_two_pixel_damage_still_yields_a_whole_panel_element` (a 2 px damage keeps the
+chain strip, but the element covers the whole panel) and `lib.rs`'s
+`the_background_element_covers_the_output_at_any_damage` (a 2 px frame still
+starts from a full-output wallpaper element).
 
 ### Checking the shaders without a GPU
 
@@ -298,7 +311,43 @@ AETHER_COMPOSITOR_BUFFER_RELEASED: surface=<id>
 AETHER_COMPOSITOR_FRAME_STATS: frames=… … buffers_released=<n>
 AETHER_COMPOSITOR_INPUT: backend=libinput seat=<name>
 AETHER_COMPOSITOR_INPUT_KEY / _INPUT_BUTTON: …
+AETHER_COMPOSITOR_DUMP_FRAME: enabled path=<path> frame_after=<n>                                  (only when AETHER_COMPOSITOR_DUMP_FRAME is set)
+AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=<path> frame=<n> size=<WxH> bytes=<n>                   (the PPM, once)
+AETHER_COMPOSITOR_DUMP_FRAME_FAILED: <reason>                                                      (once; the dump is not retried)
 ```
+
+## Diagnostic frame dump (pixel evidence for the DRM backend)
+
+`cargo test`, the marker log and the KMS checklist all describe the *plan* of a
+frame. They cannot show the *pixels*. On 2026-11-29 every marker was green
+(`GLASS_SHADER: programs=3`, six `LAYER_SURFACE` lines, `FRAME` markers, page
+flips) while the panel showed a dark, patchy desktop — so the DRM backend can
+now hand the composed output to a file:
+
+```sh
+# on the device (the DRM path only; the headless backend renders nothing)
+AETHER_COMPOSITOR_DUMP_FRAME=/tmp/aether.ppm aether-compositor
+# then copy it off the Dell
+scp dell:/tmp/aether.ppm .
+# and view it with any image tool (it is a plain P6 PPM)
+```
+
+- `AETHER_COMPOSITOR_DUMP_FRAME=<path>` enables the dump.
+- `AETHER_COMPOSITOR_DUMP_FRAME_AFTER=<n>` picks the frame: the first frame
+  whose index is `>= n` (default `2`, i.e. past the modeset/setup frames).
+- The dump happens **once** and then stops: `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN`
+  names the file, its frame, its size and its byte count. A failure is reported
+  once as `AETHER_COMPOSITOR_DUMP_FRAME_FAILED` and is not retried.
+- It reads the **composed scanout buffer** the frame was rendered into
+  (`ExportMem::copy_texture`, i.e. `glReadPixels`), not a fresh re-composition of
+  the element list: the pixels a slot inherits from earlier frames are exactly
+  what a "markers green, screen wrong" report needs to see.
+- Unset = zero cost: no allocation, no read-back, no per-frame branch beyond one
+  `Option::is_none`.
+
+This is diagnostic plumbing, not a feature: there is no screenshot protocol, no
+frame history and no CLI. See
+`docs/2026/11/29/results/compositor-frame-dump-black-screen.md`.
 
 ## Hardware-gated residual (not claimed by the test suite)
 
@@ -340,12 +389,24 @@ Still to be validated on the Dell:
    ```
 9. Damage-scoped frost on the real swapchain: `frosted_px` must stay well below
    `surface_px` across a run (`AETHER_COMPOSITOR_GLASS_STATS`) and no strip may
-   show a stale or torn frost after a window drag.
+   show a stale or torn frost after a window drag. The chain's *cost* is
+   damage-scoped; the element that reaches the screen is the whole panel
+   (2026-11-29), so a panel must never show untouched black outside a strip.
 10. Damage-scoped backdrop capture on the real wallpaper: `backdrop_px` must stay
     well below `backdrop_union_px` across a run, and a scrolling wallpaper or a
     window dragged over a wallpaper animation must not show a stale strip
     (the capture rects come from the same function as the frost rects, so this
     is a visual check, not a marker check).
+11. Pixel evidence: dump one composed frame and look at it, not only at the
+    markers —
+    ```sh
+    AETHER_COMPOSITOR_DUMP_FRAME=/tmp/aether.ppm aether-compositor   # on the Dell
+    scp dell:/tmp/aether.ppm .                                       # then inspect
+    ```
+    The PPM must be a complete desktop: wallpaper everywhere, frosted chrome
+    with no black panels. `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN` names the frame
+    and size; a missing PPM after `DUMP_FRAME: enabled` fails the checklist
+    grade.
 
 ### On-device checklist (the Dell)
 
@@ -364,8 +425,11 @@ glass programs, effect tier + blur, `failures=0`, damage-scoped frost
 (`frosted_px < surface_px`), damage-scoped backdrop capture (`backdrop_px <
 backdrop_union_px`), layer-surface damage placement, `wl_buffer.release`
 (double buffering), pointer forwarding (`AETHER_COMPOSITOR_POINTER` shape),
-frame stats (including `buffers_released=`) and clean shutdown.
+frame stats (including `buffers_released=`) and clean shutdown. When a run
+requests a frame dump (`AETHER_COMPOSITOR_DUMP_FRAME`), the PPM must have been
+written (`DUMP_FRAME_WRITTEN`); a requested dump with no file fails the grade.
 Exit code 0 = all checks passed (keypress-dependent input checks are warnings,
 never passes). `--grade` re-scores a captured log on any host; `--selftest`
 scores `scripts/fixtures/*.log` (one good Full, one good Minimal, one broken, one
-whole-union capture) so the grader itself is verifiable without hardware.
+whole-union capture, one missing frame dump) so the grader itself is verifiable
+without hardware.

@@ -26,16 +26,20 @@
 //! `glass_shader`'s tests, and `compositor/scripts/check-linux-target.sh`
 //! type-checks the GL code for the device target.
 //!
-//! **Damage scope:** the chain only rewrites the strip the frame damaged, and
-//! so does the backdrop capture. The frost element covers the strip's
-//! [region](crate::glass_shader::frost_region), i.e. the damage plus a halo that
-//! keeps the blur away from clamped strip edges, because each frame lands in a
-//! different KMS swapchain slot: a whole-surface element would repaint the
-//! entire window every frame, while a strip-sized element only repaints the
-//! strip the damaged content actually changed. `DrmCompositor::render_frame`
-//! adds the frame's element damage to the buffer-age damage of the slot it
-//! draws into, so the rest of the slot keeps the strip written into it the last
-//! time that slot was used.
+//! **Damage scope (cost) vs. element scope (completeness):** the chain only
+//! rewrites the strip the frame damaged, and so does the backdrop capture — a
+//! 2 px cursor blink costs a strip-sized blur instead of a whole-panel one.
+//! The element that reaches the screen is nevertheless a **complete panel**:
+//! every frosted surface owns one full-surface image texture
+//! ([`GlassPasses::frost_image`]) that each strip is blitted into, and the
+//! element covers the whole surface. The split matters because each frame lands
+//! in a different KMS swapchain slot: `DrmCompositor::render_frame` adds the
+//! frame's element damage to the *buffer-age* damage of the slot it draws into,
+//! and that replay can be much larger than this frame's own damage (a freshly
+//! rotated slot, a VT switch, an older frame's damage). A strip-sized element
+//! then left the rest of the panel as whatever the slot held — on the
+//! 2026-11-29 device run, black, while every marker still said the frame had
+//! been composed.
 //!
 //! The wallpaper pass is scoped the same way: [`GlassPasses::backdrop`] captures
 //! exactly the regions [`crate::glass_shader::backdrop_regions`] resolves (one
@@ -95,12 +99,15 @@ pub struct Backdrop {
     pub union_px: u64,
 }
 
-/// A frosted glass texture ready to be drawn as a render element.
+/// A frosted glass panel image ready to be drawn as a render element.
 #[derive(Debug, Clone)]
 pub struct Frost {
+    /// The panel image: one full-surface texture per client surface, rewritten
+    /// only in the strips the frame damaged. It is always a complete panel, so
+    /// drawing it wherever the KMS buffer needs pixels is safe.
     pub texture: GlesTexture,
-    /// Region of the output (physical px) the texture covers: the damaged strip
-    /// plus the blur halo, not the whole surface.
+    /// Region of the output (physical px) the texture covers: the **whole
+    /// surface**, not the damaged strip (see the module docs).
     pub region: Rectangle<i32, Physical>,
     /// Stable id of the surface's frost element (see [`GlassPasses::frost_id`]).
     pub id: Id,
@@ -127,6 +134,17 @@ impl Frost {
     }
 }
 
+/// One surface's full-panel frost image plus the bookkeeping that keeps it
+/// complete.
+struct FrostImage {
+    texture: GlesTexture,
+    /// Size of the surface the image was allocated for (a resize reallocates).
+    size: Size<i32, Buffer>,
+    /// True until a frame has written the whole panel into `texture`: a fresh
+    /// image holds nothing, so the first frame must not stop at a strip.
+    needs_full: bool,
+}
+
 /// Compiled glass programs plus the counters reported in the DRM markers.
 ///
 /// Each program is optional: a context that cannot compile one of them runs
@@ -147,9 +165,10 @@ pub struct GlassPasses {
     /// Offscreen targets pooled by pixel size, so steady-state frames allocate
     /// no textures at all.
     scratch: HashMap<(i32, i32), Vec<GlesTexture>>,
-    /// Targets still referenced by the previous frame's elements; they go back
-    /// to the pool at the start of the next frame.
-    pending: Vec<((i32, i32), GlesTexture)>,
+    /// One full-panel image per frosted client surface (see [`FrostImage`]).
+    /// Cloned into the frame's element, so it must stay complete: the KMS
+    /// damage tracker may repaint any part of it.
+    frost_images: HashMap<ObjectId, FrostImage>,
     /// Frost element id per client surface: stable between frames so the KMS
     /// damage tracker recognises "the same element, new strip" instead of a
     /// brand-new element that has to repaint its whole geometry.
@@ -239,7 +258,7 @@ impl GlassPasses {
             empty: renderer.create_buffer(Fourcc::Argb8888, Size::from((1, 1)))?,
             backdrop: None,
             scratch: HashMap::new(),
-            pending: Vec::new(),
+            frost_images: HashMap::new(),
             frost_ids: HashMap::new(),
             surfaces: 0,
             passes: 0,
@@ -268,16 +287,13 @@ impl GlassPasses {
         glass_shader::degraded_marker(self.support)
     }
 
-    /// Reset the per-frame area counters and return the previous frame's
-    /// targets to the pool, before the elements of a frame are built.
+    /// Reset the per-frame area counters before the elements of a frame are
+    /// built.
     pub fn start_frame(&mut self) {
         self.frame_frosted_px = 0;
         self.frame_surface_px = 0;
         self.frame_backdrop_px = 0;
         self.frame_backdrop_union_px = 0;
-        for (size, texture) in std::mem::take(&mut self.pending) {
-            self.scratch.entry(size).or_default().push(texture);
-        }
     }
 
     /// Stable frost element id for one client surface.
@@ -295,28 +311,34 @@ impl GlassPasses {
         entry.0.clone()
     }
 
-    /// Forget the ids of surfaces that have not been frosted for a while (a
-    /// closed window), while keeping them stable across short idle periods.
+    /// Forget the ids and panel images of surfaces that have not been frosted
+    /// for a while (a closed window), while keeping them stable across short
+    /// idle periods.
     pub fn sweep(&mut self, frame: u64) {
         const KEEP_FRAMES: u64 = 120;
         self.frost_ids
             .retain(|_, (_, last_frame)| frame.saturating_sub(*last_frame) <= KEEP_FRAMES);
+        let live = &self.frost_ids;
+        self.frost_images.retain(|key, _| live.contains_key(key));
     }
 
     /// Render the backdrop behind the given glass surfaces into one texture.
     ///
     /// `background` is the back-to-front element list of the Background/Bottom
-    /// layer surfaces; `surfaces` are the logical rects that will be frosted.
-    /// Only the `damage`-scoped region of each surface is rasterised (the same
-    /// regions [`Self::frost`] samples from), so an idle frame does not repaint
-    /// the whole union of the glass surfaces. An empty `damage` slice means a
-    /// full repaint of that union. Returns `None` when nothing needs frosting or
-    /// the surfaces are off screen.
+    /// layer surfaces; `surfaces` are the client surface identities and the
+    /// logical rects that will be frosted. Only the `damage`-scoped region of
+    /// each surface is rasterised (the same regions [`Self::frost`] samples
+    /// from), so an idle frame does not repaint the whole union of the glass
+    /// surfaces. An empty `damage` slice means a full repaint of that union —
+    /// and so does a surface whose panel image is still incomplete, because its
+    /// chain writes the whole panel this frame. Returns `None` when nothing needs
+    /// frosting or the surfaces are off screen.
+    #[allow(clippy::too_many_arguments)]
     pub fn backdrop(
         &mut self,
         renderer: &mut GlesRenderer,
         background: &[WaylandSurfaceRenderElement<GlesRenderer>],
-        surfaces: &[Rect],
+        surfaces: &[(ObjectId, Rect)],
         damage: &[Rect],
         material: &GlassMaterial,
         scale: f64,
@@ -327,9 +349,22 @@ impl GlassPasses {
         if !self.support.blurs() {
             return None;
         }
-        let region = union_region(surfaces, scale, output_size)?;
+        let rects: Vec<Rect> = surfaces.iter().map(|(_, rect)| *rect).collect();
+        let region = union_region(&rects, scale, output_size)?;
         let halo = glass_shader::halo_px(&glass_shader::physical_material(material, scale));
-        let scoped = glass_shader::backdrop_regions(surfaces, damage, scale, halo, output_size);
+        // The capture must cover everything the chain will sample. A panel image
+        // that does not exist yet (first frame of a surface, or one `sweep`
+        // dropped while it was idle) is written whole by `frost`, so this frame
+        // captures the whole union for all surfaces instead of the strips.
+        let scope: &[Rect] = if surfaces
+            .iter()
+            .any(|(key, rect)| !self.image_complete(key, *rect, scale))
+        {
+            &[]
+        } else {
+            damage
+        };
+        let scoped = glass_shader::backdrop_regions(&rects, scope, scale, halo, output_size);
         // Texture space: capture sub-regions are output coordinates shifted to
         // the texture origin, and can never exceed the union the texture covers.
         let captured: Vec<Rectangle<i32, Physical>> = scoped
@@ -369,13 +404,17 @@ impl GlassPasses {
         }
     }
 
-    /// Run the blur and composite chain for one surface.
+    /// Run the blur and composite chain for one surface and return the panel
+    /// element that carries it.
     ///
     /// `damage` is the frame damage in logical coordinates (empty = full
     /// repaint). The chain only runs over the surface's damage-scoped region
     /// ([`crate::glass_shader::frost_region_scaled`]), so an idle strip costs a
-    /// strip-sized blur. Returns `None` when the surface has no damage this
-    /// frame, GL failed, or the surface has no visible area.
+    /// strip-sized blur; the strip is then blitted into the surface's full-panel
+    /// image, which the returned element covers in full
+    /// ([`crate::glass_shader::panel_region_scaled`]). `key` identifies the
+    /// client surface the image belongs to. Returns `None` when the surface has
+    /// no damage this frame, GL failed, or the surface has no visible area.
     ///
     /// A context that could not compile the blur programs (or the whole chain)
     /// runs [`glass_shader::degraded_stages`] instead: the same fused composite
@@ -392,6 +431,7 @@ impl GlassPasses {
         damage: &[Rect],
         scale: f64,
         id: Id,
+        key: &ObjectId,
     ) -> Option<Frost> {
         if surface.w <= 0 || surface.h <= 0 {
             return None;
@@ -419,13 +459,31 @@ impl GlassPasses {
         }
         let physical_material = glass_shader::physical_material(material, scale);
 
+        // The panel image the element carries: one full-surface texture per
+        // client surface, so the element can be repainted anywhere the KMS
+        // buffer needs it. A surface that has never been frosted (or was
+        // resized) has an empty image, so its first frame must write it whole.
+        let (mut image, fresh) = match self.frost_image(renderer, key, output_rect.size) {
+            Ok(image) => image,
+            Err(err) => {
+                self.failures += 1;
+                eprintln!("aether-compositor: glass image: {err:?}");
+                return None;
+            }
+        };
+
         // The strip this frame has to rewrite, in surface-local physical px.
-        let local = glass_shader::frost_region_scaled(
-            surface,
-            damage,
-            scale,
-            glass_shader::halo_px(&physical_material),
-        )?;
+        // Empty damage and a fresh image mean "write the whole panel".
+        let local = if damage.is_empty() || fresh {
+            glass_shader::panel_region_scaled(surface, scale)?
+        } else {
+            glass_shader::frost_region_scaled(
+                surface,
+                damage,
+                scale,
+                glass_shader::halo_px(&physical_material),
+            )?
+        };
 
         // Output-space region. It is clipped to the captured backdrop because
         // that texture is what the blur samples.
@@ -533,10 +591,31 @@ impl GlassPasses {
             source = target.clone();
             owned = Some((stage.size, target));
         }
-        // The last target is referenced by the element this frame pushes, so it
-        // only goes back to the pool once that frame is done.
-        if let Some((size, texture)) = owned.take() {
-            self.pending.push((size, texture));
+        // The last target is this frame's strip. It is copied into the panel
+        // image right away, so it can go straight back to the pool: the element
+        // references the image, not the strip.
+        let Some((size, strip)) = owned.take() else {
+            // No stage ran at all (the support table always yields the composite
+            // pass, so this is a "cannot happen"), but an unwritten image must
+            // never reach the screen.
+            self.failures += 1;
+            eprintln!("aether-compositor: glass chain produced no image");
+            return None;
+        };
+        let at = Point::<i32, Physical>::from((
+            region.loc.x - output_rect.loc.x,
+            region.loc.y - output_rect.loc.y,
+        ));
+        if let Err(err) = blit_strip(renderer, &mut image, &strip, at) {
+            self.failures += 1;
+            eprintln!("aether-compositor: glass blit: {err:?}");
+            self.scratch.entry(size).or_default().push(strip);
+            return None;
+        }
+        self.scratch.entry(size).or_default().push(strip);
+        // The image now holds a complete panel for this surface.
+        if let Some(stored) = self.frost_images.get_mut(key) {
+            stored.needs_full = false;
         }
 
         self.surfaces += 1;
@@ -548,9 +627,12 @@ impl GlassPasses {
         self.frame_frosted_px += frosted;
         self.frame_surface_px += full;
 
+        // The element covers the whole panel, whatever this frame wrote: the
+        // KMS damage tracker clips the draw to the part the buffer needs, and
+        // the rest of the image is already complete.
         Some(Frost {
-            texture: source,
-            region,
+            texture: image,
+            region: output_rect,
             id,
         })
     }
@@ -576,6 +658,54 @@ impl GlassPasses {
             ShaderProgram::KawaseUpsample => self.up.as_ref(),
             ShaderProgram::Composite => self.composite.as_ref(),
         }
+    }
+
+    /// True when `key` already has a complete panel image for a surface whose
+    /// logical `rect` maps to an output at `scale`.
+    ///
+    /// [`Self::backdrop`] uses this to decide whether the frame's cost scope is
+    /// enough: a panel image that does not exist yet is written whole by
+    /// [`Self::frost`], so the capture must cover the whole panel too.
+    fn image_complete(&self, key: &ObjectId, rect: Rect, scale: f64) -> bool {
+        let Some(panel) = glass_shader::panel_region_scaled(rect, scale) else {
+            return true;
+        };
+        self.frost_images
+            .get(key)
+            .map(|image| {
+                image.size == Size::<i32, Buffer>::from((panel.w, panel.h)) && !image.needs_full
+            })
+            .unwrap_or(false)
+    }
+
+    /// The full-panel image for `key`, allocated on first use or on resize.
+    /// The second value says whether the caller must write the whole panel this
+    /// frame: a texture that was just created (or replaced) holds nothing, and
+    /// a partial write would leave the rest of it uninitialised while the
+    /// element covers the whole surface.
+    fn frost_image(
+        &mut self,
+        renderer: &mut GlesRenderer,
+        key: &ObjectId,
+        size: Size<i32, Physical>,
+    ) -> Result<(GlesTexture, bool), GlesError> {
+        let buffer_size = Size::<i32, Buffer>::from((size.w, size.h));
+        if let Some(image) = self.frost_images.get(key) {
+            if image.size == buffer_size {
+                return Ok((image.texture.clone(), image.needs_full));
+            }
+        }
+        self.textures += 1;
+        let texture: GlesTexture = renderer.create_buffer(Fourcc::Argb8888, buffer_size)?;
+        self.frost_images.insert(
+            key.clone(),
+            FrostImage {
+                texture: texture.clone(),
+                size: buffer_size,
+                needs_full: true,
+            },
+        );
+        Ok((texture, true))
     }
 
     /// Rasterise the backdrop for `captured` (texture space) into `region`.
@@ -848,6 +978,45 @@ fn draw_pass(
             1.0,
             Some(program),
             uniforms,
+        )?;
+        let _ = frame.finish()?;
+    }
+    Ok(())
+}
+
+/// Copy one strip of the chain output into a surface's panel `image` at `at`
+/// (image-local physical px).
+///
+/// The destination rect is cleared to transparent first, so blending the
+/// premultiplied strip onto it reproduces the strip exactly, while every other
+/// texel of the image keeps the panel content written by earlier frames.
+fn blit_strip(
+    renderer: &mut GlesRenderer,
+    image: &mut GlesTexture,
+    strip: &GlesTexture,
+    at: Point<i32, Physical>,
+) -> Result<(), GlesError> {
+    let strip_size = strip.size();
+    if strip_size.w <= 0 || strip_size.h <= 0 {
+        return Ok(());
+    }
+    let image_size = image.size();
+    let target_size = Size::<i32, Physical>::from((image_size.w, image_size.h));
+    let dst = Rectangle::<i32, Physical>::new(at, Size::from((strip_size.w, strip_size.h)));
+    let mut target = renderer.bind(image)?;
+    {
+        let mut frame = renderer.render(&mut target, target_size, Transform::Normal)?;
+        frame.clear([0.0f32, 0.0, 0.0, 0.0].into(), &[dst])?;
+        frame.render_texture_from_to(
+            strip,
+            Rectangle::from_size(strip_size.to_f64()),
+            dst,
+            &[dst],
+            &[],
+            Transform::Normal,
+            1.0,
+            None,
+            &[],
         )?;
         let _ = frame.finish()?;
     }

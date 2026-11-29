@@ -33,21 +33,30 @@
 //! dual-Kawase chain and composited with the tint/edge/refraction shader
 //! ([`crate::backend::glass_gles`]) before the surface content is drawn on top.
 //! `minimal` runs the same composite program in `fill` mode (solid tinted
-//! panel, no backdrop sample). The chain and its frost element cover only the
-//! surface's **damage-scoped region** (frame damage clipped to the surface plus
-//! a blur halo), so a strip repaint costs a strip-sized blur and the KMS
-//! buffer-age damage keeps the rest of the swapchain slot intact. The backdrop
-//! capture is scoped the same way: only those strips are cleared and drawn from
-//! the background/bottom layer surfaces, not the whole union of the glass
-//! surfaces.
+//! panel, no backdrop sample). The backdrop capture covers only the surface's
+//! **damage-scoped region** (frame damage clipped to the surface plus a blur
+//! halo), so a strip repaint costs a strip-sized blur. The frost *element* is
+//! the whole panel, built up in strips in a per-surface image: the KMS buffer it
+//! lands in may need a repaint far larger than this frame's damage (buffer-age
+//! replay), and a strip-sized element left those regions unwritten — the
+//! 2026-11-29 "black screen with dark patches".
+//!
+//! The background layer surface (the shell's wallpaper) is composited
+//! **full-output on every frame**: [`collect_elements`] never scopes a layer
+//! surface to the frame damage, so every presented frame starts from a complete
+//! opaque background no matter how small the damage was.
 //!
 //! Env: `AETHER_COMPOSITOR_RUN_SECS` bounds a run (default 12 h) so the exit
 //! markers are printed; `scripts/kms-checklist.sh` uses it on the Dell.
+//! `AETHER_COMPOSITOR_DUMP_FRAME=<path>` writes the composed output of one frame
+//! as a PPM (`AETHER_COMPOSITOR_DUMP_FRAME_AFTER`, default 2) — diagnostic
+//! plumbing for pixel-level problems, see [`crate::backend::frame_dump`].
 //!
 //! Markers: `AETHER_COMPOSITOR_DRM_SESSION`, `_DRM_PRIMARY_GPU`, `_DRM_DEVICE`,
 //! `_DRM_CONNECTOR`, `_DRM_RENDERER`, `_DRM_OUTPUT`, `_DRM_VBLANK`,
 //! `_DRM_SESSION_EVENT`, `_DRM_HOTPLUG`, `_DRM_STATS`, `_SEAT`, `_INPUT`,
-//! `_INPUT_KEY`, `_INPUT_BUTTON`.
+//! `_INPUT_KEY`, `_INPUT_BUTTON`, `AETHER_COMPOSITOR_DUMP_FRAME`,
+//! `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN`, `AETHER_COMPOSITOR_DUMP_FRAME_FAILED`.
 //!
 //! [`FrameScheduler`]: crate::FrameScheduler
 //! [`DirectScanout`]: crate::DirectScanout
@@ -57,8 +66,10 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use smithay::backend::allocator::dmabuf::{AsDmabuf, Dmabuf};
 use smithay::backend::allocator::gbm::{GbmAllocator, GbmBufferFlags, GbmDevice};
-use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags};
+use smithay::backend::allocator::Fourcc;
+use smithay::backend::drm::compositor::{DrmCompositor, FrameFlags, PrimaryPlaneElement};
 use smithay::backend::drm::exporter::gbm::GbmFramebufferExporter;
 use smithay::backend::drm::{
     DrmDevice, DrmDeviceFd, DrmDeviceNotifier, DrmEvent, DrmNode, NodeType,
@@ -73,7 +84,7 @@ use smithay::backend::renderer::element::surface::WaylandSurfaceRenderElement;
 use smithay::backend::renderer::element::Kind;
 use smithay::backend::renderer::gles::GlesRenderer;
 use smithay::backend::renderer::ImportDma;
-use smithay::backend::renderer::Renderer;
+use smithay::backend::renderer::{ExportMem, Renderer, TextureMapping};
 use smithay::backend::session::libseat::LibSeatSession;
 use smithay::backend::session::{Event as SessionEvent, Session};
 use smithay::backend::udev::{primary_gpu, UdevBackend, UdevEvent};
@@ -86,13 +97,15 @@ use smithay::reexports::drm::control::{
 };
 use smithay::reexports::input as libinput;
 use smithay::reexports::rustix::fs::OFlags;
+use smithay::reexports::wayland_server::backend::ObjectId;
 use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
-use smithay::reexports::wayland_server::{Display, DisplayHandle};
-use smithay::utils::{DeviceFd, Logical, Physical, Point, Size, Transform};
+use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource};
+use smithay::utils::{Buffer, DeviceFd, Logical, Physical, Point, Rectangle, Size, Transform};
 use smithay::wayland::compositor::with_states;
 use smithay::wayland::shell::wlr_layer::{Anchor, Layer, LayerSurfaceCachedState};
 use smithay::wayland::socket::ListeningSocketSource;
 
+use crate::backend::frame_dump::FrameDump;
 use crate::backend::glass_gles::{Backdrop, DrmRenderElement, GlassPasses};
 use crate::backend::layer_location;
 use crate::glass_shader;
@@ -150,6 +163,9 @@ pub struct DrmBackend {
     /// P3-T05 compiled glass shader programs; `None` when compilation failed,
     /// in which case surfaces are composited without the glass passes.
     pub glass: Option<GlassPasses>,
+    /// One-shot diagnostic PPM dump (`AETHER_COMPOSITOR_DUMP_FRAME`), `None`
+    /// unless the operator asked for it.
+    pub dump: Option<FrameDump>,
 }
 
 /// Run the compositor on the seat's primary DRM device.
@@ -559,6 +575,13 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
     )
     .map_err(|err| format!("DrmCompositor::new: {err:?}"))?;
 
+    // Diagnostic only: a one-shot PPM of the composed output, so the pixels can
+    // be inspected off the device. Unset = no cost at all (`None`).
+    let dump = FrameDump::from_env();
+    if let Some(dump) = dump.as_ref() {
+        println!("{}", dump.enabled_marker());
+    }
+
     Ok(DrmBackend {
         device,
         gbm,
@@ -575,6 +598,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         frames_queued: 0,
         direct_frames: 0,
         glass,
+        dump,
     })
 }
 
@@ -829,6 +853,48 @@ impl DrmBackend {
         if rendered.is_empty {
             return Ok(false);
         }
+
+        // Diagnostic (2026-11-29): write the pixels KMS is about to scan out.
+        // It reads the *composed buffer*, not a re-composition of the element
+        // list, because the bug this exists for is a frame that is complete on
+        // paper and incomplete in the buffer.
+        let dump_due = self
+            .dump
+            .as_ref()
+            .map(|dump| dump.should_dump(frame.index))
+            .unwrap_or(false);
+        if dump_due {
+            let dmabuf = match &rendered.primary_element {
+                PrimaryPlaneElement::Swapchain(element) => element
+                    .buffer()
+                    .export()
+                    .map_err(|err| format!("export scanout buffer: {err}")),
+                // Direct scan-out: the client buffer is on the plane and nothing
+                // was composed into the swapchain slot this frame.
+                PrimaryPlaneElement::Element(_) => {
+                    Err("frame was scanned out directly from the client buffer".to_string())
+                }
+            };
+            let outcome = dmabuf
+                .and_then(|dmabuf| read_scanout(&mut self.renderer, &dmabuf, physical_size))
+                .and_then(|(rgba, flipped)| match self.dump.as_mut() {
+                    Some(dump) => dump.write(physical_size, &rgba, flipped, frame.index),
+                    None => Err("frame dump state vanished".to_string()),
+                });
+            match outcome {
+                Ok(marker) => println!("{marker}"),
+                Err(err) => {
+                    eprintln!("aether-compositor: frame dump: {err}");
+                    println!("AETHER_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
+                    // One shot: a failed dump is reported once, never retried on
+                    // every following frame.
+                    if let Some(dump) = self.dump.as_mut() {
+                        dump.give_up();
+                    }
+                }
+            }
+        }
+
         // The result borrows the elements and the swapchain slot; drop it before
         // queueing so the buffer can be submitted.
         drop(rendered);
@@ -870,6 +936,33 @@ impl DrmBackend {
 const BACKDROP_LAYERS: [Layer; 2] = [Layer::Background, Layer::Bottom];
 /// Layer surfaces drawn above the windows (shell chrome: panel, dock, …).
 const CHROME_LAYERS: [Layer; 2] = [Layer::Top, Layer::Overlay];
+
+/// Read the composed primary-plane buffer back and write it as a PPM.
+///
+/// `dmabuf` is the swapchain buffer the compositor just drew into, i.e. the
+/// frame KMS is about to be handed. `ExportMem` is smithay's `glReadPixels` path
+/// (read into a pixel-pack buffer), so the file holds the pixels that will be
+/// scanned out — including everything this frame did *not* repaint, which is
+/// exactly what a "green markers, wrong pixels" report needs.
+fn read_scanout(
+    renderer: &mut GlesRenderer,
+    dmabuf: &Dmabuf,
+    size: (i32, i32),
+) -> Result<(Vec<u8>, bool), String> {
+    let texture = renderer
+        .import_dmabuf(dmabuf, None)
+        .map_err(|err| format!("import scanout buffer: {err:?}"))?;
+    let region: Rectangle<i32, Buffer> = Rectangle::from_size(Size::from(size));
+    let mapping = renderer
+        .copy_texture(&texture, region, Fourcc::Abgr8888)
+        .map_err(|err| format!("read scanout buffer: {err:?}"))?;
+    let flipped = mapping.flipped();
+    let pixels = renderer
+        .map_texture(&mapping)
+        .map_err(|err| format!("map scanout buffer: {err:?}"))?
+        .to_vec();
+    Ok((pixels, flipped))
+}
 
 /// Back-to-front render elements for the active workspace.
 ///
@@ -992,15 +1085,19 @@ fn push_frost(
     };
     let plan = state.effects.plan(&glass_surface, Some(damage));
     let id = glass.frost_id(surface, frame_index);
+    // `key` is the surface's identity: the panel image it is blitted into is
+    // per-surface state, not per-frame (see `GlassPasses::frost_image`).
+    let key = surface.id();
     if let Some(frost) = glass.frost(
-        renderer, backdrop, &material, &plan, rect, damage, scale, id,
+        renderer, backdrop, &material, &plan, rect, damage, scale, id, &key,
     ) {
         elements.push(frost.element(renderer.context_id()));
     }
 }
 
-/// Logical rects of the surfaces that receive the glass material.
-fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<Rect> {
+/// Logical rects of the surfaces that receive the glass material, with the
+/// `wl_surface` identity the panel image is keyed by.
+fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<(ObjectId, Rect)> {
     let mut rects = Vec::new();
     for (index, toplevel) in state.toplevels.iter().enumerate() {
         if !toplevel.alive() {
@@ -1008,7 +1105,7 @@ fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<Rect
         }
         if let Some(window) = state.wm.windows.get(&WindowId(index as u64)) {
             if window.workspace == state.wm.active {
-                rects.push(window.rect);
+                rects.push((toplevel.wl_surface().id(), window.rect));
             }
         }
     }
@@ -1017,7 +1114,10 @@ fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<Rect
         .iter()
         .filter(|entry| CHROME_LAYERS.contains(&entry.layer))
     {
-        rects.push(layer_rect(entry, output_size));
+        rects.push((
+            entry.surface.wl_surface().id(),
+            layer_rect(entry, output_size),
+        ));
     }
     rects
 }

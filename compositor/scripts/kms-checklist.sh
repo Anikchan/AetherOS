@@ -168,6 +168,28 @@ if [ "$selftest" -eq 1 ]; then
     say "selftest OK   : soft (logical-size) render on a 2x output scored FAIL"
   fi
   rm -f "$hidpi_soft"
+  # A requested frame dump that never produced a file must score FAIL; the same
+  # log with the WRITTEN marker must score PASS. This is the pixel-evidence path
+  # for the 2026-11-29 black-patch bug: a green log without the PPM is not
+  # evidence that the pixels were composed.
+  dump_missing="$(mktemp)"
+  { printf 'AETHER_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/aether.ppm frame_after=2\n'
+    cat "$script_dir/fixtures/kms-full-tier.log"; } >"$dump_missing"
+  if "$0" --grade "$dump_missing" --tier full >/dev/null 2>&1; then
+    say "selftest FAIL : a requested frame dump without the WRITTEN marker should score FAIL"
+    status=1
+  else
+    say "selftest OK   : requested-but-missing frame dump scored FAIL"
+  fi
+  rm -f "$dump_missing"
+  dump_written="$(mktemp)"
+  { printf 'AETHER_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/aether.ppm frame_after=2\n'
+    cat "$script_dir/fixtures/kms-full-tier.log"
+    printf 'AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=/tmp/aether.ppm frame=2 size=1920x1080 bytes=6220800\n'; } >"$dump_written"
+  "$0" --grade "$dump_written" --tier full >/dev/null 2>&1 \
+    && say "selftest OK   : written frame dump scored PASS" \
+    || { say "selftest FAIL : a log with a written PPM should score PASS"; status=1; }
+  rm -f "$dump_written"
   [ "$status" -eq 0 ] && say "SELFTEST: PASSED" || say "SELFTEST: FAILED"
   exit "$status"
 fi
@@ -568,6 +590,19 @@ grade_common() {
     fi
   else
     warn "$label: output runs at scale $out_scale, so no HiDPI render size to grade"
+  fi
+
+  # 13. Diagnostic frame dump (2026-11-29). When the operator asked for a PPM of
+  #     the composed output, the run must have written it: a green marker log
+  #     without the pixels is not evidence. No request = nothing to grade
+  #     (silent, not even a WARN: the dump is diagnostic plumbing, not a
+  #     feature every run takes).
+  if contains "$log" "AETHER_COMPOSITOR_DUMP_FRAME: enabled path="; then
+    if contains "$log" "AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path="; then
+      pass "$label: composed frame dumped as PPM ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN:' "$log" | sed 's/^AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: //'))"
+    else
+      fail "$label: AETHER_COMPOSITOR_DUMP_FRAME was requested but no PPM was written ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_FAILED:' "$log" || echo 'no DUMP_FRAME_FAILED marker'))"
+    fi
   fi
 }
 

@@ -294,6 +294,31 @@ pub fn frost_region_scaled(surface: Rect, damage: &[Rect], scale: f64, halo: i32
     frost_region(physical_surface, &[physical], halo)
 }
 
+/// The full panel image a frost element carries, in surface-local physical
+/// pixels: **always the whole surface**, whatever this frame's damage is.
+///
+/// This is the counterpart of [`frost_region_scaled`], which is only the strip
+/// the blur chain *writes* this frame. The two must not be confused: the strip
+/// is a cost optimisation for the offscreen chain, while the element that
+/// reaches the screen has to be a complete panel, because the KMS buffer the
+/// frame lands in may need a repaint far larger than the frame's own damage
+/// (a freshly rotated swapchain slot, a VT switch, the damage replay of an
+/// older frame). A strip-sized element left the rest of the panel unwritten on
+/// exactly those frames — the 2026-11-29 "black screen with dark patches".
+pub fn panel_region_scaled(surface: Rect, scale: f64) -> Option<Rect> {
+    if surface.w <= 0 || surface.h <= 0 {
+        return None;
+    }
+    frost_region(
+        (
+            (surface.w as f64 * scale).round().max(1.0) as i32,
+            (surface.h as f64 * scale).round().max(1.0) as i32,
+        ),
+        &[],
+        0,
+    )
+}
+
 /// Physical footprint of a surface-local `clipped` damage rect on an output at
 /// `scale`, relative to the surface's physical origin.
 ///
@@ -822,6 +847,60 @@ mod tests {
             h: 500,
         };
         assert_eq!(frost_region((1152, 648), &[big], 48), Some(surface()));
+    }
+
+    #[test]
+    fn a_two_pixel_damage_still_yields_a_whole_panel_element() {
+        // The 2026-11-29 "black screen with dark patches": a frame that only
+        // damaged 2 px ran the chain over 2 px *and* emitted an element of 2 px,
+        // so on a KMS buffer that needed a larger repaint the rest of the panel
+        // was left as whatever the slot held. The chain still only writes the
+        // strip (cost), but the element that reaches the screen is the whole
+        // panel (completeness), at every scale.
+        let tiny = Rect {
+            x: 200,
+            y: 300,
+            w: 2,
+            h: 1,
+        };
+        for scale in [1.0, 1.5, 2.0] {
+            let strip = frost_region_scaled(surface(), &[tiny], scale, 48).expect("strip");
+            let panel = panel_region_scaled(surface(), scale).expect("panel");
+            assert!(
+                strip.w * strip.h * 4 < panel.w * panel.h,
+                "the chain scope must stay damage-scoped at {scale}x: {strip:?}"
+            );
+            assert_eq!(
+                (panel.x, panel.y),
+                (0, 0),
+                "the panel image starts at the surface origin at {scale}x"
+            );
+            assert_eq!(
+                (panel.w as f64, panel.h as f64),
+                (1152.0 * scale, 648.0 * scale),
+                "the panel image covers the whole surface at {scale}x: {panel:?}"
+            );
+            assert!(
+                panel.x <= strip.x
+                    && panel.y <= strip.y
+                    && panel.x + panel.w >= strip.x + strip.w
+                    && panel.y + panel.h >= strip.y + strip.h,
+                "the strip must be inside the panel element at {scale}x"
+            );
+        }
+        // A degenerate surface has no element at all.
+        assert_eq!(
+            panel_region_scaled(
+                Rect {
+                    x: 0,
+                    y: 0,
+                    w: 0,
+                    h: 0
+                },
+                1.0
+            ),
+            None
+        );
     }
 
     #[test]
