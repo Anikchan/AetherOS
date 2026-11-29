@@ -256,3 +256,48 @@ heuristic after the tier switch brightened the panels). The panel itself is
 upright — the pointer tracks the touchpad's direction — so this is the
 `copy_texture` readback following the buffer modifier, not a display flip. The
 checker therefore looks for the chrome at both ends of the frame.
+
+## 10. The failsafe was reverting a *healthy* desktop (fixed)
+
+After the round above the machine returned to Ubuntu by itself. The ESP carried
+`aether-safe-mode count=2` (updated 20:51:31Z) and
+`aether-fallback.txt reason=desktop health gate: shell-never-connected
+shell-never-painted (still unhealthy in safe mode)`.
+
+The gate was right about the journals and wrong about the desktop:
+
+- it greps `journalctl -u aether-shell` for `AETHER_SHELL_LAYER_HOST` and
+  `AETHER_SHELL_LAYER_PAINT|AETHER_SHELL_LAYER_RUN`;
+- those markers were printed **only by the harness summary** (`--connect`,
+  `--check`), never by the live `run()` loop. A real desktop therefore logged
+  `AETHER_SHELL_KEYMAP` and `AETHER_SHELL_KEEPALIVE` and nothing the gate
+  looked for;
+- so *every* healthy boot counted as unhealthy: boot 1 armed attempt 1, its
+  successor escalated and returned to Ubuntu. With the safe-mode retry added
+  earlier the same day, that is worse than the pre-retry behaviour.
+
+Fixes (`71d23ac`, `beb051e`):
+
+1. the live shell prints `AETHER_SHELL_LAYER_HOST` once at start and
+   `AETHER_SHELL_LAYER_FIRST_PAINT` on each surface's first buffer (a distinct
+   marker, so the run summary's `AETHER_SHELL_LAYER_PAINT` lines keep the final
+   counts the handshake test reads);
+2. the gate accepts the compositor's own evidence as well —
+   `CLIENT_MAPPED` for "connected", `ELEMENT_SET … count>=3` for "painted" — so
+   a marker rename can never wedge the failsafe again;
+3. the safe-mode selftest gained the "element set only" case (67 cases).
+
+The ESP counter is wiped by the next flash (the image is written to the stick),
+so the next AetherOS boot starts at `count=0`.
+
+## 11. Failsafe contract, as left on the machine
+
+- `BootOrder` = `0005,0002,0000,0003,0004,0001,0006` → **Ubuntu first, AetherOS
+  appended**. A power cut, a reset or a broken AetherOS boot lands on Ubuntu.
+- Entering AetherOS uses a one-shot `BootNext` (`aether-boot-switch aether`),
+  which the firmware deletes: the next reboot is Ubuntu again.
+- The desktop health gate returns the machine to Ubuntu by itself when the
+  desktop is genuinely unusable, and the safe-mode retry gives a rendering
+  regression one reduced-tier boot before that happens.
+- `aether.boot=stay` and `/etc/aether/no-auto-reboot` remain the explicit
+  opt-outs; neither is set on this image.
