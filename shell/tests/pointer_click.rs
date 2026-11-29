@@ -152,11 +152,13 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // (2026-11-29 CI activated "AetherOS" where the dev host activated "Files").
     // Asserting membership keeps the wiring under test without pinning a layout.
     let state = controller.state();
+    let dock = state.dock_apps();
+    let first = dock.first().cloned().expect("the dock has at least one app");
     let activated = state.active_app.clone();
     assert!(
-        state.dock_apps().iter().any(|app| app.name == activated),
+        dock.iter().any(|app| app.name == activated),
         "the dock click activated a dock app (got {activated:?}, dock = {:?})",
-        state.dock_apps().iter().map(|app| app.name.clone()).collect::<Vec<_>>()
+        dock.iter().map(|app| app.name.clone()).collect::<Vec<_>>()
     );
     assert_eq!(
         router.current().map(|(surface, _)| surface),
