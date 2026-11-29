@@ -474,6 +474,29 @@ fn run_scenario(tier: &str) -> String {
         state.frame_callbacks
     );
 
+    // Callback counts also include empty frames, so wait for the second
+    // *damaged* three-window frame explicitly: on a loaded CI runner only one
+    // damaged frame had been presented when the callbacks were counted and the
+    // capture assertion had nothing to compare (2026-11-29).
+    let log_path = runtime_dir.join("compositor.log");
+    let deadline = Instant::now() + Duration::from_secs(8);
+    loop {
+        let current = fs::read_to_string(&log_path).unwrap_or_default();
+        let damaged = current
+            .lines()
+            .filter(|line| {
+                line.contains("AETHER_COMPOSITOR_FRAME: ")
+                    && line.contains("windows=3")
+                    && !line.contains("damage_rects=0 ")
+            })
+            .count();
+        if damaged >= 2 || Instant::now() >= deadline {
+            break;
+        }
+        let _ = queue.roundtrip(&mut state);
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
     if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ({tier}) ---\n{log}");
