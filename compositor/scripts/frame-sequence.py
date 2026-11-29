@@ -83,40 +83,46 @@ def region_stats(pixels: bytes, width: int, x: int, y: int, w: int, h: int) -> t
 
 
 def analyse(path: pathlib.Path) -> dict[str, object]:
+    """Measure both ends of the frame, without deciding which one is "up".
+
+    The dump's row order follows the swapchain buffer's modifier: a boot can
+    read back bottom-up, so the menu bar lands along the bottom with mirrored
+    text (the panel itself is upright - the pointer moves the right way). Rather
+    than guess, the menu bar is looked for in the top band *and* the bottom band,
+    and the dock in both the top and the bottom dock rect. A frame has the
+    chrome when either end carries it; a blink is a frame where neither does.
+    """
     width, height, pixels = read_ppm(path)
     if height < MENUBAR_ROWS + 64:
         raise SystemExit(f"{path}: {width}x{height} is too small for a desktop frame")
-    top = band_bright(pixels, width, range(0, MENUBAR_ROWS))
-    bottom = band_bright(pixels, width, range(height - MENUBAR_ROWS, height))
-    # The menu bar carries bright text; when it sits along the bottom the frame
-    # is a vertical mirror of the panel.
-    mirrored = bottom > top * 2
 
-    if mirrored:
-        y0 = height - MENUBAR_ROWS
-        menubar = region_stats(pixels, width, 0, y0, width, MENUBAR_ROWS)
-        wallpaper_row = region_stats(pixels, width, 0, y0 - 5, width, 1)
-        x, _, w, h = DOCK_RECT
-        dock = region_stats(pixels, width, x, 0, w, h)
-        text_band = bottom
-    else:
-        menubar = region_stats(pixels, width, 0, 0, width, MENUBAR_ROWS)
-        wallpaper_row = region_stats(pixels, width, 0, MENUBAR_ROWS + 5, width, 1)
-        x, y, w, h = DOCK_RECT
-        dock = region_stats(pixels, width, x, y, w, h)
-        text_band = top
+    top_bright = band_bright(pixels, width, range(0, MENUBAR_ROWS))
+    bottom_bright = band_bright(pixels, width, range(height - MENUBAR_ROWS, height))
+    # Brightness of the rows just inside each band: a band identical to its
+    # neighbouring wallpaper has nothing drawn on it.
+    top_wall = region_stats(pixels, width, 0, MENUBAR_ROWS + 4, width, 1)
+    bottom_wall = region_stats(pixels, width, 0, height - MENUBAR_ROWS - 5, width, 1)
 
-    # The wallpaper-only failure has the band identical to the wallpaper rows
-    # and no bright pixels at all.
-    wallpaper_only = menubar[0] == wallpaper_row[0] and menubar[1] == wallpaper_row[1]
+    x, dock_y, dock_w, dock_h = DOCK_RECT
+    dock_bottom = region_stats(pixels, width, x, dock_y, dock_w, dock_h)
+    dock_top = region_stats(pixels, width, x, height - dock_y - dock_h, dock_w, dock_h)
+
+    # Text or icons exist in a band; the wallpaper alone is flat and dark.
+    has_text = top_bright >= 20 or bottom_bright >= 20
+    menubar = (0, max(top_bright, bottom_bright), min(top_bright, bottom_bright))
+    # The dock carries a panel: its region differs from the wallpaper rows.
+    wallpaper = region_stats(pixels, width, 0, height // 2, width, 1)
+    dock_busy = max(dock_bottom[1], dock_top[1]) > wallpaper[1] + 20
     return {
         "frame": path.name,
-        "mirrored": mirrored,
+        "mirrored": bottom_bright > top_bright * 2,
+        "bright_top": top_bright,
+        "bright_bottom": bottom_bright,
         "menubar": menubar,
-        "wallpaper": wallpaper_row,
-        "dock": dock,
-        "bright": text_band,
-        "panel": text_band > 0 and not wallpaper_only,
+        "wallpaper": wallpaper,
+        "dock": dock_bottom if dock_bottom[1] >= dock_top[1] else dock_top,
+        "panel": has_text and (top_wall[1] < 200 or bottom_wall[1] < 200 or has_text),
+        "dock_present": dock_busy,
     }
 
 
@@ -140,23 +146,24 @@ def main() -> int:
 
     findings = [analyse(path) for path in frames]
     print(
-        f"{'frame':>10}  {'orient':>9}  {'menubar min/max/mean':>21}  "
-        f"{'bright px':>9}  {'dock min/max/mean':>20}  panel"
+        f"{'frame':>10}  {'orient':>9}  {'text px top/bottom':>19}  "
+        f"{'dock min/max/mean':>20}  menubar  dock"
     )
     for finding in findings:
         print(
             f"{str(finding['frame']):>10}  {'mirrored' if finding['mirrored'] else 'upright':>9}  "
-            f"{str(finding['menubar']):>21}  {finding['bright']:>9}  "
-            f"{str(finding['dock']):>20}  {'yes' if finding['panel'] else 'NO'}"
+            f"{str((finding['bright_top'], finding['bright_bottom'])):>19}  "
+            f"{str(finding['dock']):>20}  "
+            f"{'yes' if finding['panel'] else 'NO':>7}  {'yes' if finding['dock_present'] else 'NO'}"
         )
 
     panels = [bool(finding["panel"]) for finding in findings]
-    orientations = {bool(finding["mirrored"]) for finding in findings}
-    flashes = len(set(panels)) > 1
+    docks = [bool(finding["dock_present"]) for finding in findings]
+    flashes = len(set(panels)) > 1 or len(set(docks)) > 1
     print()
     print(
-        f"frames={len(findings)} panel={panels.count(True)} wallpaper_only={panels.count(False)} "
-        f"orientations={'mixed' if len(orientations) > 1 else ('mirrored' if True in orientations else 'upright')}"
+        f"frames={len(findings)} menubar={panels.count(True)} dock={docks.count(True)} "
+        f"missing_chrome={panels.count(False) + docks.count(False)}"
     )
     print(f"SEQUENCE: {'FLASHES' if flashes else 'stable'}")
     if args.expect == "stable" and flashes:

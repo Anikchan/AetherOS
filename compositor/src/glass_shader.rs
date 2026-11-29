@@ -1473,8 +1473,8 @@ mod tests {
         assert_eq!(uniform("fill"), ShaderValue::Float(1.0));
         assert_eq!(uniform("saturation"), ShaderValue::Float(1.0));
         assert_eq!(uniform("refraction"), ShaderValue::Float(0.0));
-        // Solid 92 % panel colour.
-        assert_eq!(uniform("tint"), ShaderValue::Vec4(0.97, 0.97, 0.98, 0.92));
+        // Solid 92 % panel colour: the dark desktop's panel, not a white bar.
+        assert_eq!(uniform("tint"), ShaderValue::Vec4(0.055, 0.067, 0.086, 0.92));
     }
 
     #[test]
@@ -1489,7 +1489,7 @@ mod tests {
                 .value
         };
         assert_eq!(value("saturation"), ShaderValue::Float(1.2));
-        assert_eq!(value("tint"), ShaderValue::Vec4(1.0, 1.0, 1.0, 0.18));
+        assert_eq!(value("tint"), ShaderValue::Vec4(0.0, 0.0, 0.0, 0.18));
         assert_eq!(value("edge"), ShaderValue::Vec4(1.0, 0.4, 0.2, 18.0));
         assert_eq!(value("surface"), ShaderValue::Vec2(1152.0, 648.0));
         // The region is expressed inside the surface.
@@ -1770,7 +1770,7 @@ mod tests {
         // Solid 92 % panel: no backdrop sample, no refraction displacement.
         assert_eq!(value("fill"), ShaderValue::Float(1.0));
         assert_eq!(value("refraction"), ShaderValue::Float(0.0));
-        assert_eq!(value("tint"), ShaderValue::Vec4(0.97, 0.97, 0.98, 0.92));
+        assert_eq!(value("tint"), ShaderValue::Vec4(0.055, 0.067, 0.086, 0.92));
         assert_eq!(value("surface"), ShaderValue::Vec2(1152.0, 648.0));
         assert_eq!(
             value("region"),

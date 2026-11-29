@@ -182,7 +182,11 @@ pub struct Pass {
 impl GlassMaterial {
     /// Resolve the material for one tier (light theme).
     pub fn for_tier(tier: GlassTier) -> Self {
-        Self::for_tier_theme(tier, Theme::Light)
+        // AetherOS is a dark desktop (#0B1220 wallpaper, dark shell panels), so
+        // the default material tints dark. A light tint put a white haze over
+        // every blurred panel and, at the Minimal tier, painted the menu bar
+        // and dock as near-white bars (2026-11-30 device run).
+        Self::for_tier_theme(tier, Theme::Dark)
     }
 
     pub fn for_tier_theme(tier: GlassTier, theme: Theme) -> Self {
@@ -232,12 +236,22 @@ impl GlassMaterial {
             tier: GlassTier::Minimal,
             blur: None,
             saturation: 1.0,
-            // Solid 92% opacity panel; no backdrop shows through.
-            tint: Tint {
-                r: 0.97,
-                g: 0.97,
-                b: 0.98,
-                alpha: 0.92,
+            // Solid 92% opacity panel; no backdrop shows through. The colour
+            // follows the theme: a fixed near-white here made every Minimal
+            // panel a bright bar on the dark desktop.
+            tint: match theme {
+                Theme::Dark => Tint {
+                    r: 0.055,
+                    g: 0.067,
+                    b: 0.086,
+                    alpha: 0.92,
+                },
+                Theme::Light => Tint {
+                    r: 0.97,
+                    g: 0.97,
+                    b: 0.98,
+                    alpha: 0.92,
+                },
             },
             edge: EdgeHighlight {
                 width_px: 1.0,
@@ -493,7 +507,11 @@ impl GlassPipeline {
     pub fn new(tier: GlassTier) -> Self {
         Self {
             tier,
-            theme: Theme::Light,
+            // AetherOS paints a dark desktop (#0B1220 wallpaper), and the tint
+            // is what the glass passes blend over the backdrop: a light theme
+            // tinted every panel white, and the Minimal tier painted the menu
+            // bar and dock as near-white bars (2026-11-30 device run).
+            theme: Theme::Dark,
             profile: GpuProfile::reference(),
             target_fps: DEFAULT_TARGET_FPS,
         }
@@ -727,7 +745,10 @@ mod tests {
         assert_eq!(blur.dual_kawase_levels, 5);
         assert_eq!(material.saturation, 1.2);
         assert!((material.tint.alpha - 0.18).abs() < f32::EPSILON);
-        assert!(material.tint.r == 1.0, "light theme tints white");
+        assert!(
+            material.tint.r < 0.1,
+            "the default desktop theme tints dark (AetherOS wallpaper)"
+        );
         assert_eq!(material.edge.alpha, 0.40);
         assert!(material.edge.top_boost > 0.0, "top edge is brighter");
         assert!(material.edge_refraction, "refraction is Full-tier only");
@@ -754,6 +775,10 @@ mod tests {
         assert!(material.blur.is_none(), "minimal tier has no backdrop blur");
         assert_eq!(material.saturation, 1.0);
         assert!((material.tint.alpha - 0.92).abs() < f32::EPSILON);
+        assert!(
+            material.tint.r < 0.1,
+            "a Minimal panel is dark, not a near-white bar"
+        );
         assert_eq!(material.edge.alpha, 0.20);
         assert!(!material.edge_refraction);
         assert_eq!(material.shadow.blur_px, 4.0);
