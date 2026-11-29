@@ -212,3 +212,47 @@ return the machine by itself, and uses `BootNext` (one shot) rather than a
 | `AETHER_COMPOSITOR_FRAME … render_ms=` | seconds at first, then a `EFFECT_TIER_SWITCH … reason=measured-frame-time` and `render_ms` in the tens of milliseconds |
 | `AETHER_COMPOSITOR_IDLE … frames=` | grows by tens per second after the switch (was ~1.3) |
 | grid of boxes | none in the middle or along the right edge |
+
+## 9. Measured on the device (image `df97231e`, build `46299106331`)
+
+Diagnostic boot with the frame sequence armed and **no** `aether.boot=stay`
+(one-shot `BootNext`, so the failsafe stays live):
+
+```
+AETHER_COMPOSITOR_CURSOR: source=builtin
+AETHER_COMPOSITOR_ELEMENT_SET: n=1 count=1 labels=cursor
+AETHER_COMPOSITOR_ELEMENT_SET: n=2 count=4 labels=aether-shell-background,aether-shell-menubar,aether-shell-dock,cursor
+AETHER_COMPOSITOR_FRAME: n=1 … render_ms=95.3
+AETHER_COMPOSITOR_FRAME: n=2 … render_ms=1000.6
+AETHER_COMPOSITOR_FRAME: n=3 … render_ms=999.4
+AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=full to=reduced reason=measured-frame-time
+AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=reduced to=minimal reason=measured-frame-time
+AETHER_COMPOSITOR_IDLE: idle_ms=11307 idle_pct=7.5 frames=1075
+```
+
+- the element set **never changed again**: the chrome was never dropped;
+- `frosted=2` on the full-damage frames (was `5`: three phantom panels);
+- measured frames were **1 000 ms** at Full — the lag the owner felt — and the
+  measured-time policy dropped Full → Reduced → Minimal within a few frames;
+- the frame counter went from **~1.3 fps to ~95 fps** (`1075` frames in
+  11.3 s), which is the pointer-lag fix;
+- eight dumped frames across the tier switch all carry the menu bar and the
+  dock (`frame-sequence.py`: `frames=8 menubar=8 dock=8 missing_chrome=0`,
+  `SEQUENCE: stable`).
+
+**Visual defect found in the same frames:** the panels were *light* — grey at
+Full, near-white at Minimal — because `GlassPipeline` defaulted to
+`Theme::Light` (white tint) and the Minimal material hardcoded a
+`0.97/0.97/0.98` panel. On the dark desktop that is a bright bar behind the
+shell's own dark pill.
+Fix (`380f2df`): dark theme by default (tint darkens the blurred backdrop) and
+a dark Minimal panel (`0.055/0.067/0.086` at 92 %). Host gates: all
+`aether-compositor` suites green, shaders compile, checklist selftest and both
+graded fixtures pass.
+
+**Dump orientation** is per boot: the previous boot read back upright, this one
+bottom-up (`f-2` … `f-410` mirrored, `f-411` … `f-1076` upright by brightness
+heuristic after the tier switch brightened the panels). The panel itself is
+upright — the pointer tracks the touchpad's direction — so this is the
+`copy_texture` readback following the buffer modifier, not a display flip. The
+checker therefore looks for the chrome at both ends of the frame.
