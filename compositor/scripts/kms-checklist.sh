@@ -168,6 +168,18 @@ if [ "$selftest" -eq 1 ]; then
     say "selftest OK   : soft (logical-size) render on a 2x output scored FAIL"
   fi
   rm -f "$hidpi_soft"
+  # A log where the surfaces are mapped but no render element was built must
+  # score FAIL: that is the 2026-11-29 black scanout (six LAYER_SURFACE lines,
+  # no SURFACE_ELEMENT, nothing drawn).
+  no_element="$(mktemp)"
+  grep -v "AETHER_COMPOSITOR_SURFACE_ELEMENT:" "$script_dir/fixtures/kms-full-tier.log" >"$no_element"
+  if "$0" --grade "$no_element" --tier full >/dev/null 2>&1; then
+    say "selftest FAIL : mapped surfaces without a render element should score FAIL"
+    status=1
+  else
+    say "selftest OK   : mapped-but-not-drawn fixture scored FAIL (no SURFACE_ELEMENT)"
+  fi
+  rm -f "$no_element"
   # A requested frame dump that never produced a file must score FAIL; the same
   # log with the WRITTEN marker must score PASS. This is the pixel-evidence path
   # for the 2026-11-29 black-patch bug: a green log without the PPM is not
@@ -592,7 +604,23 @@ grade_common() {
     warn "$label: output runs at scale $out_scale, so no HiDPI render size to grade"
   fi
 
-  # 13. Diagnostic frame dump (2026-11-29). When the operator asked for a PPM of
+  # 13. Surface content reaches the composition (2026-11-29). Every mapped
+  #     toplevel/layer surface must have produced a render element: the field
+  #     log carried six LAYER_SURFACE lines, the buffers were attached and
+  #     damaged, and the scanout contained none of them because no element was
+  #     ever built (`on_commit_buffer_handler` was missing). Nothing in the log
+  #     said so; SURFACE_ELEMENT does.
+  if contains "$log" "AETHER_COMPOSITOR_LAYER_SURFACE: " || contains "$log" "AETHER_COMPOSITOR_XDG_TOPLEVEL: "; then
+    if contains "$log" "AETHER_COMPOSITOR_SURFACE_ELEMENT: "; then
+      pass "$label: surface content composited ($(count_of "$log" "AETHER_COMPOSITOR_SURFACE_ELEMENT:") element(s), e.g. $(grep -m1 'AETHER_COMPOSITOR_SURFACE_ELEMENT:' "$log" | sed 's/^AETHER_COMPOSITOR_SURFACE_ELEMENT: //'))"
+    else
+      fail "$label: mapped surfaces produced no render element — the scanout is black: no AETHER_COMPOSITOR_SURFACE_ELEMENT marker"
+    fi
+  else
+    warn "$label: no toplevel or layer surface mapped, so surface compositing is unscored"
+  fi
+
+  # 14. Diagnostic frame dump (2026-11-29). When the operator asked for a PPM of
   #     the composed output, the run must have written it: a green marker log
   #     without the pixels is not evidence. No request = nothing to grade
   #     (silent, not even a WARN: the dump is diagnostic plumbing, not a

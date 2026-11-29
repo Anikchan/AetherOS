@@ -63,6 +63,9 @@
 //!          `AETHER_COMPOSITOR_SURFACE_RENDER: surface=… buffer_scale=… logical=… physical=… output_scale=…`
 //!          (device-scale evidence: a scaled output or a `buffer_scale > 1` client),
 //!          `AETHER_COMPOSITOR_CLIENT_MAPPED`,
+//!          `AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=… buffer=… scale=… placed=…`
+//!          (once per surface that produced a render element: a mapped surface
+//!          without one is the 2026-11-29 black screen),
 //!          `AETHER_COMPOSITOR_FRAME_RATE: 60`,
 //!          `AETHER_COMPOSITOR_EFFECT_TIER: full`,
 //!          `AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=… blur=…`,
@@ -127,6 +130,9 @@ use smithay::delegate_shm;
 use smithay::delegate_xdg_shell;
 use smithay::backend::input::{ButtonState, KeyState};
 use smithay::input::keyboard::{FilterResult, Keycode};
+use smithay::backend::renderer::utils::{
+    on_commit_buffer_handler, Buffer, RendererSurfaceStateUserData,
+};
 use smithay::input::pointer::{ButtonEvent, MotionEvent};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatHandler, SeatState};
@@ -178,6 +184,9 @@ mod hang;
 pub mod inject;
 mod scanout;
 mod scheduling;
+/// Diagnostic CPU composition for the headless frame dump (see the module docs;
+/// not part of the render path).
+pub mod soft_frame;
 mod wm;
 pub mod backend;
 pub use glass::*;
@@ -363,6 +372,9 @@ pub struct AetherCompositor {
     /// Test-only (headless): earliest instant the next key may be injected, so
     /// the replay is paced to the frame interval instead of bursting.
     inject_at: Option<Instant>,
+    /// Surfaces whose render element has been reported
+    /// (`AETHER_COMPOSITOR_SURFACE_ELEMENT`), so a surface is logged once.
+    reported_surface_elements: std::collections::HashSet<ObjectId>,
     /// Surface the pointer was over at the last move, so a move onto a new
     /// surface is reported as `event=enter` instead of `event=motion`.
     pointer_over: Option<ObjectId>,
@@ -370,7 +382,15 @@ pub struct AetherCompositor {
     /// is not reusable until the compositor sends `wl_buffer.release`, and that
     /// may only happen once a newer buffer replaced this one — otherwise the
     /// client would draw into a buffer that is still being displayed.
-    presented_buffers: HashMap<ObjectId, WlBuffer>,
+    ///
+    /// Holding smithay's [`Buffer`] handle is what *delays* the release: the
+    /// handle sends `wl_buffer.release` when its last clone drops, so keeping
+    /// the displayed one here postpones smithay's own release until the frame
+    /// that replaced it was presented. Dropping it in
+    /// [`AetherCompositor::release_presented_buffers`] is therefore both the
+    /// release and the `AETHER_COMPOSITOR_BUFFER_RELEASED` marker, and no buffer
+    /// is ever released twice.
+    presented_buffers: HashMap<ObjectId, Buffer>,
     /// Stable numeric ids used by `AETHER_COMPOSITOR_BUFFER_RELEASED`.
     surface_ids: HashMap<ObjectId, u64>,
     next_surface_id: u64,
@@ -473,6 +493,7 @@ impl AetherCompositor {
             inject_pointer: None,
             inject_at: None,
             pointer_over: None,
+            reported_surface_elements: std::collections::HashSet::new(),
             presented_buffers: HashMap::new(),
             surface_ids: HashMap::new(),
             next_surface_id: 0,
@@ -596,6 +617,7 @@ impl AetherCompositor {
         let now = Instant::now();
         if let Some(frame) = self.begin_frame() {
             self.complete_frame(&frame);
+            self.report_surface_elements();
             return;
         }
         // A client that waits for `wl_surface.frame` before drawing again has no
@@ -606,6 +628,7 @@ impl AetherCompositor {
             let frame = self.frames.present_empty(now);
             self.complete_frame(&frame);
         }
+        self.report_surface_elements();
     }
 
     /// P3-T06/P3-T09: take the next frame the scheduler says is due.
@@ -842,11 +865,18 @@ impl AetherCompositor {
                     return true;
                 }
             }
-            let Some(BufferAssignment::NewBuffer(buffer)) = attrs.buffer.as_ref() else {
+            // The attached buffer lives in smithay's renderer surface state:
+            // `on_commit_buffer_handler` takes it out of `SurfaceAttributes` on
+            // every commit.
+            let buffer = states
+                .data_map
+                .get::<RendererSurfaceStateUserData>()
+                .and_then(|data| data.lock().ok().and_then(|data| data.buffer().cloned()));
+            let Some(buffer) = buffer else {
                 return false;
             };
             let scale = attrs.buffer_scale.max(1);
-            smithay::wayland::shm::with_buffer_contents(buffer, |_, _, data| {
+            smithay::wayland::shm::with_buffer_contents(&buffer, |_, _, data| {
                 !matches!(
                     data.format,
                     wl_shm::Format::Argb8888
@@ -893,6 +923,164 @@ impl AetherCompositor {
         // 3. Shell watchdog: the shell's layer surfaces must keep committing.
         if let Some(idle) = self.shell_watchdog.check(now) {
             println!("{}", self.shell_watchdog.marker_line(idle));
+        }
+    }
+
+    /// Report that a render element was built for `surface`, once per surface.
+    ///
+    /// `LAYER_SURFACE`/`XDG_TOPLEVEL` say a surface is *mapped*;
+    /// `SURFACE_ELEMENT` says the compositor can actually draw it. The 2026-11-29
+    /// bug had the first without the second — every surface was mapped,
+    /// configured and damaged, and the composed frame contained none of them —
+    /// and nothing in the log said so. `kms-checklist.sh` grades the pair, and
+    /// the headless software dump reports the same marker.
+    pub fn note_surface_element(&mut self, surface: &WlSurface, label: &str, placed: (i32, i32)) {
+        if !self.reported_surface_elements.insert(surface.id()) {
+            return;
+        }
+        let (buffer_w, buffer_h, scale) = with_states(surface, |states| {
+            let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else {
+                return (0, 0, 0);
+            };
+            let Ok(data) = data.lock() else {
+                return (0, 0, 0);
+            };
+            let size = data.buffer_size().unwrap_or_default();
+            (size.w, size.h, data.buffer_scale())
+        });
+        println!(
+            "AETHER_COMPOSITOR_SURFACE_ELEMENT: surface={label} buffer={buffer_w}x{buffer_h} scale={scale} placed={}x{}",
+            placed.0, placed.1
+        );
+    }
+
+    /// Composite the active desktop into `frame`, back to front, on the CPU.
+    ///
+    /// The same order [`crate::backend::drm::collect_elements`] uses (background
+    /// and bottom layers, windows of the active workspace, top and overlay
+    /// layers), so the headless dump shows what the DRM element list would
+    /// produce. Diagnostic only: `wl_shm` surfaces, no cursor, no glass passes.
+    pub fn compose_software(&mut self, frame: &mut crate::soft_frame::SoftFrame) {
+        let mut layers: Vec<(usize, Rect, String)> = Vec::new();
+        for entry in self.layer_surfaces.iter() {
+            let Some(rect) = self.layer_surface_rect(entry) else {
+                continue;
+            };
+            let order = match entry.layer {
+                Layer::Background => 0,
+                Layer::Bottom => 1,
+                Layer::Top => 2,
+                Layer::Overlay => 3,
+            };
+            layers.push((order, rect, entry.namespace.clone()));
+        }
+        let mut windows: Vec<(Rect, String)> = Vec::new();
+        for (index, toplevel) in self.toplevels.iter().enumerate() {
+            if !toplevel.alive() {
+                continue;
+            }
+            let Some(window) = self.wm.windows.get(&WindowId(index as u64)) else {
+                continue;
+            };
+            if window.workspace != self.wm.active {
+                continue;
+            }
+            windows.push((window.rect, format!("window-{index}")));
+        }
+
+        // Background/Bottom layers, then windows, then Top/Overlay.
+        for (_order, rect, label) in layers.iter().filter(|(order, _, _)| *order <= 1) {
+            self.draw_software_surface(frame, *rect, label);
+        }
+        for (rect, label) in windows.iter() {
+            self.draw_software_surface(frame, *rect, label);
+        }
+        for (_order, rect, label) in layers.iter().filter(|(order, _, _)| *order > 1) {
+            self.draw_software_surface(frame, *rect, label);
+        }
+    }
+
+    /// Draw one surface into the software canvas and report its element.
+    fn draw_software_surface(
+        &mut self,
+        frame: &mut crate::soft_frame::SoftFrame,
+        rect: Rect,
+        label: &str,
+    ) {
+        let Some(surface) = self.surface_by_label(label) else {
+            return;
+        };
+        if frame.draw_surface(rect, &surface).is_some() {
+            self.note_surface_element(&surface, label, (rect.w, rect.h));
+        }
+    }
+
+    /// Resolve the surface a `SURFACE_ELEMENT`/`LAYER_SURFACE` label names.
+    fn surface_by_label(&self, label: &str) -> Option<WlSurface> {
+        if let Some(index) = label
+            .strip_prefix("window-")
+            .and_then(|index| index.parse::<usize>().ok())
+        {
+            return self
+                .toplevels
+                .get(index)
+                .map(|toplevel| toplevel.wl_surface().clone());
+        }
+        self.layer_surfaces
+            .iter()
+            .find(|entry| entry.namespace == label)
+            .map(|entry| entry.surface.wl_surface().clone())
+    }
+
+    /// Report the mapped surfaces that can produce a render element, once each.
+    ///
+    /// The headless counterpart of the DRM element loop's reporting: a surface
+    /// whose buffer never reached smithay's renderer surface state is exactly the
+    /// 2026-11-29 black screen, and this is the line that says which surfaces
+    /// the compositor can actually draw. Called on the headless frame clock.
+    fn report_surface_elements(&mut self) {
+        let mut entries: Vec<(WlSurface, String, (i32, i32))> = Vec::new();
+        for (index, toplevel) in self.toplevels.iter().enumerate() {
+            if !toplevel.alive() {
+                continue;
+            }
+            let Some(window) = self.wm.windows.get(&WindowId(index as u64)) else {
+                continue;
+            };
+            if window.workspace != self.wm.active {
+                continue;
+            }
+            entries.push((
+                toplevel.wl_surface().clone(),
+                format!("window-{index}"),
+                (window.rect.w, window.rect.h),
+            ));
+        }
+        for entry in self.layer_surfaces.iter() {
+            let Some(rect) = self.layer_surface_rect(entry) else {
+                continue;
+            };
+            entries.push((
+                entry.surface.wl_surface().clone(),
+                entry.namespace.clone(),
+                (rect.w, rect.h),
+            ));
+        }
+        for (surface, label, placed) in entries {
+            if self.reported_surface_elements.contains(&surface.id()) {
+                continue;
+            }
+            let drawable = with_states(&surface, |states| {
+                let Some(data) = states.data_map.get::<RendererSurfaceStateUserData>() else {
+                    return false;
+                };
+                data.lock()
+                    .map(|data| data.buffer().is_some())
+                    .unwrap_or(false)
+            });
+            if drawable {
+                self.note_surface_element(&surface, &label, placed);
+            }
         }
     }
 
@@ -1241,20 +1429,26 @@ impl AetherCompositor {
     /// A buffer is still in use while it is the displayed one, so it is released
     /// at the completion of the frame that replaced it — after the page flip on
     /// the DRM backend, immediately after presentation on the headless one.
+    ///
+    /// The buffer comes from smithay's renderer surface state (the state
+    /// `on_commit_buffer_handler` maintains, and the same one the render
+    /// elements are built from), not from `SurfaceAttributes`: since
+    /// 2026-11-29 the commit handler hands the attachment to smithay, which
+    /// takes it out of the cached state.
     fn release_presented_buffers(&mut self) {
         for surface in self.callback_surfaces() {
             let id = surface.id();
             let attached = with_states(&surface, |states| {
-                let mut attrs = states.cached_state.get::<SurfaceAttributes>();
-                match &attrs.current().buffer {
-                    Some(BufferAssignment::NewBuffer(buffer)) => Some(buffer.clone()),
-                    _ => None,
-                }
+                let data = states.data_map.get::<RendererSurfaceStateUserData>()?;
+                let data = data.lock().ok()?;
+                data.buffer().cloned()
             });
             let previous = self.presented_buffers.remove(&id);
             match (previous, attached) {
                 (Some(previous), Some(attached)) => {
-                    if previous != attached {
+                    // `Buffer` derefs to `wl_buffer::WlBuffer`, which compares
+                    // by object id.
+                    if &*previous != &*attached {
                         self.release_buffer(&surface, previous);
                     }
                     self.presented_buffers.insert(id, attached);
@@ -1268,10 +1462,15 @@ impl AetherCompositor {
         }
     }
 
-    fn release_buffer(&mut self, surface: &WlSurface, buffer: WlBuffer) {
-        buffer.release();
-        self.released_buffers += 1;
+    /// Count a buffer the compositor is finished with.
+    ///
+    /// Dropping the handle is what sends `wl_buffer.release`: it is smithay's
+    /// last clone of that buffer (the renderer surface state already moved on to
+    /// the newer one, and the elements of the frame that displayed it are gone).
+    fn release_buffer(&mut self, surface: &WlSurface, buffer: Buffer) {
         let id = self.surface_id(surface);
+        drop(buffer);
+        self.released_buffers += 1;
         println!("AETHER_COMPOSITOR_BUFFER_RELEASED: surface={id}");
     }
 
@@ -1980,9 +2179,14 @@ impl CompositorHandler for AetherCompositor {
             let current = attrs.current();
             let buffer_scale = current.buffer_scale;
             let has_buffer = matches!(&current.buffer, Some(BufferAssignment::NewBuffer(_)));
-            // P3-T06: drain the client's damage so it is accounted once.
+            // P3-T06: read (do not drain) the client's damage. smithay's
+            // `RendererSurfaceState` needs the same damage to decide which strip
+            // of the surface an element repaints; taking it here left the
+            // element damage bag empty, so a content-only commit never repainted
+            // (2026-11-29). The cached state is per-commit, so reading it twice
+            // accounts for it once.
             let mut damage = Vec::new();
-            for region in std::mem::take(&mut current.damage) {
+            for region in current.damage.iter() {
                 let rect = match region {
                     Damage::Surface(rect) => Rect {
                         x: rect.loc.x,
@@ -2053,6 +2257,22 @@ impl CompositorHandler for AetherCompositor {
                 self.shell_watchdog.timeouts
             );
         }
+
+        // smithay's buffer management, and the reason surface content reaches
+        // the screen at all: this attaches the committed buffer to the surface's
+        // `RendererSurfaceState` (buffers, view, damage bag) and adds the
+        // destruction hook. `WaylandSurfaceRenderElement::from_surface` returns
+        // `Ok(None)` — no element, nothing drawn, ever — without it. It runs
+        // after this handler has read the cached state (it *takes* the buffer
+        // assignment and drains the damage) and before `update_scanout`, which
+        // needs to see the new buffer to decide whether a window can be scanned
+        // out directly.
+        //
+        // 2026-11-29: this call was missing since the DRM backend was written.
+        // The layer surfaces were mapped, configured and damaged, the glass
+        // pass drew a panel-shaped fill on top of them, and the scanout was
+        // black: no element was ever built from a client buffer.
+        on_commit_buffer_handler::<Self>(surface);
 
         // P3-T07: geometry, opacity or the window set can change on any commit.
         self.update_scanout();
@@ -2615,6 +2835,13 @@ fn run_headless() -> Result<(), String> {
     DISPLAY_PTR.store(display_ptr as usize, std::sync::atomic::Ordering::SeqCst);
 
     let grace_for_closure = grace;
+    // Diagnostic (2026-11-29): the same one-shot PPM dump the DRM backend has,
+    // rasterised on the CPU from the same element plan (see `soft_frame`).
+    // Unset = nothing to do and nothing allocated.
+    let mut dump = crate::backend::frame_dump::FrameDump::from_env();
+    if let Some(dump) = dump.as_ref() {
+        println!("{}", dump.enabled_marker());
+    }
     let result = event_loop.run(
         Some(Duration::from_millis(10)),
         &mut state,
@@ -2627,6 +2854,37 @@ fn run_headless() -> Result<(), String> {
             // P3-T06: damage-based frame scheduling. No damage means no frame,
             // so an idle desktop submits no composite/blur work at all.
             state.frame_tick();
+
+            // Diagnostic: dump one composed frame, headless, as a PPM.
+            if let Some(dump) = dump.as_mut() {
+                let index = state.frames.frames;
+                if dump.should_dump(index) {
+                    let size = state
+                        .outputs
+                        .first()
+                        .map(|output| {
+                            let size = state.logical_size(output);
+                            (size.w, size.h)
+                        })
+                        .unwrap_or((1920, 1080));
+                    let mut frame = crate::soft_frame::SoftFrame::new(size);
+                    state.compose_software(&mut frame);
+                    let outcome = dump.write(
+                        (frame.width(), frame.height()),
+                        frame.pixels(),
+                        false,
+                        index,
+                    );
+                    match outcome {
+                        Ok(marker) => println!("{marker}"),
+                        Err(err) => {
+                            eprintln!("aether-compositor: frame dump: {err}");
+                            println!("AETHER_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
+                            dump.give_up();
+                        }
+                    }
+                }
+            }
 
             // P3-T08: asynchronous responsiveness pings and the shell watchdog.
             state.health_tick(Instant::now());

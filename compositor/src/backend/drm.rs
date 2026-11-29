@@ -55,7 +55,8 @@
 //! Markers: `AETHER_COMPOSITOR_DRM_SESSION`, `_DRM_PRIMARY_GPU`, `_DRM_DEVICE`,
 //! `_DRM_CONNECTOR`, `_DRM_RENDERER`, `_DRM_OUTPUT`, `_DRM_VBLANK`,
 //! `_DRM_SESSION_EVENT`, `_DRM_HOTPLUG`, `_DRM_STATS`, `_SEAT`, `_INPUT`,
-//! `_INPUT_KEY`, `_INPUT_BUTTON`, `AETHER_COMPOSITOR_DUMP_FRAME`,
+//! `_INPUT_KEY`, `_INPUT_BUTTON`, `AETHER_COMPOSITOR_SURFACE_ELEMENT`,
+//! `AETHER_COMPOSITOR_DUMP_FRAME`,
 //! `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN`, `AETHER_COMPOSITOR_DUMP_FRAME_FAILED`.
 //!
 //! [`FrameScheduler`]: crate::FrameScheduler
@@ -968,10 +969,13 @@ fn read_scanout(
 ///
 /// Windows and shell-chrome surfaces get a frosted backdrop element drawn
 /// underneath their content (P3-T05); everything else is composited plainly.
+/// Every surface element that is built is reported once through
+/// [`AetherCompositor::note_surface_element`]: a mapped surface that produces no
+/// element is the 2026-11-29 black screen, and this is the marker that says so.
 fn collect_elements(
     renderer: &mut GlesRenderer,
     mut glass: Option<&mut GlassPasses>,
-    state: &AetherCompositor,
+    state: &mut AetherCompositor,
     output_size: (i32, i32),
     scale: f64,
     damage: &[Rect],
@@ -981,25 +985,46 @@ fn collect_elements(
     let mut elements = Vec::new();
 
     // 1. Background/bottom layer surfaces (wallpaper, backdrop).
-    for element in collect_layers(renderer, state, output_size, scale, BACKDROP_LAYERS) {
-        elements.push(DrmRenderElement::Surface(element));
+    for (surface, label, rect) in glass_layer_surfaces(state, output_size, BACKDROP_LAYERS) {
+        if let Some(element) = surface_element(
+            renderer,
+            &surface,
+            physical(rect.x, rect.y, scale),
+            Kind::Unspecified,
+        ) {
+            state.note_surface_element(&surface, &label, (rect.w, rect.h));
+            elements.push(DrmRenderElement::Surface(element));
+        }
     }
 
     // 2. Managed windows of the active workspace, frosted underneath.
-    for (index, toplevel) in state.toplevels.iter().enumerate() {
-        let Some(window) = state.wm.windows.get(&WindowId(index as u64)) else {
-            continue;
-        };
-        if window.workspace != state.wm.active || !toplevel.alive() {
-            continue;
-        }
+    let windows: Vec<(WlSurface, String, Rect)> = state
+        .toplevels
+        .iter()
+        .enumerate()
+        .filter_map(|(index, toplevel)| {
+            if !toplevel.alive() {
+                return None;
+            }
+            let window = state.wm.windows.get(&WindowId(index as u64))?;
+            if window.workspace != state.wm.active {
+                return None;
+            }
+            Some((
+                toplevel.wl_surface().clone(),
+                format!("window-{index}"),
+                window.rect,
+            ))
+        })
+        .collect();
+    for (surface, label, rect) in windows {
         if let Some(glass) = glass.as_mut() {
             push_frost(
                 renderer,
                 glass,
                 state,
-                toplevel.wl_surface(),
-                window.rect,
+                &surface,
+                rect,
                 damage,
                 scale,
                 backdrop,
@@ -1009,27 +1034,24 @@ fn collect_elements(
         }
         if let Some(element) = surface_element(
             renderer,
-            toplevel.wl_surface(),
-            physical(window.rect.x, window.rect.y, scale),
+            &surface,
+            physical(rect.x, rect.y, scale),
             Kind::Unspecified,
         ) {
+            state.note_surface_element(&surface, &label, (rect.w, rect.h));
             elements.push(DrmRenderElement::Surface(element));
         }
     }
 
     // 3. Top/overlay layer surfaces (panel, dock, notifications, lock).
-    for entry in state
-        .layer_surfaces
-        .iter()
-        .filter(|entry| CHROME_LAYERS.contains(&entry.layer))
-    {
+    for (surface, label, rect) in glass_layer_surfaces(state, output_size, CHROME_LAYERS) {
         if let Some(glass) = glass.as_mut() {
             push_frost(
                 renderer,
                 glass,
                 state,
-                entry.surface.wl_surface(),
-                layer_rect(entry, output_size),
+                &surface,
+                rect,
                 damage,
                 scale,
                 backdrop,
@@ -1037,24 +1059,53 @@ fn collect_elements(
                 &mut elements,
             );
         }
-        if let Some(element) = layer_element(renderer, entry, output_size, scale) {
+        if let Some(element) = surface_element(
+            renderer,
+            &surface,
+            physical(rect.x, rect.y, scale),
+            Kind::Unspecified,
+        ) {
+            state.note_surface_element(&surface, &label, (rect.w, rect.h));
             elements.push(DrmRenderElement::Surface(element));
         }
     }
 
     // 4. Software cursor from the client's cursor surface.
-    if let smithay::input::pointer::CursorImageStatus::Surface(surface) = &state.cursor_status {
+    if let smithay::input::pointer::CursorImageStatus::Surface(surface) = state.cursor_status.clone() {
         let location = physical(
             state.pointer_location.x.round() as i32,
             state.pointer_location.y.round() as i32,
             scale,
         );
-        if let Some(element) = surface_element(renderer, surface, location, Kind::Cursor) {
+        if let Some(element) = surface_element(renderer, &surface, location, Kind::Cursor) {
+            state.note_surface_element(&surface, "cursor", (0, 0));
             elements.push(DrmRenderElement::Surface(element));
         }
     }
 
     elements
+}
+
+/// Layer surfaces in `layers` as `(surface, namespace, logical rect)`, so the
+/// element loop can report each one and still build it through
+/// [`layer_element`]'s geometry rules.
+fn glass_layer_surfaces(
+    state: &AetherCompositor,
+    output_size: (i32, i32),
+    layers: [Layer; 2],
+) -> Vec<(WlSurface, String, Rect)> {
+    state
+        .layer_surfaces
+        .iter()
+        .filter(|entry| layers.contains(&entry.layer))
+        .map(|entry| {
+            (
+                entry.surface.wl_surface().clone(),
+                entry.namespace.clone(),
+                layer_rect(entry, output_size),
+            )
+        })
+        .collect()
 }
 
 /// Resolve the glass plan for one surface and push its frosted element.

@@ -16,6 +16,7 @@ AETHER_COMPOSITOR_OUTPUT: name=eDP-1 mode=1920x1080 scale=1 logical=1920x1080 po
 AETHER_COMPOSITOR_OUTPUT_COUNT: 1
 AETHER_COMPOSITOR_CLIENT_MAPPED
 AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-dock layer=Top output=eDP-1 scale=1
+AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=aether-shell-dock buffer=720x64 scale=1 placed=720x64
 AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=aether-shell-dock size=720x64
 AETHER_COMPOSITOR_LAYER_DAMAGE: namespace=aether-shell-dock placement=600,1016 local=8,8,100x20 output=608,1024,100x20
 AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock x=624 y=42 event=enter

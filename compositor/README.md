@@ -311,25 +311,28 @@ AETHER_COMPOSITOR_BUFFER_RELEASED: surface=<id>
 AETHER_COMPOSITOR_FRAME_STATS: frames=… … buffers_released=<n>
 AETHER_COMPOSITOR_INPUT: backend=libinput seat=<name>
 AETHER_COMPOSITOR_INPUT_KEY / _INPUT_BUTTON: …
+AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=<namespace|window-<id>|cursor> buffer=<WxH> scale=<n> placed=<WxH>   (once per surface, both backends)
 AETHER_COMPOSITOR_DUMP_FRAME: enabled path=<path> frame_after=<n>                                  (only when AETHER_COMPOSITOR_DUMP_FRAME is set)
 AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=<path> frame=<n> size=<WxH> bytes=<n>                   (the PPM, once)
 AETHER_COMPOSITOR_DUMP_FRAME_FAILED: <reason>                                                      (once; the dump is not retried)
 ```
 
-## Diagnostic frame dump (pixel evidence for the DRM backend)
+## Diagnostic frame dump (pixel evidence, both backends)
 
 `cargo test`, the marker log and the KMS checklist all describe the *plan* of a
 frame. They cannot show the *pixels*. On 2026-11-29 every marker was green
 (`GLASS_SHADER: programs=3`, six `LAYER_SURFACE` lines, `FRAME` markers, page
-flips) while the panel showed a dark, patchy desktop — so the DRM backend can
-now hand the composed output to a file:
+flips) while the panel showed a dark desktop, and the pixels that finally proved
+it — no surface content at all — came from this dump:
 
 ```sh
-# on the device (the DRM path only; the headless backend renders nothing)
+# on the device: the real scanout buffer, read back with glReadPixels
 AETHER_COMPOSITOR_DUMP_FRAME=/tmp/aether.ppm aether-compositor
-# then copy it off the Dell
-scp dell:/tmp/aether.ppm .
-# and view it with any image tool (it is a plain P6 PPM)
+scp dell:/tmp/aether.ppm .        # then open it: a plain P6 PPM
+
+# on the dev host: the same element plan, rasterised on the CPU (no GPU needed)
+AETHER_COMPOSITOR_DUMP_FRAME=/tmp/headless.ppm \
+  AETHER_COMPOSITOR_BACKEND=headless aether-compositor
 ```
 
 - `AETHER_COMPOSITOR_DUMP_FRAME=<path>` enables the dump.
@@ -338,16 +341,23 @@ scp dell:/tmp/aether.ppm .
 - The dump happens **once** and then stops: `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN`
   names the file, its frame, its size and its byte count. A failure is reported
   once as `AETHER_COMPOSITOR_DUMP_FRAME_FAILED` and is not retried.
-- It reads the **composed scanout buffer** the frame was rendered into
+- **DRM**: it reads the *composed scanout buffer* the frame was rendered into
   (`ExportMem::copy_texture`, i.e. `glReadPixels`), not a fresh re-composition of
   the element list: the pixels a slot inherits from earlier frames are exactly
   what a "markers green, screen wrong" report needs to see.
+- **Headless**: there is no GPU, so `soft_frame` rasterises the same element plan
+  (background/bottom layers, windows, top/overlay layers) on the CPU from the
+  clients' `wl_shm` buffers. It is a picture of the plan, not a reference
+  rasteriser: no cursor, no glass passes, nearest sample, `Argb8888`/`Xrgb8888`
+  only. `tests/p3_t14_layer_content.rs` uses it to assert that a layer surface's
+  four quadrants reach the composed frame — no device involved.
 - Unset = zero cost: no allocation, no read-back, no per-frame branch beyond one
   `Option::is_none`.
 
 This is diagnostic plumbing, not a feature: there is no screenshot protocol, no
 frame history and no CLI. See
-`docs/2026/11/29/results/compositor-frame-dump-black-screen.md`.
+`docs/2026/11/29/results/compositor-frame-dump-black-screen.md` and
+`docs/2026/11/29/results/compositor-layer-content.md`.
 
 ## Hardware-gated residual (not claimed by the test suite)
 
@@ -425,11 +435,14 @@ glass programs, effect tier + blur, `failures=0`, damage-scoped frost
 (`frosted_px < surface_px`), damage-scoped backdrop capture (`backdrop_px <
 backdrop_union_px`), layer-surface damage placement, `wl_buffer.release`
 (double buffering), pointer forwarding (`AETHER_COMPOSITOR_POINTER` shape),
-frame stats (including `buffers_released=`) and clean shutdown. When a run
+frame stats (including `buffers_released=`), surface content
+(`SURFACE_ELEMENT`: every mapped toplevel/layer surface must have produced a
+render element — a log with `LAYER_SURFACE` lines and no element is the
+2026-11-29 black scanout and fails the grade) and clean shutdown. When a run
 requests a frame dump (`AETHER_COMPOSITOR_DUMP_FRAME`), the PPM must have been
 written (`DUMP_FRAME_WRITTEN`); a requested dump with no file fails the grade.
 Exit code 0 = all checks passed (keypress-dependent input checks are warnings,
 never passes). `--grade` re-scores a captured log on any host; `--selftest`
 scores `scripts/fixtures/*.log` (one good Full, one good Minimal, one broken, one
-whole-union capture, one missing frame dump) so the grader itself is verifiable
-without hardware.
+whole-union capture, one missing frame dump, one log whose surfaces never became
+render elements) so the grader itself is verifiable without hardware.
