@@ -399,3 +399,30 @@ resume without duplication.
   supported) on top of the manual toggle.
   Remaining P4 work is on-device acceptance (layer-shell host, greetd/PAM,
   poppler, GStreamer) — recorded in `docs/2026/11/23/results/p4-shell-and-apps.md`.
+- 2026-11-29: **S-dev (docs)** closed two documentation debts handed over by the
+  apps and installer sessions.
+  (a) **Acceptance rows flipped**: `F8-default-apps.md` §6 `DA-AC-05`
+  (Documents/PDF) and `DA-AC-06` (Player/codecs) are now
+  **Pass (headless, 2026-11-29)** on the evidence in
+  `docs/2026/11/29/results/apps-window-proof-and-gaps.md` §7 — the real
+  poppler run (`apps/documents/tests/pdf_real.rs`: 200 pages, one search hit on
+  page 150) and the real GStreamer run (`apps/player/tests/real_tools.rs`: one
+  file per base codec, fakesink only) — and the two P4 `Done when` cells
+  (P4-T13, P4-T14) in `03-roadmap-plan.md` now carry the same reference. The
+  tracker rows themselves were left to the coordinator. Note the honest scope:
+  both runs are **headless and host-tooled** (poppler 26.11 and GStreamer
+  1.28.9 on the macOS dev host; CI prints `SKIP` because neither is installed
+  there); audible playback and on-device PDF launch stay device-gated.
+  (b) **Boot-manager conflict resolved in favour of GRUB**: F5 §5
+  (`features/05-installer-dual-boot.md`) now documents standalone GRUB as the
+  shipped-image and installer default for UEFI, with systemd-boot as the
+  `--boot-manager systemd-boot` option, because the image built by
+  `os-build/board/aetheros/post-image.sh` and `installer/src/bootloader.rs`
+  both boot GRUB while systemd-boot exists only as a dry-run plan. This is a
+  document change, not a code change (the image works). It also corrects the
+  section's UKI claim: the image ships a plain `/bzImage`, no UKI, nothing
+  signed. Consequence for the owner: **ADR-010** (D2 §9) and
+  `design/image-build-design.md` §boot chain still say systemd-boot, and
+  P8-T05 (Secure Boot) is the point at which systemd-boot becomes the default
+  again — that needs an ADR-010 amendment, which is owner/planner territory.
+  Evidence: `docs/2026/11/29/results/docs-acceptance-and-f5.md`.

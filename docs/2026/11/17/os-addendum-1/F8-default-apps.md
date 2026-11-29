@@ -101,8 +101,8 @@ The reference operating systems commonly ship these; decide scope before M3:
 | DA-AC-02 | Text find and replace works across a 10 MB file with no UI freeze over 1 s | **Pass (headless, 2026-11-23)** — release build: count 77 ms, replace-all 67 ms (233,017 matches), load 3 ms, save 3 ms on a 10 MB file; the search path is single-pass (`apps/text/src/document.rs`) |
 | DA-AC-03 | Calculator produces correct results for a 50-case test set | **Pass (2026-11-23)** — 50-case set in `apps/calculator/tests/acceptance.rs`, all green, plus documented error cases |
 | DA-AC-04 | Images opens each listed format and rotates without losing quality | **Pass (headless, 2026-11-23)** — all six DA-03 formats decode (PNG, JPEG, WebP, GIF, BMP, TIFF) with generated fixtures; 90° rotation/flip are lossless pixel operations |
-| DA-AC-05 | Documents opens a 200-page PDF and searches it | Blocked — the poppler adapter is implemented and reports `NotAvailable` when `pdftoppm`/`pdftotext` are missing; no PDF tooling on the dev host |
-| DA-AC-06 | Player plays the test files for each supported format | Blocked — GStreamer is not installed on the dev host; transport/playlist logic is tested with the mock engine |
+| DA-AC-05 | Documents opens a 200-page PDF and searches it | **Pass (headless, 2026-11-29)** — `apps/documents/tests/pdf_real.rs` generates a real 200-page PDF and opens it through the real poppler adapter: 200 pages from `pdfinfo`, exactly one search hit on page 150, first page and page 150 rendered and decoded; the test found and fixed the missing `pdftoppm -singlefile` (every PDF with 10 or more pages rendered nothing) |
+| DA-AC-06 | Player plays the test files for each supported format | **Pass (headless, 2026-11-29, real GStreamer 1.28)** — `apps/player/tests/real_tools.rs` generates, discovers and plays one file per base codec (WAV, FLAC, Vorbis, Opus, MP3, VP8, Theora) through the real `gst-play-1.0`/`gst-discoverer-1.0`, with a fakesink wrapper in place of the audio device; the test found and fixed the discoverer parser that ignored `audio #0:` lines. Audible output on the device stays device-gated |
 | DA-AC-07 | Terminal runs the default shell with copy and paste, and resizing works | Partial — VT parser, a real forkpty session (spawn/read/write/resize) and copy/paste model hooks are implemented and tested; the real clipboard needs the layer-shell platform to implement Slint's `Platform` clipboard hooks, and the event-loop pump belongs to that host (P3-T02) |
 | DA-AC-08 | Archive extracts ZIP and TAR test files with correct permissions | **Pass (headless, 2026-11-23)** — zip/tar extraction, creation and delete round-trips tested; TAR permissions preserved and asserted; `../` entries rejected in both formats; extraction also refuses a symlink that already exists in the destination (regression test) |
 | DA-AC-09 | Each default app's cold launch ≤ 500 ms (F11 measurement) | Not measured — needs the device (no interactive host yet) |
@@ -110,8 +110,9 @@ The reference operating systems commonly ship these; decide scope before M3:
 | DA-AC-11 | Browser plays the test media files with audio and video, including one streaming site | Blocked — WebKitGTK embedding arrives with the graphics session (P3) |
 | DA-AC-12 | Browser cold launch to first frame ≤ 500 ms | Not measured — needs the device |
 
-Evidence: `docs/2026/11/23/results/p4-shell-and-apps.md` and
-`docs/2026/11/23/results/screenshots/`.
+Evidence: `docs/2026/11/23/results/p4-shell-and-apps.md`,
+`docs/2026/11/29/results/apps-window-proof-and-gaps.md` (DA-AC-05/06 real-tool
+runs, section 7) and `docs/2026/11/23/results/screenshots/`.
 
 ## 7. Open Questions
 

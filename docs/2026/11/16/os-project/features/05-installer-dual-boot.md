@@ -50,9 +50,47 @@ A Windows user can try AetherOS from a USB drive, install it beside Windows, cho
 
 ## 5. Boot Chain (Summary)
 
-- systemd-boot is installed to the EFI System Partition. The Windows Boot Manager on the same partition is detected automatically.
-- AetherOS boots through a signed unified kernel image (D4).
-- Windows keeps its own boot files. The installer does not change them.
+Decision (2026-11-29, for M5): **GRUB is the boot manager of the shipped image
+and the installer's default for UEFI; systemd-boot stays supported as an
+option.** ADR-010 chose systemd-boot with a signed unified kernel image (UKI),
+and that remains the plan for the Secure Boot path at public release (INS-07,
+P8-T05). What changed is this document, not the code, because the image is the
+part that is built, booted and tested (`os-build/board/aetheros/post-image.sh`
+produces `aetheros-efi.img` with standalone GRUB, and that image boots under
+OVMF — P1-T05 Done, run 45141636923 `S_UEFI_BOOT_OK`), while systemd-boot has
+only ever existed here as a dry-run plan. An
+installer that registered a systemd-boot entry on this image would point the
+firmware at a manager the ESP does not boot from — a ghost entry.
+
+- UEFI, default: `installer/src/bootloader.rs` copies the standalone GRUB EFI
+  binary to `\EFI\aether\grubx64.efi`, writes a generated `boot/grub/grub.cfg`
+  with one `menuentry` per system, validates it with `grub-script-check`, then
+  registers it with `efibootmgr --create` and reads the entry back. `BootOrder`
+  is never written.
+- Windows keeps its own boot files. The Windows Boot Manager on the same ESP is
+  detected automatically and chainloaded by ESP path
+  (`chainloader \EFI\Microsoft\Boot\bootmgfw.efi`), not by boot sector.
+- The image's own ESP layout is `\EFI\BOOT\BOOTX64.EFI` (standalone GRUB) plus
+  `/boot/grub/grub.cfg` and `/bzImage` as the kernel path
+  (`os-build/board/aetheros/post-image.sh`).
+- UEFI, option: `--boot-manager systemd-boot` installs
+  `/usr/lib/systemd/boot/efi/systemd-bootx64.efi` (present in the image,
+  `BR2_PACKAGE_SYSTEMD_BOOT=y`) with `loader/loader.conf` and one
+  `loader/entries/*.conf` per system, and registers that path in NVRAM instead.
+  Both branches are covered by tests; only the GRUB branch is what M5 installs.
+- Secure Boot (INS-07, deferred) is the signed variant of the other path:
+  shim → systemd-boot → UKI. No UKI is built today and nothing in either chain
+  is signed, so the Secure Boot work (P8-T05) is the point at which
+  systemd-boot becomes the default again — that flip is an owner decision plus
+  an ADR-010 amendment, not an installer default change.
+- Legacy BIOS (INS-13) always uses GRUB: `grub-install --target=i386-pc` plus a
+  deterministic `grub.cfg` that chainloads Windows from its partition boot
+  sector.
+
+The default is pinned by the test
+`the_default_uefi_manager_is_grub_because_that_is_what_the_image_boots`, so a
+later change of the image's boot manager fails the installer test instead of
+silently disagreeing with it.
 
 ## 5.1 Disk Encryption (INS-08, planning)
 

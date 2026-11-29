@@ -161,8 +161,8 @@ Default apps and browser block (520 hours, addendum 1 F8):
 | P4-T10 | Text app (DA-01) | `apps/text` | DA-AC-01 and DA-AC-02 pass |
 | P4-T11 | Calculator (DA-02) | `apps/calculator` | DA-AC-03 passes |
 | P4-T12 | Images (DA-03) | `apps/images` | DA-AC-04 passes |
-| P4-T13 | Documents, PDF viewer (DA-04) | `apps/documents` | DA-AC-05 passes |
-| P4-T14 | Player (DA-05) and codec decision | `apps/player` | DA-AC-06 passes |
+| P4-T13 | Documents, PDF viewer (DA-04) | `apps/documents` | DA-AC-05 passes (Pass headless 2026-11-29, `apps/documents/tests/pdf_real.rs`) |
+| P4-T14 | Player (DA-05) and codec decision | `apps/player` | DA-AC-06 passes (Pass headless 2026-11-29, `apps/player/tests/real_tools.rs`; audible output device-gated) |
 | P4-T15 | Terminal (DA-06) | `apps/terminal` | DA-AC-07 passes |
 | P4-T16 | Calendar and Clock (DA-07) | `apps/calendar` | Basic checks pass (v1) |
 | P4-T17 | Archive (DA-08) | `apps/archive` | DA-AC-08 passes |
