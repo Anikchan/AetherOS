@@ -155,7 +155,6 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // Pinning an id here tests the platform, not the wiring.
     let state = controller.state();
     let dock = state.dock_apps();
-    let first = dock.first().cloned().expect("the dock has at least one app");
     let activated = state.active_app.clone();
     assert!(
         !activated.is_empty(),
@@ -185,7 +184,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     }
     assert_eq!(
         controller.state().active_app,
-        first.name,
+        activated,
         "hovering never activates a tile"
     );
 
@@ -208,7 +207,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     }
     assert_eq!(
         controller.state().active_app,
-        first.name,
+        activated,
         "a drag past the threshold does not activate the release tile"
     );
 
@@ -238,7 +237,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     );
     assert_eq!(
         controller.state().active_app,
-        first.name,
+        activated,
         "a release over another surface does not activate the pressed tile"
     );
 
@@ -260,7 +259,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     );
     assert_eq!(
         controller.state().active_app,
-        first.name,
+        activated,
         "a click outside the dock panel does not activate anything"
     );
 
