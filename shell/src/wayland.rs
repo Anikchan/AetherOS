@@ -867,10 +867,12 @@ impl LayerHost {
         slot.last_paint_ms = paint_ms;
         if slot.paints == 1 {
             // First buffer on screen: the paint half of the health gate's
-            // evidence (see the host marker in `run`).
+            // evidence (see the host marker in `run`). A distinct marker, so
+            // the run summary's LAYER_PAINT lines stay the only source of the
+            // final paint counts (the handshake test reads them).
             println!(
-                "AETHER_SHELL_LAYER_PAINT: name={} mapped={} buffer={}x{} paints={} last_ms={:.3}",
-                request.name, slot.mapped, width, height, slot.paints, paint_ms
+                "AETHER_SHELL_LAYER_FIRST_PAINT: name={} mapped={} buffer={}x{} last_ms={:.3}",
+                request.name, slot.mapped, width, height, paint_ms
             );
         }
         self.commits += 1;

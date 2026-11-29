@@ -233,7 +233,7 @@ if ! journalctl -b -u "$JOURNAL_UNIT_SHELL" --no-pager 2>/dev/null | grep -q 'AE
         problems="$problems shell-never-connected"
     fi
 fi
-if ! journalctl -b -u "$JOURNAL_UNIT_SHELL" --no-pager 2>/dev/null | grep -q 'AETHER_SHELL_LAYER_PAINT\|AETHER_SHELL_LAYER_RUN'; then
+if ! journalctl -b -u "$JOURNAL_UNIT_SHELL" --no-pager 2>/dev/null | grep -q 'AETHER_SHELL_LAYER_PAINT\|AETHER_SHELL_LAYER_RUN\|AETHER_SHELL_LAYER_FIRST_PAINT'; then
     if ! grep -qE 'AETHER_COMPOSITOR_ELEMENT_SET: .*count=[3-9]' "$LOG" 2>/dev/null; then
         problems="$problems shell-never-painted"
     fi
