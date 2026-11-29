@@ -136,7 +136,11 @@ pub fn parse_sums(text: &str) -> Result<Vec<ChecksumEntry>, ChecksumError> {
         if line.len() < 66 {
             return Err(malformed());
         }
-        let (digest, rest) = line.split_at(64);
+        // Byte 64 is only a valid split point when it falls on a character
+        // boundary: a multibyte character can straddle it (P9-T06 fuzz find).
+        let Some((digest, rest)) = line.split_at_checked(64) else {
+            return Err(malformed());
+        };
         let filename = rest
             .strip_prefix("  ")
             .or_else(|| rest.strip_prefix(" *"))
@@ -309,6 +313,16 @@ mod tests {
                 "unexpected error for {text:?}: {error}"
             );
         }
+    }
+
+    /// P9-T06 fuzz regression: 63 ASCII bytes followed by `é` puts the digest
+    /// boundary (byte 64) inside a two-byte character; `str::split_at` used to
+    /// panic instead of rejecting the line.
+    #[test]
+    fn a_multibyte_character_at_the_digest_boundary_is_rejected_not_a_panic() {
+        let text = format!("{}é  a.img\n", "a".repeat(63));
+        let error = parse_sums(&text).expect_err("a non-boundary split must be rejected");
+        assert!(matches!(error, ChecksumError::Malformed { line: 1, .. }), "{error}");
     }
 
     #[test]

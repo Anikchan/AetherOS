@@ -138,7 +138,7 @@ fn main() {
             };
             let manifest: UpdateManifest = std::fs::read_to_string(&manifest_path)
                 .ok()
-                .and_then(|text| toml::from_str(&text).ok())
+                .and_then(|text| UpdateManifest::parse(&text).ok())
                 .unwrap_or_else(|| {
                     eprintln!("invalid manifest {}", manifest_path.display());
                     std::process::exit(1);
@@ -164,7 +164,7 @@ fn main() {
             };
             let manifest: UpdateManifest = std::fs::read_to_string(&manifest_path)
                 .ok()
-                .and_then(|text| toml::from_str(&text).ok())
+                .and_then(|text| UpdateManifest::parse(&text).ok())
                 .unwrap_or_else(|| {
                     eprintln!("invalid manifest {}", manifest_path.display());
                     std::process::exit(1);

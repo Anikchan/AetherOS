@@ -347,7 +347,9 @@ impl HealthService {
         if !self.pending() {
             return Ok(HealthAction::NotPending);
         }
-        self.state.health_attempts += 1;
+        // Saturating for the same reason as `on_boot`: the counter is loaded
+        // from an untrusted state file (P9-T06 fuzz find).
+        self.state.health_attempts = self.state.health_attempts.saturating_add(1);
         self.state.last_health_at = Some(now);
 
         if report.passed() {
@@ -664,6 +666,27 @@ mod tests {
         )
         .run();
         assert!(!huge.passed);
+    }
+
+    /// P9-T06 fuzz regression: a state file with
+    /// `health_attempts: 4294967295` made the service panic on its next
+    /// evaluation ("attempt to add with overflow").
+    #[test]
+    fn a_saturated_health_attempt_counter_does_not_overflow() {
+        let mut service = pending_service();
+        service.state.health_attempts = u32::MAX;
+        let action = service.evaluate(&report(false), 1_000).unwrap();
+        assert!(
+            matches!(action, HealthAction::RolledBack { .. }),
+            "u32::MAX attempts is past max_retries: {action:?}"
+        );
+        assert_eq!(service.state.active, SlotId::A);
+        // A saturated counter must not be left behind for the next boot.
+        assert_eq!(service.state.health_attempts, 0);
+        assert!(matches!(
+            service.evaluate(&report(false), 1_001).unwrap(),
+            HealthAction::NotPending
+        ));
     }
 
     #[test]

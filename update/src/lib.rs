@@ -102,6 +102,32 @@ pub struct UpdateManifest {
     pub notes: String,
 }
 
+impl UpdateManifest {
+    /// Parse the TOML manifest the release pipeline ships next to an image.
+    ///
+    /// The manifest is untrusted input: a malformed or hostile file becomes an
+    /// [`UpdateError::InvalidManifest`] and is never handed to
+    /// [`plan_update`]/[`install`]. The fields the state machine relies on are
+    /// checked here so an empty version can never be compared as `0.0.0` and a
+    /// malformed digest can never be compared as if it were a checksum.
+    pub fn parse(text: &str) -> Result<Self, UpdateError> {
+        let manifest: Self = toml::from_str(text)
+            .map_err(|error| UpdateError::InvalidManifest(error.to_string()))?;
+        if manifest.version.trim().is_empty() {
+            return Err(UpdateError::InvalidManifest("version is empty".into()));
+        }
+        if manifest.image_sha256.len() != 64
+            || !manifest.image_sha256.bytes().all(|byte| byte.is_ascii_hexdigit())
+        {
+            return Err(UpdateError::InvalidManifest(format!(
+                "image_sha256 is not 64 hexadecimal characters: {}",
+                manifest.image_sha256
+            )));
+        }
+        Ok(manifest)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct UpdateState {
     pub active: SlotId,
@@ -161,7 +187,44 @@ impl UpdateState {
 
     pub fn load(path: &Path) -> io::Result<Self> {
         let text = fs::read_to_string(path)?;
-        serde_json::from_str(&text).map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e))
+        Self::parse(&text)
+    }
+
+    /// Parse a state file already in memory.
+    ///
+    /// The file is untrusted (a bad shutdown, a hand edit, a hostile write), so
+    /// the decoded value is validated before the state machine sees it: every
+    /// `a`/`b` entry must carry the matching [`SlotId`] and the active slot must
+    /// exist. Without that, a file with a duplicate `slots` key or a missing
+    /// active slot would make [`rollback`] rewrite the wrong slot.
+    pub fn parse(text: &str) -> io::Result<Self> {
+        let state: Self = serde_json::from_str(text)
+            .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+        state.validate()?;
+        Ok(state)
+    }
+
+    fn validate(&self) -> io::Result<()> {
+        for (key, slot) in &self.slots {
+            let expected = match key.as_str() {
+                "a" => Some(SlotId::A),
+                "b" => Some(SlotId::B),
+                _ => continue,
+            };
+            if expected != Some(slot.id) {
+                return Err(invalid_data(format!(
+                    "slot {key} carries id {:?}",
+                    slot.id
+                )));
+            }
+        }
+        if self.slot(self.active).is_none() {
+            return Err(invalid_data(format!(
+                "active slot {:?} is missing from the slot map",
+                self.active
+            )));
+        }
+        Ok(())
     }
 
     /// Replace the state file atomically.
@@ -210,6 +273,8 @@ pub enum UpdateError {
     BadSignature,
     #[error("update {new} is older than the installed {installed}")]
     Downgrade { new: String, installed: String },
+    #[error("invalid update manifest: {0}")]
+    InvalidManifest(String),
     #[error("the inactive slot is not writable: {0}")]
     NoInactiveSlot(String),
     #[error("no good slot to roll back to")]
@@ -220,6 +285,10 @@ pub enum UpdateError {
     Checksum(#[from] ChecksumError),
     #[error("i/o error: {0}")]
     Io(#[from] io::Error),
+}
+
+fn invalid_data(message: String) -> io::Error {
+    io::Error::new(io::ErrorKind::InvalidData, message)
 }
 
 fn map_checksum(error: ChecksumError) -> UpdateError {
@@ -466,7 +535,10 @@ pub fn on_boot(state: &mut UpdateState) -> Result<bool, UpdateError> {
         // A confirmed slot starts normally.
         return Ok(false);
     }
-    state.boot_attempts += 1;
+    // Saturating: a hand-edited or hostile state file can carry u32::MAX here,
+    // and the counter must not wrap (debug) or overflow (release) on the next
+    // boot attempt (P9-T06 fuzz find).
+    state.boot_attempts = state.boot_attempts.saturating_add(1);
     if state.boot_attempts > state.max_boot_attempts {
         rollback(state)?;
         return Ok(true);
@@ -870,5 +942,72 @@ mod tests {
         let error = UpdateState::load(&path).unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         let _ = fs::remove_dir_all(dir);
+    }
+
+    /// P9-T06 fuzz regression: `boot_attempts: 4294967295` in the state file
+    /// made `on_boot` panic with "attempt to add with overflow".
+    #[test]
+    fn a_saturated_boot_attempt_counter_rolls_back_instead_of_overflowing() {
+        let json = format!(
+            r#"{{"active":"a","slots":{{
+                 "a":{{"id":"a","version":"1.0.0","state":"pending","checksum":null}},
+                 "b":{{"id":"b","version":"1.0.0","state":"good","checksum":null}}}},
+               "boot_attempts":{},"max_boot_attempts":3,"last_good_version":"1.0.0",
+               "update_in_progress":true,"health_attempts":{},"last_health_at":null}}"#,
+            u32::MAX,
+            u32::MAX
+        );
+        let mut state = UpdateState::parse(&json).expect("a saturated counter is still a valid state");
+        assert_eq!(state.boot_attempts, u32::MAX);
+        let rolled_back = on_boot(&mut state).expect("no overflow");
+        assert!(rolled_back, "u32::MAX attempts is far past max_boot_attempts");
+        assert_eq!(state.active, SlotId::B);
+    }
+
+    /// P9-T06 fuzz regression: a duplicate `slots` key decodes last-wins, so the
+    /// surviving entry can carry the other slot's id.
+    #[test]
+    fn a_state_slot_whose_id_disagrees_with_its_key_is_rejected() {
+        let json = r#"{"active":"a","slots":{
+            "a":{"id":"a","version":null,"state":"active","checksum":null},
+            "a":{"id":"b","version":null,"state":"empty","checksum":null},
+            "b":{"id":"b","version":null,"state":"empty","checksum":null}},
+          "boot_attempts":0,"max_boot_attempts":3,"last_good_version":null,
+          "update_in_progress":false,"health_attempts":0,"last_health_at":null}"#;
+        let error = UpdateState::parse(json).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("slot a carries id"), "{error}");
+    }
+
+    #[test]
+    fn a_state_without_its_active_slot_is_rejected() {
+        let json = r#"{"active":"b","slots":{
+            "a":{"id":"a","version":null,"state":"active","checksum":null}},
+          "boot_attempts":0,"max_boot_attempts":3,"last_good_version":null,
+          "update_in_progress":false,"health_attempts":0,"last_health_at":null}"#;
+        let error = UpdateState::parse(json).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
+        assert!(error.to_string().contains("active slot"), "{error}");
+    }
+
+    /// P9-T06 fuzz regression: `version = ""` compared equal to `0.0.0`, so it
+    /// slipped past the downgrade gate on a fresh install.
+    #[test]
+    fn a_manifest_with_an_empty_version_or_short_digest_is_rejected() {
+        let digest = "a".repeat(64);
+        assert!(matches!(
+            UpdateManifest::parse(&format!("version = \"\"\nimage_sha256 = \"{digest}\"")),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        assert!(matches!(
+            UpdateManifest::parse("version = \"1.0.0\"\nimage_sha256 = \"abc\"\n"),
+            Err(UpdateError::InvalidManifest(_))
+        ));
+        let parsed = UpdateManifest::parse(&format!(
+            "version = \"1.0.0\"\nimage_sha256 = \"{digest}\"\nnotes = \"n\"\n"
+        ))
+        .expect("a well-formed manifest parses");
+        assert_eq!(parsed.version, "1.0.0");
+        assert_eq!(parsed.notes, "n");
     }
 }

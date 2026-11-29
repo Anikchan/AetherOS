@@ -141,6 +141,27 @@ host_gated() {
 }
 gate "host-gated suites announce their skips" host_gated || true
 
+# ---------------------------------------------------------------------------
+# 5b. P9-T06 fuzz campaign for the update parsers (fixed seed, bounded)
+# ---------------------------------------------------------------------------
+# The campaign is also part of the workspace suite above; running it by name
+# with a higher iteration count is what produces the evidence (counts + time).
+fuzz_campaign() {
+    local iterations start end rc
+    iterations="${AETHER_FUZZ_ITERS:-10000}"
+    start=$(date +%s)
+    AETHER_FUZZ_ITERS="$iterations" \
+        cargo test -p aether-update --test fuzz_parsers -- --nocapture 2>&1 \
+        | tee "$LOG_DIR/fuzz-update.log"
+    rc=${PIPESTATUS[0]}
+    end=$(date +%s)
+    grep -E '^fuzz:' "$LOG_DIR/fuzz-update.log" \
+        || echo "FAIL: the campaign printed no iteration counts"
+    echo "fuzz campaign: $iterations mutations per class, $((end - start))s wall"
+    return $rc
+}
+gate "P9-T06 update fuzz campaign (fixed seed)" fuzz_campaign || true
+
 ROOTFS="$ROOT_DIR/os-build/buildroot/buildroot/output/images/rootfs.squashfs"
 if [ -r "$ROOTFS" ] && command -v unsquashfs >/dev/null 2>&1; then
     UNPACK="$LOG_DIR/rootfs"

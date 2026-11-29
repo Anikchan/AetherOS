@@ -70,6 +70,12 @@ jobs:
         if: always()
         run: bash os-build/scripts/check-test-summary.sh /tmp/cargo-test.log --annotations >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Update parser fuzz campaign (P9-T06)
+        # Deterministic and bounded: fixed seed, no corpus on disk, no external
+        # fuzzer. `--nocapture` puts the per-class mutation counts in the log so
+        # a passing step proves the campaign actually ran (not 0 iterations).
+        run: AETHER_FUZZ_ITERS=10000 cargo test -p aether-update --test fuzz_parsers -- --nocapture
+
       - name: Defconfig drop guard (silent kconfig drops)
         # BR2_PACKAGE_WIREPLUMBER=y was silently dropped for lack of Lua, and
         # the image shipped without a PipeWire session manager. The guard proves
