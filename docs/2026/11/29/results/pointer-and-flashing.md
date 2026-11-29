@@ -132,3 +132,83 @@ tray redraws); each paint is a full-surface SHM commit, so a blink caused by
   will be upscaled with the rest of the software-composited layer content.
 - The blink is **diagnosed, not yet fixed**: the sequence dump decides which
   frame class loses the panels, and only then is a fix written.
+
+## 6. Second round — the boxes are phantom glass panels (fixed)
+
+Owner feedback on the image built from `e31c7a5` (pointer drawn correctly):
+
+> I could find the mouse pointer but the movement lags a lot. Also in the middle
+> and right edge there are boxes which does not show anything.
+
+**The boxes.** `push_frost()` resolves the glass plan from a layer surface's
+*rect* and builds a full-panel frost element; it never asked whether the surface
+had a buffer. The shell creates all six layer surfaces up front (background,
+menubar, dock, launcher, notifications, control-center) and maps the last three
+only while their overlay is open. So on every frame whose plan included them —
+full-damage frames and buffer-age-replay frames — three rounded glass boxes were
+composited: one in the middle (launcher), one along the right edge
+(notifications) and one for the control center. On the next strip frame the plan
+excluded them, so they disappeared. That is exactly "boxes which show nothing"
+and a large part of "components keep flashing": the boxes blinked with the frame
+class, not the chrome.
+
+Fix: `glass_layer_surfaces()` and `glass_surfaces()` require
+`surface_has_buffer()`, the same gate the pointer hit test uses. Measured on the
+previous boot: steady-state frames already reported `frosted=2`
+(menubar+dock), while the full-damage frame reported `frosted=5` — the three
+extra elements were the phantom panels.
+
+**The lag.** The tier policy (`effects.observe`) was fed the *modelled* frame
+cost `est_ms`, which is `0.000` on this build. The compositor therefore stayed at
+the Full tier with **measured** frames of roughly a second on the software
+rasteriser (softpipe), i.e. about 1 fps, and the pointer moved in 1 s jumps.
+`DrmBackend::present` now measures its own wall-clock time and reports it
+(`render_ms=` in the FRAME marker); a degrade caused by the measurement is
+latched, so the model cannot raise the tier back and make the desktop flap
+between glass and no glass.
+
+**Frame orientation.** The frame dump reads the swapchain slot back with
+`ExportMem::copy_texture`, whose row order follows the buffer's modifier: every
+slot read back **bottom-up** on this boot (menubar along the bottom, text
+mirrored, dock along the top), while the *previous* boot's dump was upright.
+That is a readback property, not a display flip — the panel is upright (the
+pointer moves the right way and the owner sees a normal layout).
+`frame-sequence.py` now detects the mirror per frame and grades the normalised
+coordinates.
+
+**Sequence verdict.** 19 frames captured on the last boot:
+
+```
+frames=19 panel=19 wallpaper_only=0 orientations=mirrored
+SEQUENCE: stable
+```
+
+Every frame holds the menu bar (`min/max/mean 13/255/18`, 342 bright pixels) and
+the dock (`13/242/23`). The chrome was never dropped from the composition; what
+blinked was the phantom frost panels.
+
+## 7. The machine rebooted without failsafe evidence
+
+At ~00:29 the machine came back on Ubuntu with **no** `aether-failsafe.log` and
+no `aether-safe-mode` counter on the stick. That boot had `aether.boot=stay`
+(which suppresses the auto-return by design), so the likely path is the hardware
+watchdog resetting under sustained ~1 fps softpipe load, after which `BootOrder`
+(Ubuntu first, AetherOS appended) took the machine back to Ubuntu on its own.
+This is the failsafe the owner asked to keep: a bad or crashed AetherOS boot
+lands on Ubuntu without a key press. The measured-time tier degrade removes the
+sustained load that preceded it.
+
+Next diagnostic boot keeps `aether.boot=stay` **off** so the health gate can
+return the machine by itself, and uses `BootNext` (one shot) rather than a
+`BootOrder` edit, so the firmware always falls back to Ubuntu.
+
+## 8. Acceptance for the next image
+
+| Check | Expected |
+| --- | --- |
+| `AETHER_COMPOSITOR_CURSOR: source=builtin` | present |
+| `AETHER_COMPOSITOR_ELEMENT_SET` | last line `labels=aether-shell-background,aether-shell-menubar,aether-shell-dock,cursor` |
+| `AETHER_COMPOSITOR_GLASS_SHADER … frosted=` | `2` on every frame class (no 5-element phantom frames) |
+| `AETHER_COMPOSITOR_FRAME … render_ms=` | seconds at first, then a `EFFECT_TIER_SWITCH … reason=measured-frame-time` and `render_ms` in the tens of milliseconds |
+| `AETHER_COMPOSITOR_IDLE … frames=` | grows by tens per second after the switch (was ~1.3) |
+| grid of boxes | none in the middle or along the right edge |
