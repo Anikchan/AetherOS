@@ -75,11 +75,18 @@ fi
 write_evidence || true
 
 # --- hand the boot back to Ubuntu and reboot --------------------------------
+# Both mechanisms on purpose: BootOrder (persistent) so a reset or a lost
+# BootNext cannot loop back into a broken AetherOS, and BootNext as the
+# immediate one-shot. The persistent write is what makes the failsafe survive
+# a hang that never reaches this line (2026-11-29 field report: "the failsafe
+# did not revert to Ubuntu").
 if have aether-boot-switch; then
-    if aether-boot-switch ubuntu >>"$LOG" 2>&1; then
-        say "aether-failsafe: next boot -> Ubuntu"
+    if aether-boot-switch ubuntu --persistent >>"$LOG" 2>&1; then
+        say "aether-failsafe: boot order and next boot -> Ubuntu"
+    elif aether-boot-switch ubuntu >>"$LOG" 2>&1; then
+        say "aether-failsafe: next boot -> Ubuntu (persistent write unavailable)"
     else
-        say "aether-failsafe: could not set BootNext (firmware/BootOrder will decide)"
+        say "aether-failsafe: could not set the boot target (firmware/BootOrder will decide)"
     fi
 fi
 

@@ -1,0 +1,17 @@
+[Unit]
+Description=AetherOS: verify the desktop actually renders, not just that its units are active
+Documentation=file:/etc/aether/ui-build.txt
+# Auto-failsafe part 3 (2026-11-29). The unit-level failsafe and the hardware
+# watchdog both miss the case that actually happened on the Dell: both units
+# "active", screen black with patches. This gate reads the evidence of a working
+# desktop (frames, mapped client, layer surfaces, a fresh compositor log, a shell
+# that connected and painted) and fails safe when it is missing.
+After=multi-user.target aether-session.service aether-shell.service
+ConditionPathExists=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/aether-desktop-health.sh
+# The script itself decides; a failing gate has already invoked the failsafe.
+TimeoutStartSec=120
+StandardOutput=journal+console
