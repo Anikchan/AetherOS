@@ -6,11 +6,14 @@
 //! the handlers the design system already wires (the dock tiles here) run
 //! exactly as they do in the composed desktop.
 //!
-//! The compositor has no headless pointer injection yet
-//! (`AETHER_COMPOSITOR_INJECT_POINTER`), so this test drives the router with a
-//! synthetic dock click at the surface-local coordinates the compositor would
-//! deliver; the socket leg (binding `wl_pointer` and reporting the seat as
-//! `keyboard+pointer`) is asserted in `compositor_handshake.rs`.
+//! The compositor's headless hook (`AETHER_COMPOSITOR_INJECT_POINTER`) replays
+//! one action per run — a motion, optionally with a click — so a full
+//! motion-then-press-then-release sequence cannot be injected over the socket.
+//! This test drives the router directly at the surface-local coordinates the
+//! compositor would deliver: click, hover, drag past the 4 px threshold and a
+//! release over another surface. The socket leg (binding `wl_pointer` and
+//! reporting the seat as `keyboard+pointer`) is asserted in
+//! `compositor_handshake.rs`.
 //!
 //! One test function: the software-renderer platform is process-wide.
 
@@ -139,18 +142,96 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         "{line}"
     );
 
-    // Tile 0 is the first pinned dock app; the click goes through the same
-    // `dock-chosen` handler the keyboard's Enter uses.
-    let first = controller.state().dock_apps()[0].clone();
-    assert_eq!(first.id, "aether-files");
+    // Tile 0 is the first dock app; the click goes through the same
+    // `dock-chosen` handler the keyboard's Enter uses. Do not hardcode which app
+    // that is: the dock list comes from the launcher registry, which differs
+    // between a dev host and a bare CI runner (2026-11-29: CI activated
+    // "AetherOS", the dev host "Files"). The wiring is what this test proves.
+    let first = controller.state().dock_apps().first().cloned();
+    let first = first.expect("the dock has at least one app");
     assert_eq!(
         controller.state().active_app,
         first.name,
-        "the dock click activated its tile"
+        "the dock click activated the first dock tile"
     );
     assert_eq!(
         router.current().map(|(surface, _)| surface),
         Some("aether-shell-dock")
+    );
+
+    // Hover: moving over a second tile only paints the hover state; it never
+    // activates the tile. (The scene's `has-hover` comes from these moves.)
+    let tile_1 = (327.0, 32.0);
+    let tile_2 = (393.0, 32.0);
+    for local in [tile_1, tile_2] {
+        let line = router.route(
+            controller.ui(),
+            PointerEvent {
+                surface: "aether-shell-dock",
+                local,
+                placement,
+                kind: PointerKind::Motion,
+            },
+        );
+        assert!(line.contains("state=motion"), "{line}");
+    }
+    assert_eq!(
+        controller.state().active_app,
+        first.name,
+        "hovering never activates a tile"
+    );
+
+    // Drag: press on tile 1, move past the 4 px threshold onto tile 2, release.
+    // The gesture is a click-and-move, so tile 2 does not activate.
+    for (kind, local) in [
+        (PointerKind::Press(BTN_LEFT), tile_1),
+        (PointerKind::Motion, tile_2),
+        (PointerKind::Release(BTN_LEFT), tile_2),
+    ] {
+        router.route(
+            controller.ui(),
+            PointerEvent {
+                surface: "aether-shell-dock",
+                local,
+                placement,
+                kind,
+            },
+        );
+    }
+    assert_eq!(
+        controller.state().active_app,
+        first.name,
+        "a drag past the threshold does not activate the release tile"
+    );
+
+    // Release-outside, across surfaces: press a tile, release on the menu bar.
+    let menubar = plan()
+        .into_iter()
+        .find(|request| request.name == "menubar")
+        .expect("the menu bar is in the plan");
+    let menubar_placement = menubar.placement((1920, 1080));
+    router.route(
+        controller.ui(),
+        PointerEvent {
+            surface: "aether-shell-dock",
+            local: tile_2,
+            placement,
+            kind: PointerKind::Press(BTN_LEFT),
+        },
+    );
+    router.route(
+        controller.ui(),
+        PointerEvent {
+            surface: "aether-shell-menubar",
+            local: (400.0, 14.0),
+            placement: menubar_placement,
+            kind: PointerKind::Release(BTN_LEFT),
+        },
+    );
+    assert_eq!(
+        controller.state().active_app,
+        first.name,
+        "a release over another surface does not activate the pressed tile"
     );
 
     // The transparent part of the dock surface is not a tile: a click there
