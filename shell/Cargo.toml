@@ -29,6 +29,11 @@ aether-ui.workspace = true
 aether-config = { path = "../config" }
 # P4 launch path: the apps-side id -> executable -> argv contract.
 aether-launcher-registry = { path = "../apps/launcher-registry" }
+# Keyboard: the shell compiles the user's layout with the same parser the
+# compositor uses (libxkbcommon, already in the workspace through smithay)
+# instead of a hand-written `us` table. The crate is the binding only; the
+# system library and `xkeyboard-config` data come from the image.
+xkbcommon = "0.8"
 png = "0.18"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"

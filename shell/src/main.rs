@@ -47,6 +47,10 @@ fn usage() {
          \x20                                    paint the layer surfaces on $WAYLAND_DISPLAY\n\
          \x20                                    (reconnects with bounded backoff, keeps an\n\
          \x20                                    idle desktop committing for the watchdog)\n\
+         \x20 aether-shell --keymap <layout> [variant]\n\
+         \x20                                    run the shell with this XKB layout instead of\n\
+         \x20                                    AETHER_SHELL_KEYMAP / /etc/default/keyboard\n\
+         \x20 aether-shell --keymap-check         print the resolved layout and every owned key\n\
          \x20 aether-shell --launch <id>          start a launcher app through the registry argv\n\
          \x20 aether-shell --effects-tier          print the effective glass tier\n\
          \x20 aether-shell --effects-env           print the compositor tier export\n\
@@ -107,8 +111,36 @@ fn effects_tier() -> EffectSettings {
     EffectSettings::load(&SettingsStore::at_default_location())
 }
 
+/// `--keymap <layout> [variant]`: remove the flag from the argument list and make
+/// it the process keymap (the strongest source, logged as `source=flag`), so the
+/// acceptance harness can test a layout on the Dell without editing
+/// `/etc/default/keyboard`.
+fn apply_keymap_flag(args: &mut Vec<String>) {
+    let Some(index) = args.iter().position(|arg| arg == "--keymap") else {
+        return;
+    };
+    let Some(layout) = args.get(index + 1).cloned() else {
+        eprintln!("--keymap needs a layout and an optional variant");
+        std::process::exit(2);
+    };
+    // The variant is optional and must not swallow the next flag.
+    let has_variant = args
+        .get(index + 2)
+        .is_some_and(|arg| !arg.starts_with("--"));
+    let variant = if has_variant {
+        args[index + 2].clone()
+    } else {
+        String::new()
+    };
+    args.drain(index..index + if has_variant { 3 } else { 2 });
+    aether_shell::keys::override_keymap(&layout, &variant);
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mut args: Vec<String> = std::env::args().skip(1).collect();
+    // `--keymap` may appear anywhere on the command line; it is read first so
+    // every arm below runs on the layout the harness asked for.
+    apply_keymap_flag(&mut args);
     match args.first().map(String::as_str) {
         Some("--render") => {
             let dir = args
@@ -161,6 +193,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
 
+            // Resolve the keyboard layout now, so `AETHER_SHELL_KEYMAP` is the
+            // first marker in the journal rather than a side effect of the
+            // first key press.
+            aether_shell::keys::init_keymap();
             aether_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
@@ -248,6 +284,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     std::process::exit(2);
                 }
             };
+            // Which layout the session is about to translate keys with, logged
+            // once before the first `AETHER_SHELL_KEY` can appear.
+            aether_shell::keys::init_keymap();
             aether_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
@@ -499,6 +538,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             for line in controller.a11y_env_lines() {
                 println!("export {line}");
             }
+        }
+        Some("--keymap-check") => {
+            // The acceptance harness's view of the keymap without a compositor:
+            // the resolved layout marker plus one row per key the shell owns,
+            // printed from the same table `dispatch` uses.
+            let keymap = aether_shell::keys::init_keymap();
+            print!("{}", keymap.rows());
         }
         Some("--status") => {
             aether_ui::render::init()?;
