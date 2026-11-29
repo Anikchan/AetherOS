@@ -426,3 +426,20 @@ resume without duplication.
   P8-T05 (Secure Boot) is the point at which systemd-boot becomes the default
   again — that needs an ADR-010 amendment, which is owner/planner territory.
   Evidence: `docs/2026/11/29/results/docs-acceptance-and-f5.md`.
+- 2026-11-29 (owner priority "get the OS up and running"): **the desktop rendered
+  only the wallpaper** — menu bar and dock were built as elements
+  (`SURFACE_ELEMENT`), damaged (`LAYER_DAMAGE`) and never drawn. The brief's
+  hypothesis (layer damage swallowed before presentation) is disproved by
+  `compositor/tests/chrome_layer_damage.rs::layer_damage_after_a_full_frame_reaches_the_next_frame`
+  (the next frame after a chrome commit carries its `damage_px` and the dumped
+  frame contains its pixels). Real cause: `collect_elements` handed
+  `DrmCompositor::render_frame` the stack back-to-front, and Smithay's
+  `OutputDamageTracker` expects front-to-back, so the opaque wallpaper was taken
+  as the frontmost surface and every chrome element after it was scored
+  `Skipped` (proved on the dev host by
+  `element_order_decides_whether_the_chrome_is_drawn`). Fix:
+  `backend::front_to_back` + one call site in `backend/drm.rs`. Gates green
+  (`cargo test`, `check-linux-target.sh`, `check-shaders.sh`,
+  `kms-checklist.sh --selftest` and the four fixtures). Evidence:
+  `docs/2026/11/29/results/compositor-chrome-damage.md`. Hardware confirmation
+  comes with the next flash.

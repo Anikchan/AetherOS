@@ -29,6 +29,27 @@ pub mod glass_gles;
 /// `cargo test -p aether-compositor` even though the GL path is not.
 pub mod frame_dump;
 
+/// Flip a back-to-front element stack into the **front-to-back** order Smithay
+/// renderers require.
+///
+/// `collect_elements` (and the software composite) build the stack in drawing
+/// order: background layer, windows, then panel/dock/overlay layers. That is the
+/// opposite of what `DrmCompositor::render_frame` / `OutputDamageTracker::
+/// render_output` expect — their `elements` slice is documented as
+/// "front-to-back": the tracker walks it starting at the front, so the first
+/// element's opaque regions hide the ones after it, and the renderer paints the
+/// slice reversed (`.iter().rev()`), i.e. the last element is the backdrop.
+///
+/// 2026-11-29: without this flip the 1920x1080 opaque wallpaper was element 0,
+/// so the tracker treated it as the frontmost surface and skipped the menu bar
+/// and dock as "completely hidden behind opaque regions" (`element_visible_area
+/// == 0`). The elements were built (`SURFACE_ELEMENT` logged) and the composed
+/// frame contained only the wallpaper — the shell chrome never appeared.
+pub fn front_to_back<E>(mut elements: Vec<E>) -> Vec<E> {
+    elements.reverse();
+    elements
+}
+
 /// Environment variable that selects the output backend.
 pub const BACKEND_ENV: &str = "AETHER_COMPOSITOR_BACKEND";
 
@@ -224,6 +245,18 @@ mod tests {
             assert_eq!(BackendKind::parse(kind.as_str()), Some(kind));
         }
         assert_eq!(BackendKind::parse("nope"), None);
+    }
+
+    #[test]
+    fn element_stack_reaches_the_renderer_front_first() {
+        // Build order (back to front): wallpaper, window, menu bar, dock, cursor.
+        let stack = vec!["background", "window", "menubar", "dock", "cursor"];
+        assert_eq!(
+            front_to_back(stack),
+            vec!["cursor", "dock", "menubar", "window", "background"],
+            "Smithay's damage tracker hides later elements behind earlier opaque \
+             regions, so the frontmost element (the cursor) must come first"
+        );
     }
 
     #[test]

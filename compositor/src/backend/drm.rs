@@ -18,7 +18,9 @@
 //!   (`EGLDisplay` on the same GBM device).
 //! - **Rendering**: every due frame from the existing [`FrameScheduler`] walks
 //!   the same window/layer-surface state the headless path tracks, builds
-//!   `WaylandSurfaceRenderElement`s back-to-front, presents them through
+//!   `WaylandSurfaceRenderElement`s in drawing order (background, windows,
+//!   chrome), flips that stack front-to-back with [`super::front_to_back`] —
+//!   the order `DrmCompositor::render_frame` documents — presents them through
 //!   `DrmCompositor::render_frame`/`queue_frame`, and answers
 //!   `wl_surface.frame` callbacks only after the page flip (`frame_submitted`).
 //!   When [`DirectScanout`] reports one opaque full-screen window, only that
@@ -1083,7 +1085,13 @@ fn collect_elements(
         }
     }
 
-    elements
+    // Everything above is pushed in drawing order (back to front: background,
+    // windows, chrome, cursor) because that is the order the stack is described
+    // in. `DrmCompositor::render_frame` wants the opposite — see
+    // [`crate::backend::front_to_back`]; handing it the stack in build order
+    // made `OutputDamageTracker` treat the wallpaper as the frontmost surface
+    // and skip the menu bar and dock as hidden.
+    crate::backend::front_to_back(elements)
 }
 
 /// Layer surfaces in `layers` as `(surface, namespace, logical rect)`, so the
