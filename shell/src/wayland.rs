@@ -892,8 +892,11 @@ impl LayerHost {
             if !slot.mapped || !slot.frame_ready(FRAME_FALLBACK) {
                 continue;
             }
-            // No attach: the current buffer stays, only one pixel is damaged.
-            slot.wl_surface.damage_buffer(0, 0, 1, 1);
+            // No attach and NO damage: the commit only tells the compositor the
+            // client is alive (its shell watchdog counts commits). Damaging even
+            // one pixel made the compositor present a frame whose undamaged
+            // regions came from a stale buffer, which made the panels blink —
+            // the flip-flop between a full frame and a 1×1-damage frame.
             let callback = slot.wl_surface.frame(&qh, index);
             slot.wl_surface.commit();
             slot.frame = Some(FrameWait {
