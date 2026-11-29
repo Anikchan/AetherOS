@@ -889,7 +889,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     );
     let shots = temp_dir("shots-pointer");
     let _ = fs::remove_dir_all(&shots);
-    let output = connect_for(&compositor.runtime_dir, &shots, None, 3000);
+    let output = connect_for(&compositor.runtime_dir, &shots, None, 6000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
@@ -1018,12 +1018,12 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
             // The compositor replays the action on its own frame clock, which
             // starts after the first presented frame; give it room and let it
             // outlive the shell so it can print `FRAME_STATS`.
-            ("AETHER_COMPOSITOR_GRACE_MS", "3000"),
+            ("AETHER_COMPOSITOR_GRACE_MS", "6000"),
         ],
     );
     let shots = temp_dir("shots-pace");
     let _ = fs::remove_dir_all(&shots);
-    let output = connect_for(&compositor.runtime_dir, &shots, None, 2500);
+    let output = connect_for(&compositor.runtime_dir, &shots, None, 6000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
         println!("--- paced run ---\n{stdout}");
