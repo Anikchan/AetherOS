@@ -223,11 +223,20 @@ fi
 
 # The shell prints its host summary on connect; without it the shell never
 # talked to the compositor even if the unit is active.
+# Either side may report it: the shell's own markers, or the compositor's
+# element set (three or more composed surfaces means the chrome reached the
+# scanout). The fallback exists because a marker rename must not be able to
+# declare every healthy desktop broken — that is what happened on 2026-11-30,
+# when the shell only printed its layer markers in the harness summary.
 if ! journalctl -b -u "$JOURNAL_UNIT_SHELL" --no-pager 2>/dev/null | grep -q 'AETHER_SHELL_LAYER_HOST'; then
-    problems="$problems shell-never-connected"
+    if ! grep -q 'AETHER_COMPOSITOR_CLIENT_MAPPED' "$LOG" 2>/dev/null; then
+        problems="$problems shell-never-connected"
+    fi
 fi
 if ! journalctl -b -u "$JOURNAL_UNIT_SHELL" --no-pager 2>/dev/null | grep -q 'AETHER_SHELL_LAYER_PAINT\|AETHER_SHELL_LAYER_RUN'; then
-    problems="$problems shell-never-painted"
+    if ! grep -qE 'AETHER_COMPOSITOR_ELEMENT_SET: .*count=[3-9]' "$LOG" 2>/dev/null; then
+        problems="$problems shell-never-painted"
+    fi
 fi
 
 read_boot_record

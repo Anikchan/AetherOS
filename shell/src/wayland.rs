@@ -865,6 +865,14 @@ impl LayerHost {
         slot.mapped = true;
         slot.paints += 1;
         slot.last_paint_ms = paint_ms;
+        if slot.paints == 1 {
+            // First buffer on screen: the paint half of the health gate's
+            // evidence (see the host marker in `run`).
+            println!(
+                "AETHER_SHELL_LAYER_PAINT: name={} mapped={} buffer={}x{} paints={} last_ms={:.3}",
+                request.name, slot.mapped, width, height, slot.paints, paint_ms
+            );
+        }
         self.commits += 1;
 
         if let Some(dir) = self.frames_out.clone() {
@@ -925,6 +933,15 @@ impl LayerHost {
         mut on_log: impl FnMut(&str),
     ) -> Result<RunStats, String> {
         let deadline = Instant::now() + duration;
+        // The desktop health gate greps the journal for these two markers to
+        // tell "the shell is up and painting" from "the unit is active and the
+        // screen is empty". They used to be printed only by the harness
+        // summary, so a live desktop looked like a shell that never connected
+        // and never painted, and the gate escalated it to Ubuntu after one
+        // boot (2026-11-30).
+        if let Some(host) = self.report().summary().lines().next() {
+            println!("{host}");
+        }
         let mut stats = RunStats::default();
         // The menu-bar clock is a one-minute timer, exactly like the binary's
         // timer in the interactive host: it dirties the scene at most once a

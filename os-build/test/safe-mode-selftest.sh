@@ -184,6 +184,18 @@ expect_has "first boot healthy: SAFE_MODE is off" "$out" "SAFE_MODE cleared coun
 expect_eq "first boot healthy: no counter file is created" "$(counter)" ""
 failsafe_called && bad "first boot healthy: failsafe ran" || ok "first boot healthy: no failsafe"
 
+# --- 1b: the compositor's element set is evidence on its own ----------------
+# The shell used to print its layer markers only in the harness summary, so a
+# live desktop looked like "never connected / never painted" and every healthy
+# boot escalated to Ubuntu (2026-11-30). The compositor's ELEMENT_SET is the
+# same evidence from the other side.
+: >"$FAKE_JOURNAL"
+healthy_desktop
+printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=2 count=4 labels=aether-shell-background,aether-shell-menubar,aether-shell-dock,cursor\n' >>"$CLOG"
+out=$(gate); rc=$?
+expect_rc "element set only: exit 0" "$rc" 0
+expect_has "element set only: healthy" "$out" "desktop evidence is healthy"
+
 # --- 2: a healthy boot clears a recorded failure ---------------------------
 setup
 printf 'count=1\nupdated_utc=2026-11-29T00:00:00Z\n' >"$R/esp/aether-safe-mode"
