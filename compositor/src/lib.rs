@@ -1511,6 +1511,7 @@ impl AetherCompositor {
     /// `time` is the input timestamp in milliseconds; the DRM backend passes
     /// the libinput event time, the headless backend the compositor clock.
     pub fn pointer_move_to(&mut self, location: Point<f64, Logical>, time: u32) {
+        self.note_motion();
         self.pointer_location = location;
         let target = self.pointer_target(location);
         let previous = self.pointer_over.clone();
@@ -1560,6 +1561,7 @@ impl AetherCompositor {
     /// bar) is clicked without taking the keyboard: clicking chrome must never
     /// stop the focused application from receiving keys.
     pub fn pointer_button_at(&mut self, button: u32, pressed: bool, time: u32) {
+        self.note_button();
         let location = self.pointer_location;
         let target = self.pointer_target(location);
         let Some(seat) = self.seat.clone() else {
@@ -1737,6 +1739,16 @@ impl AetherCompositor {
                 .map(|button| button.to_string())
                 .unwrap_or_else(|| "none".to_string())
         );
+        // The action is queued at start-up but must land *after* the shell has
+        // mapped its dock: the first `mapped` frame is the wallpaper, so an
+        // immediate click at the dock coordinates hit no surface at all and no
+        // client ever saw a button (2026-12-01: POINTER_INJECTION logged,
+        // zero press events).
+        let after = std::env::var("AETHER_COMPOSITOR_INJECT_POINTER_AFTER")
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .unwrap_or(6);
+        self.inject_at = Some(Instant::now() + Duration::from_secs(after));
         self.inject_pointer = Some(pointer);
     }
 

@@ -240,6 +240,14 @@ pub fn run() -> Result<(), String> {
         .map_err(|_| format!("libinput udev_assign_seat({seat_name})"))?;
     println!("AETHER_COMPOSITOR_INPUT: backend=libinput seat={seat_name}");
 
+    // Configure the devices that are already on the seat. libinput queues a
+    // device-added event for each of them at seat assignment, and draining the
+    // context here is the only place they are reachable with an owned handle
+    // (`InputEvent::DeviceAdded` never reached the compositor on the 2026-12-01
+    // image: the log had no INPUT_TAP and no INPUT_DEVICE line at all, so the
+    // touchpad kept libinput's tap-to-click default of *disabled*).
+    configure_seat_devices(&mut libinput_context);
+
     // 7. Event loop: Wayland socket, session, udev, KMS VBlanks, libinput.
     let mut event_loop: smithay::reexports::calloop::EventLoop<'_, AetherCompositor> =
         smithay::reexports::calloop::EventLoop::try_new()
@@ -704,16 +712,24 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
     let frame = match state.begin_frame() {
         Some(frame) => frame,
         None => {
-            // A client waiting on `wl_surface.frame` has no damage pending, but
-            // the callback may only be answered after a flip. Present an empty
-            // frame at the frame cadence so the client is not stalled; if KMS
-            // reports nothing to render, the existing `Ok(false)` path marks the
-            // output dirty and the next tick flips (hardware-gated detail).
+            // A client waiting on `wl_surface.frame` has no damage pending, so
+            // there is nothing to draw: answer the callback directly. Building
+            // the elements and running the glass chain for an empty frame cost
+            // 117 ms on the device (a full-panel frost rewrite, because an
+            // empty damage list means "whole surface" to the frost model) and
+            // produced no pixels at all.
             if state.callbacks_pending() && state.frames.due_for_callbacks(Instant::now()) {
-                state.frames.present_empty(Instant::now())
-            } else {
+                let frame = state.frames.present_empty(Instant::now());
+                state.complete_frame(&frame);
+                // Counted in the summary as an empty, zero-cost frame so an
+                // idle desktop still shows a heartbeat (and a *rendering* one
+                // shows real damage).
+                if let Some(line) = state.note_present(true, false, 0.0, Instant::now()) {
+                    println!("{line}");
+                }
                 return Ok(());
             }
+            return Ok(());
         }
     };
     let Some(mut drm) = state.drm.take() else {
@@ -1375,6 +1391,29 @@ fn on_vblank(state: &mut AetherCompositor) {
     }
 }
 
+/// Drain the libinput context and configure every pointer device it reports.
+///
+/// Called once after `udev_assign_seat`; `libinput` queues one device-added
+/// event per existing device at assignment, so this is the only point where the
+/// compositor sees them with a usable handle.
+fn configure_seat_devices(
+    context: &mut libinput::Libinput,
+) {
+    if let Err(err) = context.dispatch() {
+        eprintln!("aether-compositor: libinput dispatch: {err}");
+        return;
+    }
+    let mut seen = 0u32;
+    while let Some(event) = context.next() {
+        if let libinput::Event::Device(libinput::event::DeviceEvent::Added(added)) = event {
+            use libinput::event::EventTrait as _;
+            configure_pointer_device(&added.device());
+            seen += 1;
+        }
+    }
+    println!("AETHER_COMPOSITOR_INPUT_DEVICES: configured={seen}");
+}
+
 /// Configure a pointer/touchpad as it appears on the seat.
 ///
 /// libinput ships with **tap-to-click disabled**, and the Dell's touchpad is a
@@ -1463,7 +1502,6 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             // `AETHER_COMPOSITOR_POINTER`.
             state.pointer_move_to(location, event.time_msec());
             state.damage_pointer();
-            state.note_motion();
         }
         InputEvent::PointerButton { event } => {
             let button = event.button_code();
@@ -1476,7 +1514,6 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
                     "released"
                 }
             );
-            state.note_button();
             // Forward the click and apply click-to-focus (chrome with
             // `keyboard_interactivity = none` is clicked without taking the
             // keyboard). Shared with the headless test hook.
