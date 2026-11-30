@@ -425,6 +425,11 @@ pub fn run() -> Result<(), String> {
         let _ = display.dispatch_clients(state);
         let _ = display.flush_clients();
 
+        // The test hooks (`AETHER_COMPOSITOR_INJECT_*`) are drained per tick by
+        // `frame_tick`, which only the headless loop used to call — so a queued
+        // DRM click was logged and never delivered (2026-12-01).
+        state.inject_tick();
+
         // P3-T06/P3-T07: present when the scheduler says a frame is due; an idle
         // desktop submits nothing.
         if let Err(err) = present_if_due(state) {
@@ -724,6 +729,7 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
                 // Counted in the summary as an empty, zero-cost frame so an
                 // idle desktop still shows a heartbeat (and a *rendering* one
                 // shows real damage).
+                state.last_render_ms = 0.0;
                 if let Some(line) = state.note_present(true, false, 0.0, Instant::now()) {
                     println!("{line}");
                 }
