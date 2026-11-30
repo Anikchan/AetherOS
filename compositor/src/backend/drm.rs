@@ -331,6 +331,7 @@ pub fn run() -> Result<(), String> {
         })
         .map_err(|err| format!("insert libinput source: {err:?}"))?;
 
+
     // XWayland: X11 applications on the real desktop (P3-T03). Failure is
     // non-fatal, the compositor stays a pure Wayland compositor.
     let loop_handle = event_loop.handle();
@@ -403,6 +404,12 @@ pub fn run() -> Result<(), String> {
         .unwrap_or(60 * 60 * 12)
         .max(1);
     state.deadline = Some(Instant::now() + Duration::from_secs(run_secs));
+
+    // Test plumbing: one pointer click from `AETHER_COMPOSITOR_INJECT_POINTER`
+    // (the same env the headless backend reads), so the device can prove the
+    // click -> shell router -> launch chain without a human at the touchpad.
+    // An unset variable queues nothing.
+    state.enable_pointer_injection("drm");
 
     let result = event_loop.run(Some(Duration::from_millis(4)), &mut state, move |state| {
         let display =

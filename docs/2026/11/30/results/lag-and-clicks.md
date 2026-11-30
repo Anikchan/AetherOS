@@ -84,3 +84,22 @@ never reached the panel, which is how a 1 fps desktop was reported as 95 fps.
 | `AETHER_COMPOSITOR_PRESENT_SUMMARY` | `full=` near zero while idle, `max_render_ms` in the low tens, `fps` steady |
 | tap on a dock tile | `AETHER_COMPOSITOR_INPUT_BUTTON` + `AETHER_SHELL_POINTER … state=press` in the logs, then the app's launch line |
 | pointer | travels with the touchpad without multi-hundred-ms stalls |
+
+## 5. Device-side click injection (test plumbing)
+
+The device has no synthetic input tool, so a dock click through
+`wl_pointer` → shell router → launch had only ever been exercised on the dev
+host. `AETHER_COMPOSITOR_INJECT_POINTER` (the headless hook) is now queued by the
+DRM backend too:
+
+```
+systemd.setenv=AETHER_COMPOSITOR_INJECT_POINTER=x=960,y=1040,button=1
+```
+
+logs `AETHER_COMPOSITOR_POINTER_INJECTION: backend=drm …`, then at the first
+mapped frame moves the pointer to the dock and presses/releases `BTN_LEFT`
+through the same `pointer_move_to`/`pointer_button_at` path libinput uses. A
+successful run shows `AETHER_COMPOSITOR_POINTER … event=enter`, the shell's
+`AETHER_SHELL_POINTER … state=press|release`, and the launch marker. It proves
+everything except libinput's own tap translation, which needs one physical tap
+(or `libinput debug-events` on tty2).

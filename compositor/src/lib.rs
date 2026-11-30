@@ -1712,6 +1712,34 @@ impl AetherCompositor {
 
     /// Test-only, headless: replay one queued evdev keycode into the seat.
     ///
+    /// Queue the pointer action from [`crate::inject::INJECT_POINTER_ENV`] on
+    /// any backend.
+    ///
+    /// The headless hook was enough while the click path was only tested on the
+    /// dev host; the device has no synthetic input tool, so a dock click
+    /// (motion + press + release through `wl_pointer`, the shell router and the
+    /// launch handler) could never be exercised without a human. With this the
+    /// DRM backend can inject one click at boot and the logs prove the chain.
+    pub fn enable_pointer_injection(&mut self, backend: &str) {
+        let Ok(value) = std::env::var(crate::inject::INJECT_POINTER_ENV) else {
+            return;
+        };
+        let Some(pointer) = crate::inject::parse_pointer(&value) else {
+            eprintln!("aether-compositor: unparsable AETHER_COMPOSITOR_INJECT_POINTER={value:?}");
+            return;
+        };
+        println!(
+            "AETHER_COMPOSITOR_POINTER_INJECTION: backend={backend} x={} y={} button={}",
+            pointer.x,
+            pointer.y,
+            pointer
+                .button
+                .map(|button| button.to_string())
+                .unwrap_or_else(|| "none".to_string())
+        );
+        self.inject_pointer = Some(pointer);
+    }
+
     /// Enabled by [`crate::inject::INJECT_KEYS_ENV`]; the DRM backend never
     /// queues keys. One key is delivered per frame interval, and nothing is
     /// consumed until a client surface has mapped, so the keycodes are not spent
