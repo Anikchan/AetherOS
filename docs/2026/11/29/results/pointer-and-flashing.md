@@ -301,3 +301,41 @@ so the next AetherOS boot starts at `count=0`.
   regression one reduced-tier boot before that happens.
 - `aether.boot=stay` and `/etc/aether/no-auto-reboot` remain the explicit
   opt-outs; neither is set on this image.
+
+## 12. Failsafe regression verified fixed on the device (image `9e51318f`, build `46310075408`)
+
+Two consecutive AetherOS boots after the flash, each checked on the machine:
+
+```
+journalctl -b -u aether-shell | grep AETHER_SHELL_LAYER
+AETHER_SHELL_LAYER_HOST: display=wayland-0 outputs=1 output=1920x1080 scale=1 seat=keyboard+pointer
+AETHER_SHELL_LAYER_FIRST_PAINT: name=background mapped=true buffer=1920x1080 last_ms=45.269
+AETHER_SHELL_LAYER_FIRST_PAINT: name=menubar    mapped=true buffer=1920x28  last_ms=0.154
+AETHER_SHELL_LAYER_FIRST_PAINT: name=dock       mapped=true buffer=720x64   last_ms=0.137
+
+journalctl -b -u aether-desktop-health
+aether-desktop-health: desktop evidence is healthy (frames>=3, client mapped, layers, shell painted, log fresh).
+AETHER_DESKTOP_HEALTH: SAFE_MODE cleared count=0 (nothing was recorded).      [twice, 2-min timer]
+
+<esp>/aether-safe-mode   -> absent
+<esp>/aether-fallback.txt-> absent
+```
+
+Frame pacing on the same boot: `EFFECT_TIER_SWITCH … reason=measured-frame-time`
+(full → reduced → minimal), `render_ms` from 235 ms to **1.5 ms**, and **1726
+frames in 15.4 s (~112 fps)**. Two boots in a row stayed on AetherOS with the
+counter absent, so the gate no longer reverts a working desktop.
+
+Boot state left on the machine:
+
+```
+BootCurrent : 0006 (AetherOS)
+BootNext    : 0005 (Ubuntu, one-shot — any reboot returns to Ubuntu)
+BootOrder   : 0005,0002,0000,0003,0004,0001,0006   (Ubuntu first, AetherOS last)
+Marker      : absent (not persistent)
+stay flags  : none
+```
+
+Entering AetherOS again is `aether-boot-switch aether` from Ubuntu; nothing else
+is needed, and every failure path (panic, watchdog, unhealthy desktop, plain
+reboot) lands on Ubuntu.
