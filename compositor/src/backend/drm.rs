@@ -715,6 +715,13 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
     let outcome = drm.present(state, &frame);
     state.drm = Some(drm);
 
+    let empty = matches!(outcome, Ok(false));
+    let full = frame.damage_pixels >= 2_000_000;
+    if let Some(line) = state.note_present(empty, full, state.last_render_ms, std::time::Instant::now())
+    {
+        println!("{line}");
+    }
+
     match outcome {
         // Frame callbacks and markers wait for the page flip.
         Ok(true) => {
@@ -723,9 +730,12 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
                 drm.pending_since = Some(std::time::Instant::now());
             }
         }
-        // Empty frame: keep the output dirty so the next tick retries rather
-        // than dropping the update.
-        Ok(false) => state.damage_whole_output(),
+        // Nothing to draw (the damage tracker found no change). Answer the
+        // frame callbacks right away instead of re-damaging the whole output:
+        // the re-damage turned every idle keepalive and every callback-only
+        // frame into a full-screen repaint (130 ms at Minimal, ~1 s at Full),
+        // which is what made the pointer stall between updates.
+        Ok(false) => state.complete_frame(&frame),
         Err(err) => {
             eprintln!("aether-compositor: drm render: {err}");
             state.damage_whole_output();
@@ -1358,12 +1368,61 @@ fn on_vblank(state: &mut AetherCompositor) {
     }
 }
 
+/// Configure a pointer/touchpad as it appears on the seat.
+///
+/// libinput ships with **tap-to-click disabled**, and the Dell's touchpad is a
+/// clickpad whose surface has no separate buttons: before this, the desktop
+/// received motion (`AETHER_COMPOSITOR_POINTER`) and **zero** button events, so
+/// a tap never became a click and every dock tile and tray button looked dead
+/// (owner: "click does not work, only some UI is there but nothing work").
+/// Clickfinger is also set where supported: one finger = left, two = right,
+/// three = middle, so a clickpad does not depend on the old button areas.
+fn configure_pointer_device(device: &libinput::Device) {
+    let name = device.name().to_string();
+    let mut owned = device.clone();
+    if !owned.has_capability(libinput::DeviceCapability::Pointer) {
+        println!("AETHER_COMPOSITOR_INPUT_DEVICE: device={name} capability=none");
+        return;
+    }
+    let fingers = owned.config_tap_finger_count();
+    let accel_height = owned.config_accel_profile();
+    if fingers == 0 {
+        println!("AETHER_COMPOSITOR_INPUT_DEVICE: device={name} tap=unsupported");
+        return;
+    }
+    let tap = owned.config_tap_set_enabled(true).is_ok();
+    let drag = owned.config_tap_set_drag_enabled(true).is_ok();
+    let drag_lock = owned.config_tap_set_drag_lock_enabled(true).is_ok();
+    let mut click_method = "default";
+    if owned
+        .config_click_methods()
+        .contains(&libinput::ClickMethod::Clickfinger)
+        && owned
+            .config_click_set_method(libinput::ClickMethod::Clickfinger)
+            .is_ok()
+    {
+        click_method = "clickfinger";
+    }
+    let dwt = if owned.config_dwt_is_available() {
+        owned.config_dwt_set_enabled(true).is_ok()
+    } else {
+        false
+    };
+    println!(
+        "AETHER_COMPOSITOR_INPUT_TAP: device={name} tap={} fingers={fingers} drag={drag} drag_lock={drag_lock} click_method={click_method} dwt={dwt} accel={accel_height:?}",
+        if tap { "enabled" } else { "failed" }
+    );
+}
+
 /// Feed one libinput event into the Wayland seat.
 fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputInputBackend>) {
     let Some(seat) = state.seat.clone() else {
         return;
     };
     match event {
+        InputEvent::DeviceAdded { device } => {
+            configure_pointer_device(&device);
+        }
         InputEvent::Keyboard { event } => {
             let Some(keyboard) = seat.get_keyboard() else {
                 return;
@@ -1397,6 +1456,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             // `AETHER_COMPOSITOR_POINTER`.
             state.pointer_move_to(location, event.time_msec());
             state.damage_pointer();
+            state.note_motion();
         }
         InputEvent::PointerButton { event } => {
             let button = event.button_code();
@@ -1409,6 +1469,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
                     "released"
                 }
             );
+            state.note_button();
             // Forward the click and apply click-to-focus (chrome with
             // `keyboard_interactivity = none` is clicked without taking the
             // keyboard). Shared with the headless test hook.

@@ -276,9 +276,45 @@ impl PointerTarget {
     }
 }
 
+/// Rolling counters behind the 5-second present/input summary marker.
+///
+/// The owner reported a lagging pointer and dead clicks while every existing
+/// counter looked healthy (`frames=` counts frames, not *presented* frames, and
+/// nothing counted input). These counters make both measurable in one boot:
+/// how many frames actually reached the panel, how many were empty or full
+/// repaints, what they cost, and how much input arrived.
+#[derive(Debug)]
+pub struct PresentSummary {
+    since: Option<Instant>,
+    presents: u64,
+    empty: u64,
+    full: u64,
+    render_ms_sum: f64,
+    render_ms_max: f64,
+    motions: u64,
+    buttons: u64,
+}
+
+impl Default for PresentSummary {
+    fn default() -> Self {
+        Self {
+            since: None,
+            presents: 0,
+            empty: 0,
+            full: 0,
+            render_ms_sum: 0.0,
+            render_ms_max: 0.0,
+            motions: 0,
+            buttons: 0,
+        }
+    }
+}
+
 /// Compositor state shared between the Wayland dispatch handlers and the
 /// main loop.
 pub struct AetherCompositor {
+    /// Present/input counters for `AETHER_COMPOSITOR_PRESENT_SUMMARY`.
+    pub present_summary: PresentSummary,
     pub compositor: CompositorState,
     pub shm: ShmState,
     pub xdg_shell: XdgShellState,
@@ -519,6 +555,7 @@ impl AetherCompositor {
             inject_at: None,
             pointer_over: None,
             last_element_set: Vec::new(),
+            present_summary: PresentSummary::default(),
             cursor_source: None,
             last_render_ms: 0.0,
             tier_latched: false,
@@ -1014,6 +1051,65 @@ impl AetherCompositor {
             labels.len(),
             labels.join(",")
         );
+    }
+
+    /// Count one forwarded pointer motion (for the summary marker).
+    pub fn note_motion(&mut self) {
+        self.present_summary.motions += 1;
+    }
+
+    /// Count one forwarded pointer button event.
+    pub fn note_button(&mut self) {
+        self.present_summary.buttons += 1;
+    }
+
+    /// Account one presented frame and return the 5-second summary line when
+    /// the window elapsed.
+    ///
+    /// `empty` = the renderer found nothing to draw, `full` = the frame carried
+    /// whole-output damage (the expensive class), `render_ms` = the measured
+    /// backend time.
+    pub fn note_present(
+        &mut self,
+        empty: bool,
+        full: bool,
+        render_ms: f64,
+        now: Instant,
+    ) -> Option<String> {
+        let summary = &mut self.present_summary;
+        let since = *summary.since.get_or_insert(now);
+        summary.presents += 1;
+        if empty {
+            summary.empty += 1;
+        }
+        if full {
+            summary.full += 1;
+        }
+        summary.render_ms_sum += render_ms;
+        summary.render_ms_max = summary.render_ms_max.max(render_ms);
+        let window = now.duration_since(since).as_secs_f64();
+        if window < 5.0 {
+            return None;
+        }
+        let fps = summary.presents as f64 / window;
+        let average = summary.render_ms_sum / summary.presents.max(1) as f64;
+        let line = format!(
+            "AETHER_COMPOSITOR_PRESENT_SUMMARY: window_ms={} presents={} fps={:.1} empty={} full={} avg_render_ms={:.1} max_render_ms={:.1} motions={} buttons={}",
+            (window * 1000.0) as u64,
+            summary.presents,
+            fps,
+            summary.empty,
+            summary.full,
+            average,
+            summary.render_ms_max,
+            summary.motions,
+            summary.buttons
+        );
+        *summary = PresentSummary {
+            since: Some(now),
+            ..PresentSummary::default()
+        };
+        Some(line)
     }
 
     /// Record how long the backend actually took to build and render a frame.
