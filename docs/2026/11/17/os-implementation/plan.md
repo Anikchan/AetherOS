@@ -504,3 +504,31 @@ resume without duplication.
 - Next round: deploy, then a diagnostic boot **without** `stay` (BootNext one
   shot) so the failsafe can act, armed with the frame sequence; acceptance in
   `docs/2026/11/29/results/pointer-and-flashing.md` §8.
+
+### Dock contrast and click → launch proof (2026-11-30, shell session)
+
+- Owner on image `46310075408`: "Icons are quite pale, click does not work, only
+  some UI is there but nothing work." The compositor side of the click is the
+  missing `wl_pointer.button` (tap-to-click disabled in `libinput`); this
+  session owns the shell side.
+- **Dock tint**: `shell/ui/surfaces.slint` tinted a tile icon `Tokens.text-muted`
+  (#9AA4B2) whenever the app had not launched, so a fresh boot showed a greyed
+  out dock. The icon is now always `Tokens.text` (#F2F4F7); the running dot
+  stays the only status indicator; a tile with no launch target gets an
+  explicit `available: false` treatment (`Tokens.text-faint`, 50 % opacity)
+  instead of reusing "not running". Measured on the composed frame:
+  **luma 162 → 243**.
+- **Test that pins it**: `shell/tests/layer_pixels.rs` samples the first
+  not-running tile's icon box and requires `luma >= 200` (the old tint fails,
+  the new one passes; no other golden test pinned the tint).
+- **Click proof**: `shell/tests/pointer_click.rs` only asserted "active_app is
+  non-empty", which is true before the click — it now installs a recording
+  `Spawner` and requires `AETHER_SHELL_ACTIVATE: surface=dock item=<id>` and
+  exactly one `launch_argv(<id>)` start, plus a press+release with no
+  enter/motion (a touchpad tap). It passes with `shell/src/pointer.rs`
+  unchanged, so the router was already correct: press/release share the window
+  coordinates and the release hit test is live.
+- **Gates**: `cargo test -p aether-shell` 213 tests green, `cargo build
+  -p aether-shell` green. Evidence: `docs/2026/11/30/results/dock-contrast-and-click.md`.
+- Next: after the next flash, tap a dock tile on the Dell and grep the four
+  journal markers listed in that document (needs the device).

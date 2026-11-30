@@ -25,6 +25,9 @@ export struct AppEntry {
     name: string,
     icon: IconKind,
     running: bool,
+    // False only when the entry has no launch target at all: the dock dims it
+    // explicitly instead of reusing "not running" (2026-11-30 owner report).
+    available: bool,
     pinned: bool,
     badge: int,
 }
@@ -459,10 +462,15 @@ export component Dock inherits Rectangle {
                 background: ta.has-hover ? Tokens.hover : Tokens.surface-high.with-alpha(0.7);
                 border-width: root.focus-visible && root.focus-index == idx ? Tokens.focus-ring : 1px;
                 border-color: root.focus-visible && root.focus-index == idx ? Tokens.focus-ring-color : Tokens.divider;
+                // The icon is chrome, not status: a launchable app reads at full
+                // contrast whether or not it is running (the running dot below is
+                // the only status indicator). Dimming it while nothing has
+                // launched yet made the whole dock look disabled.
+                opacity: app.available ? 1.0 : 0.5;
                 Icon {
                     kind: app.icon;
                     size: 24px;
-                    tint: app.running ? Tokens.text : Tokens.text-muted;
+                    tint: app.available ? Tokens.text : Tokens.text-faint;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }

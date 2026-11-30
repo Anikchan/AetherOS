@@ -18,16 +18,36 @@
 //! One test function: the software-renderer platform is process-wide.
 
 use std::path::PathBuf;
+use std::rc::Rc;
 
 use aether_shell::config::SettingsStore;
 use aether_shell::host::plan;
 use aether_shell::paint::LayerPainter;
 use aether_shell::pointer::{PointerEvent, PointerKind, PointerRouter, BTN_LEFT};
 use aether_shell::services::{Battery, Services};
+use aether_shell::spawn::Spawner;
 use aether_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
+
+/// Shared recording spawner: the controller owns the `Box`, the test keeps the
+/// calls, so a dock click can be asserted as a launch request.
+#[derive(Default, Clone)]
+struct RecordingSpawner(Rc<std::cell::RefCell<Vec<Vec<String>>>>);
+
+impl RecordingSpawner {
+    fn calls(&self) -> Vec<Vec<String>> {
+        self.0.borrow().clone()
+    }
+}
+
+impl Spawner for RecordingSpawner {
+    fn spawn(&self, argv: &[String]) -> Result<(), String> {
+        self.0.borrow_mut().push(argv.to_vec());
+        Ok(())
+    }
+}
 
 impl Services for QuietServices {
     fn set_wifi(&mut self, _on: bool) -> Result<(), String> {
@@ -84,6 +104,10 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         Box::new(QuietServices),
         SettingsStore::new(root.clone()),
     );
+    // Recorded launch seam: a dock click must end as a start request, which is
+    // the outcome the owner sees (the app window opens), not just a state flip.
+    let spawner = RecordingSpawner::default();
+    controller.set_spawner(Box::new(spawner.clone()));
     // Paints once, which lays the scene out so the items can be hit-tested.
     let _painter = LayerPainter::new(controller.ui(), (1920, 1080), 1).expect("layer-host scene");
 
@@ -154,12 +178,61 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // ["Files","Terminal","Browser","AetherPad","Firefox Web Browser"]).
     // Pinning an id here tests the platform, not the wiring.
     let state = controller.state();
-    let dock = state.dock_apps();
+    let dock: Vec<String> = state
+        .dock_apps()
+        .iter()
+        .map(|app| app.name.clone())
+        .collect();
     let activated = state.active_app.clone();
+    let tile_id = state
+        .dock_apps()
+        .first()
+        .map(|app| app.id.clone())
+        .expect("tile 0 is a dock app");
+    drop(state);
+
+    // The outcome, not just the state: the click ran the dock handler (the
+    // journal marker the host greps) and asked for exactly one process start.
+    let marker = format!("AETHER_SHELL_ACTIVATE: surface=dock item={tile_id}");
     assert!(
-        !activated.is_empty(),
-        "the dock click activated an app (dock = {:?})",
-        dock.iter().map(|app| app.name.clone()).collect::<Vec<_>>()
+        controller.log.borrow().iter().any(|line| *line == marker),
+        "the dock click ran the dock handler: {:?}",
+        controller.log.borrow()
+    );
+    let expected = controller
+        .launch_argv(&tile_id)
+        .expect("the dock tile has a launch target");
+    assert_eq!(
+        spawner.calls(),
+        vec![expected.clone()],
+        "the dock click asked the shell to start the tile's app (tile = {tile_id})"
+    );
+
+    // A touchpad tap produces press + release with no motion at all, so the
+    // first thing the shell may see on a tile is a press. A router that never
+    // saw `enter` or `motion` must still land the click at the press position.
+    let mut tap = PointerRouter::new();
+    for kind in [PointerKind::Press(BTN_LEFT), PointerKind::Release(BTN_LEFT)] {
+        tap.route(
+            controller.ui(),
+            PointerEvent {
+                surface: "aether-shell-dock",
+                local: DOCK_TILE_0,
+                placement,
+                kind,
+            },
+        );
+    }
+    assert_eq!(
+        spawner.calls(),
+        vec![expected.clone(), expected],
+        "a tap with no hover first is still a launch request (tile = {tile_id})"
+    );
+
+    assert_eq!(
+        activated,
+        dock.first().cloned().unwrap_or_default(),
+        "the dock click activated the clicked tile's app (dock = {dock:?})"
     );
     assert_eq!(
         router.current().map(|(surface, _)| surface),

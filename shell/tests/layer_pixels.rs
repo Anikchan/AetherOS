@@ -91,6 +91,39 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     assert_eq!(painter.frames(), 1, "the host paints a first frame");
     assert_eq!(painter.size(), (1920, 1080));
 
+    // Dock icon contrast (2026-11-30 owner report: "icons are quite pale"). At
+    // boot most dock tiles have not launched, and the tile used to draw its icon
+    // with `Tokens.text-muted` (#9AA4B2) instead of `Tokens.text` (#F2F4F7), so
+    // the dock read as disabled. Sample the first *not running* tile: the dock
+    // sits at (600,1016) in the composed window, tile i's 24 px icon box is
+    // centred at window (861 + 66·i, 1048) (56 px tile + 10 px gap).
+    let (icon_index, icon_name) = {
+        let state = controller.state();
+        state
+            .dock_apps()
+            .iter()
+            .enumerate()
+            .find(|(_, app)| !app.running)
+            .map(|(index, app)| (index, app.name.clone()))
+            .expect("a dock tile that has not launched yet")
+    };
+    let icon_x = 861 + 66 * icon_index as usize;
+    let mut brightest = 0u32;
+    for y in 1036..1060usize {
+        for x in (icon_x - 12)..(icon_x + 12) {
+            let pixel = painter.pixels()[y * 1920 + x];
+            let luma = (299 * pixel.red as u32 + 587 * pixel.green as u32 + 114 * pixel.blue as u32)
+                / 1000;
+            brightest = brightest.max(luma);
+        }
+    }
+    println!("dock tile {icon_index} ({icon_name}, not running): brightest icon luma {brightest}");
+    assert!(
+        brightest >= 200,
+        "a not-running dock icon paints at Tokens.text contrast (tile {icon_index} \
+         {icon_name}: brightest luma {brightest}; text-muted #9AA4B2 tops out around 163)"
+    );
+
     // Nothing changed: no repaint, no commits (the "no busy loop" contract).
     assert!(
         !painter.paint(controller.ui()).expect("paint"),

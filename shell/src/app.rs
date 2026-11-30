@@ -651,6 +651,7 @@ impl ShellController {
                 name: app.name.clone().into(),
                 icon: app.icon,
                 running: app.running,
+                available: !app.exec.trim().is_empty(),
                 pinned: app.pinned,
                 badge: app.badge as i32,
             })
