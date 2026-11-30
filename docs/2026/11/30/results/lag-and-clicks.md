@@ -103,3 +103,47 @@ successful run shows `AETHER_COMPOSITOR_POINTER … event=enter`, the shell's
 `AETHER_SHELL_POINTER … state=press|release`, and the launch marker. It proves
 everything except libinput's own tap translation, which needs one physical tap
 (or `libinput debug-events` on tty2).
+
+## 6. First flash of the click fix: `DeviceAdded` never fired
+
+Image `b20e0067` (build `46478073248`) booted, and the device had **no**
+`AETHER_COMPOSITOR_INPUT_TAP` and no `AETHER_COMPOSITOR_INPUT_DEVICE` line —
+only `AETHER_COMPOSITOR_INPUT: backend=libinput seat=seat0`. So
+`InputEvent::DeviceAdded` never reached the compositor, the touchpad kept
+libinput's tap default (disabled), and a physical tap still produced nothing.
+
+Fix: drain the libinput context immediately after `udev_assign_seat` —
+libinput queues one device-added event per existing device at assignment — and
+configure each pointer there (`configure_seat_devices`). The `DeviceAdded` arm
+stays for hotplug. Marker: `AETHER_COMPOSITOR_INPUT_DEVICES: configured=<n>`
+plus one `INPUT_TAP`/`INPUT_DEVICE` line per device.
+
+## 7. Empty frames were still expensive
+
+`AETHER_COMPOSITOR_PRESENT_SUMMARY` from the same boot:
+
+```
+window_ms=6019 presents=3 fps=0.5 empty=3 full=0 avg_render_ms=117.1 max_render_ms=117.1 motions=0 buttons=0
+```
+
+Every one of those three frames was an idle keepalive with **nothing to draw**,
+and each still cost **117 ms**: `present_empty` built the elements and ran the
+frost chain, and an empty damage list means *whole surface* to the frost model,
+so the menu bar and dock were re-frosted in full for frames that never produced
+a pixel.
+
+Fix: a callback-only frame answers its `wl_surface.frame` callbacks directly
+(`complete_frame`) without touching the renderer, and is counted as an empty
+zero-cost present. A truly idle desktop now costs no rendering at all.
+
+## 8. The injected click missed because the dock was not mapped yet
+
+`AETHER_COMPOSITOR_POINTER_INJECTION: backend=drm x=860 y=1050 button=1` fired,
+but the shell never logged `state=press`: the injection ran at the first *mapped*
+frame, which is the wallpaper — at that moment `(860,1050)` had no surface, so
+`wl_pointer.button` went to nobody.
+
+Fix: the action is delayed (`AETHER_COMPOSITOR_INJECT_POINTER_AFTER`, default
+6 s) so the dock is up, and pointer motion/button counters moved into
+`pointer_move_to`/`pointer_button_at` so injected and physical events both show
+up in the summary.
