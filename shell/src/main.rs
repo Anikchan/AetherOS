@@ -44,9 +44,11 @@ fn usage() {
          \x20 aether-shell --host-check <log|->    verify the layer-shell host contract\n\
          \x20 aether-shell --host-plan             print the layer-surface request plan\n\
          \x20 aether-shell --connect [--hold-ms <ms>] [--frames-out <dir>] [--act <panel>]\n\
+         \x20                            [--journal <compositor.log>]\n\
          \x20                                    paint the layer surfaces on $WAYLAND_DISPLAY\n\
          \x20                                    (reconnects with bounded backoff, keeps an\n\
-         \x20                                    idle desktop committing for the watchdog)\n\
+         \x20                                    idle desktop committing for the watchdog;\n\
+         \x20                                    --journal feeds the right-click markers)\n\
          \x20 aether-shell --keymap <layout> [variant]\n\
          \x20                                    run the shell with this XKB layout instead of\n\
          \x20                                    AETHER_SHELL_KEYMAP / /etc/default/keyboard\n\
@@ -90,6 +92,24 @@ fn flag(args: &[String], name: &str) -> Option<String> {
         }
     }
     value
+}
+
+/// The compositor journal the `--connect` host follows for right-click markers
+/// (`--journal`, then `AETHER_COMPOSITOR_LOG`, then the image's `LogsDirectory`
+/// path and the historical one).
+fn context_journal_path(args: &[String]) -> PathBuf {
+    if let Some(path) = flag(args, "--journal") {
+        return PathBuf::from(path);
+    }
+    if let Some(path) = std::env::var_os("AETHER_COMPOSITOR_LOG") {
+        return PathBuf::from(path);
+    }
+    for candidate in ["/var/log/aether/compositor.log", DEFAULT_JOURNAL] {
+        if PathBuf::from(candidate).exists() {
+            return PathBuf::from(candidate);
+        }
+    }
+    PathBuf::from("/var/log/aether/compositor.log")
 }
 
 /// Read a log path, or stdin for `-`.
@@ -287,6 +307,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Which layout the session is about to translate keys with, logged
             // once before the first `AETHER_SHELL_KEY` can appear.
             aether_shell::keys::init_keymap();
+            // Right clicks on app windows never arrive on the shell's own
+            // `wl_pointer` (the compositor forwards them to the app), so the
+            // compositor publishes `AETHER_COMPOSITOR_CONTEXT` in its journal
+            // and the host follows it, exactly like the interactive host.
+            let context_journal = context_journal_path(&args);
             aether_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
@@ -306,6 +331,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 let started = std::time::Instant::now();
                 let session = (|| -> Result<_, String> {
                     let mut host = LayerHost::connect()?;
+                    host.watch_journal(Box::new(FileJournal::new(&context_journal)));
                     host.set_frames_out(frames_out.clone());
                     host.create_surfaces(controller.a11y().text_scale)?;
                     let stats = host.run(

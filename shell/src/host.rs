@@ -68,6 +68,9 @@ pub struct HostRequest {
     pub exclusive_zone: i32,
     /// Margin from the anchored edges, in logical pixels.
     pub margin_top: i32,
+    /// Left margin: a context menu is anchored top+left with this margin at the
+    /// pointer's x (layer-shell allows a margin on every anchored edge).
+    pub margin_left: i32,
     /// `zwlr_layer_surface_v1.keyboard_interactivity` value.
     pub keyboard_interactivity: u32,
     /// Created on demand (the full-screen overlays), so a boot journal is not
@@ -100,6 +103,7 @@ impl HostRequest {
             height: spec.height,
             exclusive_zone: spec.exclusive_zone,
             margin_top: spec.margin_top,
+            margin_left: 0,
             keyboard_interactivity: match spec.keyboard {
                 Keyboard::None => KEYBOARD_NONE,
                 Keyboard::Exclusive => KEYBOARD_EXCLUSIVE,
@@ -140,7 +144,7 @@ impl HostRequest {
     pub fn placement(&self, output: (i32, i32)) -> (i32, i32) {
         let (width, height) = self.negotiate(output);
         let x = if self.anchors & ANCHOR_LEFT != 0 {
-            0
+            self.margin_left
         } else if self.anchors & ANCHOR_RIGHT != 0 {
             output.0 - width
         } else {

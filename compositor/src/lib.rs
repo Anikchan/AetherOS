@@ -389,10 +389,21 @@ pub struct AetherCompositor {
     /// `AETHER_COMPOSITOR_LAYER_DAMAGE`, so the marker is printed once per
     /// placement instead of once per committed frame.
     reported_layer_placement: HashMap<ObjectId, Rect>,
-    /// Layer surfaces that have already committed a buffer, so the keyboard
-    /// grant for `exclusive`/`on_demand` happens once per map and not on every
-    /// frame the client draws.
+    /// Layer surfaces that currently have a committed buffer, so the keyboard
+    /// grant happens on the *map* transition (first commit after a detach) and
+    /// not on every frame the client draws.
     mapped_layer_surfaces: HashSet<ObjectId>,
+    /// Toplevels that have mapped (first buffer) but not been given the
+    /// keyboard yet. Focus is granted from the commit handler, once the client
+    /// has a real window on screen, instead of when `get_toplevel` arrives.
+    pending_toplevel_focus: HashSet<ObjectId>,
+    /// The last toplevel that held the keyboard. When an `exclusive` layer
+    /// surface (launcher, settings, overview, lock) unmaps, the keyboard goes
+    /// back here instead of staying on a surface the user can no longer see.
+    focus_return: Option<WlSurface>,
+    /// Test-only pacing for injected keys: one key every N ms. Unset keeps the
+    /// device cadence (one key per frame interval).
+    inject_key_interval: Option<Duration>,
     /// P3-T04 window-management model: floating/snap/tile + workspaces.
     /// Layer surfaces (shell chrome) are deliberately *not* managed here.
     pub wm: WorkspaceManager,
@@ -568,6 +579,9 @@ impl AetherCompositor {
             scaled_surfaces: HashSet::new(),
             reported_layer_placement: HashMap::new(),
             mapped_layer_surfaces: HashSet::new(),
+            pending_toplevel_focus: HashSet::new(),
+            focus_return: None,
+            inject_key_interval: None,
             // Replaced with the primary output's logical size once outputs are
             // added below.
             wm: WorkspaceManager::new(0, 0),
@@ -1480,25 +1494,25 @@ impl AetherCompositor {
         }
     }
 
-    /// Give the keyboard to a layer surface that asked for it, once, when it
-    /// maps (first commit with a buffer).
+    /// Give the keyboard to a layer surface that asked for it, when it maps.
     ///
     /// `zwlr_layer_surface_v1` keyboard interactivity is the client's request,
     /// not an action: smithay never assigns focus for layer surfaces, so the
     /// compositor has to. Policy:
     ///
-    /// - `exclusive` takes the keyboard unconditionally (launcher overlays);
+    /// - `exclusive` takes the keyboard whenever it maps (launcher overlays);
     /// - `on_demand` takes it only when nothing else holds it, so an
     ///   always-mapped panel can never steal typing from a focused toplevel;
     /// - `none` never takes it.
     ///
-    /// Focus changes are reported by [`SeatHandler::focus_changed`], which adds
-    /// the interactivity and namespace, e.g.
-    /// `AETHER_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=aether-shell-launcher`.
+    /// The grant happens on the map *transition* (first buffer after a detach),
+    /// so re-opening the start menu takes the keyboard again — but a repaint
+    /// frame of an already mapped panel never re-grabs it from the app.
+    ///
+    /// When an `exclusive` surface unmaps it hands the keyboard back to the
+    /// last focused toplevel (`reason=return`): a closed overlay must not keep
+    /// swallowing typing (owner: "terminal opened but no typing happened").
     fn update_layer_focus(&mut self, surface: &WlSurface, has_buffer: bool) {
-        if !has_buffer {
-            return;
-        }
         if !self
             .layer_surfaces
             .iter()
@@ -1506,11 +1520,22 @@ impl AetherCompositor {
         {
             return;
         }
-        // Only on the first commit that draws the surface: later frames must not
-        // re-grab the keyboard from whatever the user focused.
-        if !self.mapped_layer_surfaces.insert(surface.id()) {
+        let was_mapped = self.mapped_layer_surfaces.contains(&surface.id());
+        if !has_buffer {
+            if was_mapped {
+                self.mapped_layer_surfaces.remove(&surface.id());
+                let interactivity = layer_interactivity(surface);
+                if interactivity == KeyboardInteractivity::Exclusive {
+                    self.return_focus_from_layer(surface);
+                }
+            }
             return;
         }
+        if was_mapped {
+            // A repaint of an already mapped panel: never re-grab the keyboard.
+            return;
+        }
+        self.mapped_layer_surfaces.insert(surface.id());
         let interactivity = layer_interactivity(surface);
         let Some(seat) = self.seat.clone() else {
             return;
@@ -1525,9 +1550,87 @@ impl AetherCompositor {
             KeyboardInteractivity::None => false,
         };
         if take {
-            let serial = self.serials.next_serial();
-            keyboard.set_focus(self, Some(surface.clone()), serial);
+            self.focus_surface(surface, "layer");
         }
+    }
+
+    /// Give `surface` the keyboard and log the decision.
+    ///
+    /// `reason` is `new-toplevel` (the first mapped buffer of a window),
+    /// `click` (click-to-focus), `layer` (an `exclusive`/`on_demand` layer
+    /// surface) or `return` (the keyboard handed back when an overlay closed).
+    /// A toplevel is remembered so [`Self::return_focus_from_layer`] can hand
+    /// the keyboard back to it later. Prints
+    /// `AETHER_COMPOSITOR_FOCUS: surface=<label> reason=<reason>`.
+    pub(crate) fn focus_surface(&mut self, surface: &WlSurface, reason: &str) {
+        let Some(seat) = self.seat.clone() else {
+            return;
+        };
+        let Some(keyboard) = seat.get_keyboard() else {
+            return;
+        };
+        if self.is_toplevel_surface(surface) {
+            self.focus_return = Some(surface.clone());
+        }
+        let serial = self.serials.next_serial();
+        keyboard.set_focus(self, Some(surface.clone()), serial);
+        println!(
+            "AETHER_COMPOSITOR_FOCUS: surface={} reason={reason}",
+            self.surface_label(surface)
+        );
+    }
+
+    fn is_toplevel_surface(&self, surface: &WlSurface) -> bool {
+        self.toplevels
+            .iter()
+            .any(|toplevel| toplevel.wl_surface() == surface)
+    }
+
+    /// Hand the keyboard back after an `exclusive` layer surface unmapped.
+    ///
+    /// Goes to the last focused toplevel when it is still mapped, otherwise to
+    /// the topmost mapped toplevel on the active workspace, otherwise nowhere.
+    fn return_focus_from_layer(&mut self, layer: &WlSurface) {
+        // Only if the layer still holds the keyboard: a click may already have
+        // moved it to an app window in the meantime.
+        let Some(seat) = self.seat.clone() else {
+            return;
+        };
+        let Some(keyboard) = seat.get_keyboard() else {
+            return;
+        };
+        if keyboard.current_focus().as_ref() != Some(layer) {
+            self.focus_return = None;
+            return;
+        }
+        let remembered = self.focus_return.take().filter(|surface| {
+            surface.is_alive() && surface_has_buffer(surface) && self.is_toplevel_surface(surface)
+        });
+        let target = remembered.or_else(|| {
+            self.toplevels
+                .iter()
+                .rev()
+                .map(|toplevel| toplevel.wl_surface().clone())
+                .find(|surface| surface.is_alive() && surface_has_buffer(surface))
+        });
+        match target {
+            Some(surface) => self.focus_surface(&surface, "return"),
+            None => self.focus_none("return"),
+        }
+    }
+
+    /// Clear the keyboard focus and log it (`surface=none`).
+    pub(crate) fn focus_none(&mut self, reason: &str) {
+        let Some(seat) = self.seat.clone() else {
+            return;
+        };
+        let Some(keyboard) = seat.get_keyboard() else {
+            return;
+        };
+        let serial = self.serials.next_serial();
+        keyboard.set_focus(self, None, serial);
+        self.focus_return = None;
+        println!("AETHER_COMPOSITOR_FOCUS: surface=none reason={reason}");
     }
 
     /// The surface under a pointer position (output logical coordinates).
@@ -1593,6 +1696,37 @@ impl AetherCompositor {
                 });
             }
         }
+
+        // The desktop itself: a Background/Bottom layer surface (the shell's
+        // wallpaper) is below the windows, so it is only consulted after them.
+        // Without this a click on empty desktop space had no target at all, and
+        // the shell could never see it (a desktop context menu or a click to
+        // dismiss an open menu). `keyboard_interactivity` is `none`, so this
+        // never takes focus.
+        for entry in self
+            .layer_surfaces
+            .iter()
+            .rev()
+            .filter(|entry| matches!(entry.layer, Layer::Background | Layer::Bottom))
+        {
+            if !surface_has_buffer(&entry.surface.wl_surface()) {
+                continue;
+            }
+            let Some(rect) = self.layer_surface_rect(entry) else {
+                continue;
+            };
+            if point.0 >= rect.x
+                && point.0 < rect.x + rect.w
+                && point.1 >= rect.y
+                && point.1 < rect.y + rect.h
+            {
+                return Some(PointerTarget {
+                    label: entry.namespace.clone(),
+                    surface: entry.surface.wl_surface().clone(),
+                    origin: Point::from((rect.x as f64, rect.y as f64)),
+                });
+            }
+        }
         None
     }
 
@@ -1652,7 +1786,9 @@ impl AetherCompositor {
     ///
     /// A layer surface with `keyboard_interactivity = none` (a dock, the menu
     /// bar) is clicked without taking the keyboard: clicking chrome must never
-    /// stop the focused application from receiving keys.
+    /// stop the focused application from receiving keys. `on_demand` panels
+    /// (the notification column, the control centre) are chrome too — they have
+    /// no text entry — so only an `exclusive` overlay takes typing on a click.
     pub fn pointer_button_at(&mut self, button: u32, pressed: bool, time: u32) {
         self.note_button();
         let location = self.pointer_location;
@@ -1665,18 +1801,21 @@ impl AetherCompositor {
         };
         let serial = self.serials.next_serial();
         if pressed {
-            if let (Some(keyboard), Some(target)) = (seat.get_keyboard(), target.as_ref()) {
+            if let Some(target) = target.as_ref() {
                 let is_layer = self
                     .layer_surfaces
                     .iter()
                     .any(|entry| entry.surface.wl_surface() == &target.surface);
-                let takes_focus = !is_layer
-                    || !matches!(
+                let takes_focus = if is_layer {
+                    matches!(
                         layer_interactivity(&target.surface),
-                        KeyboardInteractivity::None
-                    );
+                        KeyboardInteractivity::Exclusive
+                    )
+                } else {
+                    true
+                };
                 if takes_focus {
-                    keyboard.set_focus(self, Some(target.surface.clone()), serial);
+                    self.focus_surface(&target.surface, "click");
                 }
             }
         }
@@ -1702,7 +1841,44 @@ impl AetherCompositor {
                 local.x.round() as i32,
                 local.y.round() as i32
             );
+            // A context click (right button) is published for the shell, which
+            // owns the menu and paints it in its own `aether-shell-context`
+            // layer surface. The click is still forwarded to the surface above
+            // (the app decides what its own right click means).
+            if pressed && is_context_button(button) {
+                if let Some(kind) = self.context_target(&target) {
+                    println!(
+                        "AETHER_COMPOSITOR_CONTEXT: target={kind} x={} y={} surface={}",
+                        location.x.round() as i32,
+                        location.y.round() as i32,
+                        target.label
+                    );
+                }
+            }
         }
+    }
+
+    /// Which context menu a click on `target` should open, or `None` for chrome
+    /// that has no menu (the menu bar). `window-*` labels are managed
+    /// toplevels; the dock has one; a Background/Bottom surface is the desktop.
+    fn context_target(&self, target: &PointerTarget) -> Option<&'static str> {
+        if target.label.starts_with("window-") {
+            return Some("window");
+        }
+        if let Some(entry) = self
+            .layer_surfaces
+            .iter()
+            .find(|entry| entry.namespace == target.label)
+        {
+            return match entry.layer {
+                Layer::Background | Layer::Bottom => Some("desktop"),
+                Layer::Top | Layer::Overlay if entry.namespace == "aether-shell-dock" => {
+                    Some("dock")
+                }
+                _ => None,
+            };
+        }
+        None
     }
 
     /// Release the buffer a surface presented in an earlier frame, once a newer
@@ -1869,7 +2045,13 @@ impl AetherCompositor {
         // land before the keys that are meant for the clicked surface.
         if !self.inject_pointers.is_empty() {
             let action = self.inject_pointers.remove(0);
-            self.inject_at = Some(now + Duration::from_millis(400));
+            let spacing = std::env::var(inject::INJECT_POINTER_INTERVAL_ENV)
+                .ok()
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .filter(|millis| *millis > 0)
+                .map(Duration::from_millis)
+                .unwrap_or_else(|| Duration::from_millis(400));
+            self.inject_at = Some(now + spacing);
             let time = self.started.elapsed().as_millis() as u32;
             self.pointer_move_to(Point::from((action.x as f64, action.y as f64)), time);
             if let Some(button) = action.button {
@@ -1902,7 +2084,9 @@ impl AetherCompositor {
             return;
         };
         let evdev = self.inject_keys.remove(0);
-        self.inject_at = Some(now + self.frames.interval());
+        // One key per frame is the device cadence; a test that must move focus
+        // between two keys sets `AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS`.
+        self.inject_at = Some(now + self.inject_key_interval());
         // The seat takes XKB keycodes (evdev + 8) while smithay's `wl_keyboard`
         // forwards `keycode - 8`, so the client sees the evdev value the
         // environment variable lists.
@@ -1936,6 +2120,13 @@ impl AetherCompositor {
         );
     }
 
+    /// Pacing for injected keys: the device cadence (one per frame interval)
+    /// unless a test asked for a delay between keys.
+    fn inject_key_interval(&self) -> Duration {
+        self.inject_key_interval
+            .unwrap_or_else(|| self.frames.interval())
+    }
+
     /// Test-only, headless: read the injection variables, create the seat the
     /// headless backend does not have, and queue the actions.
     ///
@@ -1948,6 +2139,11 @@ impl AetherCompositor {
     pub fn enable_headless_input(&mut self, dh: &DisplayHandle) {
         let keys_value = std::env::var(inject::INJECT_KEYS_ENV).ok();
         let pointer_value = std::env::var(inject::INJECT_POINTER_ENV).ok();
+        self.inject_key_interval = std::env::var(inject::INJECT_KEY_INTERVAL_ENV)
+            .ok()
+            .and_then(|value| value.trim().parse::<u64>().ok())
+            .filter(|millis| *millis > 0)
+            .map(Duration::from_millis);
         if keys_value.is_none() && pointer_value.is_none() {
             return;
         }
@@ -1963,9 +2159,12 @@ impl AetherCompositor {
                 );
             }
         }
-        let pointer = pointer_value.as_deref().and_then(inject::parse_pointer);
+        let actions = pointer_value
+            .as_deref()
+            .map(inject::parse_pointer_list)
+            .unwrap_or_default();
         if let Some(value) = pointer_value.as_deref() {
-            if pointer.is_none() {
+            if actions.is_empty() {
                 eprintln!(
                     "aether-compositor: {}={value} is not a usable x=..,y=..[,button=..]; \
                      pointer injection disabled",
@@ -1973,7 +2172,7 @@ impl AetherCompositor {
                 );
             }
         }
-        if keys.is_empty() && pointer.is_none() {
+        if keys.is_empty() && actions.is_empty() {
             return;
         }
         if self.seat.is_none() {
@@ -2002,17 +2201,28 @@ impl AetherCompositor {
             );
             self.inject_keys = keys;
         }
-        if let Some(pointer) = pointer {
-            println!(
-                "AETHER_COMPOSITOR_POINTER_INJECTION: backend=headless x={} y={} button={}",
-                pointer.x,
-                pointer.y,
-                pointer
-                    .button
-                    .map(|button| button.to_string())
-                    .unwrap_or_else(|| "none".to_string())
-            );
-            self.inject_pointer = Some(pointer);
+        if !actions.is_empty() {
+            for pointer in &actions {
+                println!(
+                    "AETHER_COMPOSITOR_POINTER_INJECTION: backend=headless x={} y={} button={}",
+                    pointer.x,
+                    pointer.y,
+                    pointer
+                        .button
+                        .map(|button| button.to_string())
+                        .unwrap_or_else(|| "none".to_string())
+                );
+            }
+            // The same `AFTER` pacing the DRM hook uses. The headless default
+            // stays 0 (the client's first mapped surface is the one under the
+            // pointer, which is the existing socket-test contract); a test that
+            // boots a full desktop sets it so the dock exists first.
+            let after = std::env::var("AETHER_COMPOSITOR_INJECT_POINTER_AFTER")
+                .ok()
+                .and_then(|value| value.trim().parse::<u64>().ok())
+                .unwrap_or(0);
+            self.inject_at = Some(Instant::now() + Duration::from_secs(after));
+            self.inject_pointers = actions;
         }
     }
 
@@ -2037,17 +2247,7 @@ impl AetherCompositor {
         }?;
         let output_size = self.logical_size(output);
         let size = layer_surface_size(&cached, output_size);
-        let anchors = (
-            cached.anchor.contains(Anchor::LEFT),
-            cached.anchor.contains(Anchor::RIGHT),
-            cached.anchor.contains(Anchor::TOP),
-            cached.anchor.contains(Anchor::BOTTOM),
-        );
-        let (x, y) = backend::layer_location(
-            anchors,
-            (size.w, size.h),
-            (output_size.w, output_size.h),
-        );
+        let (x, y) = layer_placement(&cached, (size.w, size.h), (output_size.w, output_size.h));
         Some(Rect {
             x,
             y,
@@ -2495,6 +2695,45 @@ pub(crate) fn layer_surface_size(
     Size::from((width.max(1), height.max(1)))
 }
 
+/// Where a layer surface is placed on its output, margins included.
+///
+/// `backend::layer_location` pins the surface to its anchored edge; the
+/// layer-shell margin then pushes it away from that edge. A stretched axis
+/// already had its margins subtracted from the size, so its origin is the
+/// margin itself. A context menu is a `TOP|LEFT` surface with a top and left
+/// margin at the pointer, and the menu-bar dropdown is `TOP|LEFT` with a top
+/// margin under the bar — both need this to land where the shell drew them.
+pub(crate) fn layer_placement(
+    cached: &LayerSurfaceCachedState,
+    size: (i32, i32),
+    output: (i32, i32),
+) -> (i32, i32) {
+    let left = cached.anchor.contains(Anchor::LEFT);
+    let right = cached.anchor.contains(Anchor::RIGHT);
+    let top = cached.anchor.contains(Anchor::TOP);
+    let bottom = cached.anchor.contains(Anchor::BOTTOM);
+    let (base_x, base_y) = backend::layer_location((left, right, top, bottom), size, output);
+    let x = if left && right {
+        cached.margin.left
+    } else if left {
+        base_x + cached.margin.left
+    } else if right {
+        base_x - cached.margin.right
+    } else {
+        base_x
+    };
+    let y = if top && bottom {
+        cached.margin.top
+    } else if top {
+        base_y + cached.margin.top
+    } else if bottom {
+        base_y - cached.margin.bottom
+    } else {
+        base_y
+    };
+    (x.max(0), y.max(0))
+}
+
 // Delegate protocol dispatching.
 delegate_compositor!(AetherCompositor);
 delegate_shm!(AetherCompositor);
@@ -2598,6 +2837,14 @@ impl CompositorHandler for AetherCompositor {
         // `keyboard_interactivity`); smithay never assigns focus for layer
         // surfaces, so the compositor does it on the first mapped commit.
         self.update_layer_focus(surface, has_buffer);
+
+        // A toplevel takes the keyboard on its first mapped buffer, not when
+        // `get_toplevel` arrived: a winit/Slint client can drop an `enter` that
+        // it receives before the window exists ("terminal opened but no typing
+        // happened", 2026-12-01).
+        if has_buffer && self.pending_toplevel_focus.remove(&surface.id()) {
+            self.focus_surface(surface, "new-toplevel");
+        }
 
         self.configure_layer_surface(surface);
 
@@ -2803,16 +3050,47 @@ impl XdgShellHandler for AetherCompositor {
         self.configure_toplevel(index, rect);
         self.update_scanout();
 
-        // P3-T09: give a newly mapped window the keyboard so typing works as
-        // soon as it appears. The headless backend has no seat, so this is a
-        // no-op there.
-        if let Some(keyboard) = self.seat.as_ref().and_then(|seat| seat.get_keyboard()) {
-            let serial = self.serials.next_serial();
-            keyboard.set_focus(self, Some(wl_surface), serial);
-        }
+        // A new window takes the keyboard only once it has mapped (first buffer
+        // commit): smithay sends `wl_keyboard.enter` immediately, and a client
+        // that has not mapped its window yet (winit/Slint) can drop it, which
+        // would leave the window permanently unable to type. The commit handler
+        // grants it and logs `reason=new-toplevel`.
+        self.pending_toplevel_focus.insert(wl_surface.id());
     }
 
     fn new_popup(&mut self, _surface: PopupSurface, _positioner: PositionerState) {}
+
+    /// A toplevel went away: forget a pending focus grant, and if it held the
+    /// keyboard hand it to the newest mapped window (or clear it) instead of
+    /// leaving typing pointed at a dead surface.
+    fn toplevel_destroyed(&mut self, surface: ToplevelSurface) {
+        let wl_surface = surface.wl_surface();
+        self.pending_toplevel_focus.remove(&wl_surface.id());
+        if self.focus_return.as_ref() == Some(wl_surface) {
+            self.focus_return = None;
+            if self
+                .seat
+                .as_ref()
+                .and_then(|seat| seat.get_keyboard())
+                .map(|keyboard| keyboard.current_focus().as_ref() == Some(wl_surface))
+                .unwrap_or(false)
+            {
+                match self
+                    .toplevels
+                    .iter()
+                    .rev()
+                    .map(|toplevel| toplevel.wl_surface().clone())
+                    .find(|candidate| {
+                        candidate != wl_surface
+                            && candidate.is_alive()
+                            && surface_has_buffer(candidate)
+                    }) {
+                    Some(next) => self.focus_surface(&next, "return"),
+                    None => self.focus_none("return"),
+                }
+            }
+        }
+    }
 
     fn grab(&mut self, _surface: PopupSurface, _seat: WlSeat, _serial: Serial) {}
 
@@ -2874,6 +3152,16 @@ impl WlrLayerShellHandler for AetherCompositor {
         self.shell_watchdog.arm(Instant::now());
         // P3-T07: a Top/Overlay surface blocks direct scanout from now on.
         self.update_scanout();
+    }
+
+    /// A layer surface went away: drop its mapped state and, if it was holding
+    /// an exclusive keyboard grab, hand the keyboard back to the app window.
+    fn layer_destroyed(&mut self, surface: LayerSurface) {
+        let wl_surface = surface.wl_surface().clone();
+        self.mapped_layer_surfaces.remove(&wl_surface.id());
+        if layer_interactivity(&wl_surface) == KeyboardInteractivity::Exclusive {
+            self.return_focus_from_layer(&wl_surface);
+        }
     }
 }
 
@@ -3312,7 +3600,13 @@ fn run_headless() -> Result<(), String> {
 // globals for display pointer and timed_out
 static DISPLAY_PTR: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Read a layer surface's requested keyboard interactivity.
+/// Whether a `wl_pointer.button` code is the right button. The protocol carries
+/// `BTN_RIGHT` (0x111); test hooks and X11-style tools pass `3`.
+pub(crate) fn is_context_button(button: u32) -> bool {
+    matches!(button, 0x111 | 3)
+}
+
+/// A layer surface's requested keyboard interactivity.
 ///
 /// Kept as a free function so [`SeatHandler::focus_changed`] and
 /// `update_layer_focus` read the same (committed) state.

@@ -45,6 +45,7 @@ pub mod a11y;
 pub mod auth;
 pub mod backlight;
 pub mod config;
+pub mod context;
 pub mod desktop;
 pub mod effects;
 pub mod features;

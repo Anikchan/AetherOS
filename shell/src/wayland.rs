@@ -665,14 +665,14 @@ impl LayerHost {
                 if !is_left_button(button) {
                     return None;
                 }
-                match menu.hit(event.local) {
-                    Some(row) => {
-                        let line = menu.choose_line(row);
-                        self.dismiss_context();
-                        line
-                    }
-                    None => self.dismiss_context(),
-                }
+                let chosen = menu.hit(event.local).and_then(|row| menu.choose_line(row));
+                // The row marker and the close marker belong together: one
+                // `println!` of the returned line publishes both.
+                let dismissed = self
+                    .dismiss_context()
+                    .map(|line| format!("\n{line}"))
+                    .unwrap_or_default();
+                chosen.map(|line| format!("{line}{dismissed}"))
             }
             PointerKind::Release(_) => None,
         }

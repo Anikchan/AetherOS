@@ -31,14 +31,52 @@ pub mod render {
     use slint::{ComponentHandle, PhysicalSize, Rgb8Pixel};
 
     struct HeadlessPlatform {
-        last_window: RefCell<Option<Rc<MinimalSoftwareWindow>>>,
+        /// Every window adapter created, in creation order. One Slint process
+        /// can host more than one component (the shell scene and its context
+        /// menu each have a window), and each render call must draw into the
+        /// window of the component it was given, not "the last one created".
+        windows: RefCell<Vec<Rc<MinimalSoftwareWindow>>>,
+        /// Component window address -> index in `windows`.
+        assigned: RefCell<std::collections::HashMap<usize, usize>>,
+        /// Next created window to hand to a component on its first render.
+        next_free: std::cell::Cell<usize>,
     }
 
     impl HeadlessPlatform {
         fn new() -> Rc<Self> {
             Rc::new(Self {
-                last_window: RefCell::new(None),
+                windows: RefCell::new(Vec::new()),
+                assigned: RefCell::new(std::collections::HashMap::new()),
+                next_free: std::cell::Cell::new(0),
             })
+        }
+
+        /// The window adapter that belongs to `ui`, creating the association on
+        /// the component's first render (its `show()` created the adapter).
+        fn window_for(
+            &self,
+            ui: &impl ComponentHandle,
+        ) -> Result<Rc<MinimalSoftwareWindow>, String> {
+            ui.show().map_err(|e| format!("show failed: {e}"))?;
+            let key = ui.window() as *const slint::Window as usize;
+            if let Some(index) = self.assigned.borrow().get(&key).copied() {
+                return self
+                    .windows
+                    .borrow()
+                    .get(index)
+                    .cloned()
+                    .ok_or_else(|| "the component's window disappeared".to_string());
+            }
+            let index = self.next_free.get();
+            let window = self
+                .windows
+                .borrow()
+                .get(index)
+                .cloned()
+                .ok_or_else(|| "the component did not create a window".to_string())?;
+            self.next_free.set(index + 1);
+            self.assigned.borrow_mut().insert(key, index);
+            Ok(window)
         }
     }
 
@@ -66,7 +104,7 @@ pub mod render {
             let window = MinimalSoftwareWindow::new(
                 slint::platform::software_renderer::RepaintBufferType::NewBuffer,
             );
-            *self.last_window.borrow_mut() = Some(window.clone());
+            self.windows.borrow_mut().push(window.clone());
             Ok(window)
         }
 
@@ -122,14 +160,8 @@ pub mod render {
         height: u32,
     ) -> Result<Vec<Rgb8Pixel>, String> {
         let buffer = with_renderer(|renderer| {
-            ui.show().map_err(|e| format!("show failed: {e}"))?;
+            let window = renderer.platform.window_for(ui)?;
             slint::platform::update_timers_and_animations();
-            let window = renderer
-                .platform
-                .last_window
-                .borrow()
-                .clone()
-                .ok_or_else(|| "the component did not create a window".to_string())?;
             window.set_size(PhysicalSize::new(width, height));
             slint::platform::update_timers_and_animations();
 
@@ -184,14 +216,8 @@ pub mod render {
             ));
         }
         with_renderer(|renderer| {
-            ui.show().map_err(|e| format!("show failed: {e}"))?;
+            let window = renderer.platform.window_for(ui)?;
             slint::platform::update_timers_and_animations();
-            let window = renderer
-                .platform
-                .last_window
-                .borrow()
-                .clone()
-                .ok_or_else(|| "the component did not create a window".to_string())?;
             if window.size() != PhysicalSize::new(width, height) {
                 window.set_size(PhysicalSize::new(width, height));
                 slint::platform::update_timers_and_animations();

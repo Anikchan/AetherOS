@@ -88,17 +88,24 @@ impl Journal for FileJournal {
                 return Err(format!("cannot stat {}: {error}", self.path.display()));
             }
         }
-        let data = match std::fs::read(&self.path) {
-            Ok(data) => data,
+        // Seek to the last offset instead of reading the whole file: the layer
+        // host polls every frame (16 ms), and the compositor journal can be
+        // megabytes by the end of a session.
+        let mut file = match std::fs::File::open(&self.path) {
+            Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(String::new()),
             Err(error) => {
                 return Err(format!("cannot read {}: {error}", self.path.display()));
             }
         };
-        let start = (self.offset as usize).min(data.len());
-        self.offset = data.len() as u64;
-        self.pending
-            .push_str(&String::from_utf8_lossy(&data[start..]));
+        use std::io::{Read, Seek, SeekFrom};
+        file.seek(SeekFrom::Start(self.offset))
+            .map_err(|error| format!("cannot seek {}: {error}", self.path.display()))?;
+        let mut data = Vec::new();
+        file.read_to_end(&mut data)
+            .map_err(|error| format!("cannot read {}: {error}", self.path.display()))?;
+        self.offset += data.len() as u64;
+        self.pending.push_str(&String::from_utf8_lossy(&data));
         // Hand out complete lines only; a half-written marker stays buffered.
         Ok(match self.pending.rfind('\n') {
             Some(end) => self.pending.drain(..=end).collect(),

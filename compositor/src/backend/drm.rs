@@ -106,12 +106,11 @@ use smithay::reexports::wayland_server::protocol::wl_surface::WlSurface;
 use smithay::reexports::wayland_server::{Display, DisplayHandle, Resource};
 use smithay::utils::{Buffer, DeviceFd, Logical, Physical, Point, Rectangle, Size, Transform};
 use smithay::wayland::compositor::with_states;
-use smithay::wayland::shell::wlr_layer::{Anchor, Layer, LayerSurfaceCachedState};
+use smithay::wayland::shell::wlr_layer::{Layer, LayerSurfaceCachedState};
 use smithay::wayland::socket::ListeningSocketSource;
 
 use crate::backend::frame_dump::FrameDump;
 use crate::backend::glass_gles::{Backdrop, DrmRenderElement, GlassPasses};
-use crate::backend::layer_location;
 use crate::glass_shader;
 use crate::glass_shader::GlassSupport;
 use crate::{
@@ -1369,7 +1368,7 @@ fn layer_rect(entry: &LayerSurfaceEntry, output_size: (i32, i32)) -> Rect {
             .clone()
     });
     let size = crate::layer_surface_size(&cached, Size::from(output_size));
-    let (x, y) = layer_location(layer_anchors(cached.anchor), (size.w, size.h), output_size);
+    let (x, y) = crate::layer_placement(&cached, (size.w, size.h), output_size);
     Rect {
         x,
         y,
@@ -1390,15 +1389,6 @@ fn layer_element(
         entry.surface.wl_surface(),
         physical(rect.x, rect.y, scale),
         Kind::Unspecified,
-    )
-}
-
-fn layer_anchors(anchor: Anchor) -> (bool, bool, bool, bool) {
-    (
-        anchor.contains(Anchor::LEFT),
-        anchor.contains(Anchor::RIGHT),
-        anchor.contains(Anchor::TOP),
-        anchor.contains(Anchor::BOTTOM),
     )
 }
 

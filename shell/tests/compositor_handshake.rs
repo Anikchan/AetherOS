@@ -802,13 +802,17 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
     );
     let shots = temp_dir("shots-keys");
     let _ = fs::remove_dir_all(&shots);
-    let output = connect_for(&compositor.runtime_dir, &shots, Some("launcher"), 2500);
+    // The software renderer's first canvas paint is ~2 s on a busy dev host,
+    // and the hold is measured from the start of the run loop: keep enough of
+    // it after that first paint for the compositor to replay all three keys.
+    let output = connect_for(&compositor.runtime_dir, &shots, Some("launcher"), 20000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
     if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
         println!("--- aether-shell --connect ---\n{stdout}\n{stderr}");
         println!("--- compositor journal ---\n{journal}");
+        println!("--- compositor stderr ---\n{}", compositor.stderr());
     }
     assert!(
         output.status.success(),
@@ -894,7 +898,9 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     );
     let shots = temp_dir("shots-pointer");
     let _ = fs::remove_dir_all(&shots);
-    let output = connect_for(&compositor.runtime_dir, &shots, None, 6000);
+    // The click is replayed as soon as a buffer maps, and the first canvas
+    // paint can take ~2 s on a busy host: hold long enough to receive it.
+    let output = connect_for(&compositor.runtime_dir, &shots, None, 20000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
@@ -1036,12 +1042,15 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
             // The compositor replays the action on its own frame clock, which
             // starts after the first presented frame; give it room and let it
             // outlive the shell so it can print `FRAME_STATS`.
-            ("AETHER_COMPOSITOR_GRACE_MS", "6000"),
+            ("AETHER_COMPOSITOR_GRACE_MS", "22000"),
         ],
     );
     let shots = temp_dir("shots-pace");
     let _ = fs::remove_dir_all(&shots);
-    let output = connect_for(&compositor.runtime_dir, &shots, None, 6000);
+    // The first canvas paint can take ~2 s on a busy host; the click and the
+    // keepalive repaint need the window after it, and the compositor's grace
+    // must outlive the shell so it can print `FRAME_STATS` on shutdown.
+    let output = connect_for(&compositor.runtime_dir, &shots, None, 20000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
         println!("--- paced run ---\n{stdout}");
@@ -1101,7 +1110,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
         "the wallpaper is painted once: {background_paints}"
     );
 
-    let journal = compositor.wait_for_shutdown(Duration::from_secs(5));
+    let journal = compositor.wait_for_shutdown(Duration::from_secs(15));
     let released: u64 = journal
         .lines()
         .find(|line| line.starts_with("AETHER_COMPOSITOR_FRAME_STATS: "))

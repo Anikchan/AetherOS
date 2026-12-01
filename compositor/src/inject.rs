@@ -24,6 +24,16 @@ pub const INJECT_KEYS_ENV: &str = "AETHER_COMPOSITOR_INJECT_KEYS";
 /// Environment variable that enables one headless pointer click.
 pub const INJECT_POINTER_ENV: &str = "AETHER_COMPOSITOR_INJECT_POINTER";
 
+/// Test-only pacing between injected keys, in milliseconds. Unset keeps the
+/// device cadence (one key per frame interval); a focus test sets it so it can
+/// move keyboard focus between two keys.
+pub const INJECT_KEY_INTERVAL_ENV: &str = "AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS";
+
+/// Test-only pacing between injected pointer actions, in milliseconds. The
+/// device default is 400 ms; a test that must wait for the shell to map a
+/// context menu before its click sets this higher.
+pub const INJECT_POINTER_INTERVAL_ENV: &str = "AETHER_COMPOSITOR_INJECT_POINTER_INTERVAL_MS";
+
 /// Largest evdev keycode accepted (`KEY_MAX` is `0x2ff`).
 const MAX_EVDEV: u32 = 0x2ff;
 

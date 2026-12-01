@@ -629,3 +629,36 @@ a few rows."*
   (no radio on this host); the SSID rows are pointer targets, not yet part of
   the Tab order. Evidence:
   `docs/2026/12/01/results/control-center-and-spotlight.md`.
+
+### Typing focus and right-click context menu (2026-12-01, developer session)
+
+Owner reports: *"Typing does not work, tried opening terminal and type command.
+Terminal opened but no typing happened."* · *"Right click does not work."*
+
+- **Typing root cause**: an `exclusive` layer surface (launcher/settings/
+  overview/lock) took the keyboard on its first map but never gave it back on
+  unmap, so `wl_keyboard` focus could stay on a surface the user could no longer
+  see; every key went nowhere. `new_toplevel` also granted focus before the
+  client had a mapped buffer (a winit/Slint `enter` can be dropped), and the
+  layer grant was once-per-object so a re-opened launcher never took focus
+  again. Fixed with map-transition layer focus, focus-return to the last
+  toplevel (`reason=return`), and toplevel focus on the first mapped buffer
+  (`reason=new-toplevel`); `AETHER_COMPOSITOR_FOCUS` records every change.
+- **Right click**: every `BTN_*` is still forwarded to the surface under the
+  pointer; the compositor now also hit-tests the desktop background, publishes
+  `AETHER_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=.. y=..`, and the
+  shell follows that marker in the compositor journal and paints a lazy
+  `aether-shell-context` layer surface at the pointer (window: Close/Minimize/
+  Maximize/About; desktop: Open Terminal/Settings; dock: Open/New Window). Rows
+  log `AETHER_SHELL_CONTEXT: target=<...> item=<row>`; Esc or a left click
+  dismisses. Layer margins are now applied to placement (also fixes the
+  dropdown's 28 px offset).
+- **Tests**: new `compositor/tests/p4_typing_focus.rs` (fails before the return
+  fix: the toplevel never receives the key injected after the overlay closes)
+  and `shell/tests/context_menu.rs` (real compositor + real host: right click →
+  row click on the dock and the desktop). `cargo test -p aether-compositor`
+  126 green, `cargo test -p aether-shell` lib 181 + all suites green,
+  `check-linux-target.sh` and `kms-checklist.sh --selftest` green.
+- **Needs the Dell**: physical keyboard typing after the launcher closes, and
+  two-finger-tap right clicks on the desktop/dock/window with the menu at the
+  pointer. Evidence: `docs/2026/12/01/results/typing-and-right-click.md`.
