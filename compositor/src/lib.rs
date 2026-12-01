@@ -276,6 +276,45 @@ impl PointerTarget {
     }
 }
 
+/// One kind of forwarded input event, for the input summary marker.
+#[derive(Debug, Clone, Copy)]
+pub enum InputKind {
+    Motion { dx: f64, dy: f64 },
+    Button,
+    Key,
+}
+
+/// Rolling counters behind the 5-second input summary marker.
+///
+/// The owner reported a pointer that "lags, is slow, and sometimes icons do not
+/// respond" while the compositor logged nothing at all — there was no counter
+/// for input, so "no events" and "events that did not move anything" looked
+/// identical. This window makes the input rate and the motion deltas visible.
+#[derive(Debug)]
+pub struct InputWindow {
+    since: Option<Instant>,
+    events: u64,
+    motions: u64,
+    buttons: u64,
+    keys: u64,
+    dx: f64,
+    dy: f64,
+}
+
+impl Default for InputWindow {
+    fn default() -> Self {
+        Self {
+            since: None,
+            events: 0,
+            motions: 0,
+            buttons: 0,
+            keys: 0,
+            dx: 0.0,
+            dy: 0.0,
+        }
+    }
+}
+
 /// Rolling counters behind the 5-second present/input summary marker.
 ///
 /// The owner reported a lagging pointer and dead clicks while every existing
@@ -315,6 +354,8 @@ impl Default for PresentSummary {
 pub struct AetherCompositor {
     /// Present/input counters for `AETHER_COMPOSITOR_PRESENT_SUMMARY`.
     pub present_summary: PresentSummary,
+    /// Input counters for `AETHER_COMPOSITOR_INPUT_SUMMARY`.
+    pub input_window: InputWindow,
     pub compositor: CompositorState,
     pub shm: ShmState,
     pub xdg_shell: XdgShellState,
@@ -556,6 +597,7 @@ impl AetherCompositor {
             pointer_over: None,
             last_element_set: Vec::new(),
             present_summary: PresentSummary::default(),
+            input_window: InputWindow::default(),
             cursor_source: None,
             last_render_ms: 0.0,
             tier_latched: false,
@@ -1056,6 +1098,43 @@ impl AetherCompositor {
     /// Count one forwarded pointer motion (for the summary marker).
     pub fn note_motion(&mut self) {
         self.present_summary.motions += 1;
+    }
+
+    /// Account one dispatched input event and return the 5-second input summary
+    /// line when the window elapsed.
+    pub fn note_input(&mut self, kind: InputKind, now: Instant) -> Option<String> {
+        let window = &mut self.input_window;
+        let since = *window.since.get_or_insert(now);
+        window.events += 1;
+        match kind {
+            InputKind::Motion { dx, dy } => {
+                window.motions += 1;
+                window.dx += dx.abs();
+                window.dy += dy.abs();
+            }
+            InputKind::Button => window.buttons += 1,
+            InputKind::Key => window.keys += 1,
+        }
+        let elapsed = now.duration_since(since).as_secs_f64();
+        if elapsed < 5.0 {
+            return None;
+        }
+        let line = format!(
+            "AETHER_COMPOSITOR_INPUT_SUMMARY: window_ms={} events={} motions={} buttons={} keys={} rate_hz={:.1} dx_avg={:.1} dy_avg={:.1}",
+            (elapsed * 1000.0) as u64,
+            window.events,
+            window.motions,
+            window.buttons,
+            window.keys,
+            window.events as f64 / elapsed,
+            if window.motions > 0 { window.dx / window.motions as f64 } else { 0.0 },
+            if window.motions > 0 { window.dy / window.motions as f64 } else { 0.0 }
+        );
+        *window = InputWindow {
+            since: Some(now),
+            ..InputWindow::default()
+        };
+        Some(line)
     }
 
     /// Count one forwarded pointer button event.

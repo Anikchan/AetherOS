@@ -173,6 +173,9 @@ pub struct DrmBackend {
     /// Built-in arrow drawn while no client has set a cursor surface. Without
     /// it the panel shows no pointer at all (the shell never sets one).
     pub cursor: MemoryRenderBuffer,
+    /// The libinput context (a refcounted handle to the backend's own), used to
+    /// suspend/resume device monitoring with the session.
+    pub input_context: Option<libinput::Libinput>,
 }
 
 /// Run the compositor on the seat's primary DRM device.
@@ -276,11 +279,23 @@ pub fn run() -> Result<(), String> {
                 println!("AETHER_COMPOSITOR_DRM_SESSION_EVENT: state=paused");
                 if let Some(drm) = state.drm.as_mut() {
                     drm.device.pause();
+                    if let Some(context) = drm.input_context.as_mut() {
+                        context.suspend();
+                        println!("AETHER_COMPOSITOR_INPUT_EVENT: state=suspended");
+                    }
                 }
             }
             SessionEvent::ActivateSession => {
                 println!("AETHER_COMPOSITOR_DRM_SESSION_EVENT: state=active");
                 if let Some(drm) = state.drm.as_mut() {
+                    if let Some(context) = drm.input_context.as_mut() {
+                        match context.resume() {
+                            Ok(()) => println!("AETHER_COMPOSITOR_INPUT_EVENT: state=resumed"),
+                            Err(()) => {
+                                println!("AETHER_COMPOSITOR_INPUT_EVENT: state=resume-failed")
+                            }
+                        }
+                    }
                     if let Err(err) = drm.device.activate(false) {
                         eprintln!("aether-compositor: drm activate: {err}");
                     }
@@ -331,6 +346,14 @@ pub fn run() -> Result<(), String> {
         })
         .map_err(|err| format!("insert drm source: {err:?}"))?;
 
+    // A handle to the same libinput context, so a session pause/resume can tell
+    // libinput to close and reopen its devices. Without it the first suspend (or
+    // VT switch) left every evdev fd closed and the desktop received **no**
+    // input for the rest of the boot while it kept rendering (2026-12-01).
+    let input_context = libinput_context.clone();
+    if let Some(drm) = state.drm.as_mut() {
+        drm.input_context = Some(input_context);
+    }
     let libinput_backend = LibinputInputBackend::new(libinput_context);
     event_loop
         .handle()
@@ -627,6 +650,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         glass,
         dump,
         cursor: crate::backend::cursor::buffer(),
+        input_context: None,
     })
 }
 
@@ -1418,6 +1442,15 @@ fn configure_seat_devices(
         }
     }
     println!("AETHER_COMPOSITOR_INPUT_DEVICES: configured={seen}");
+    println!(
+        "AETHER_COMPOSITOR_INPUT_POLICY: tap=enabled dwt={} speed={}",
+        if std::env::var("AETHER_COMPOSITOR_INPUT_DWT").is_ok() {
+            "on"
+        } else {
+            "off"
+        },
+        std::env::var("AETHER_COMPOSITOR_POINTER_SPEED").unwrap_or_else(|_| "1.3".to_string())
+    );
 }
 
 /// Configure a pointer/touchpad as it appears on the seat.
@@ -1455,8 +1488,16 @@ fn configure_pointer_device(device: &libinput::Device) {
     {
         click_method = "clickfinger";
     }
+    // Disable-while-typing is *off* by default: libinput keeps the touchpad
+    // disabled while it believes a key is held, and a latched key state (or a
+    // slow key repeat) then leaves the pointer dead for minutes at a time —
+    // exactly the "sometimes icons do not respond" report. Opt in with
+    // AETHER_COMPOSITOR_INPUT_DWT=1.
+    let dwt_wanted = std::env::var("AETHER_COMPOSITOR_INPUT_DWT")
+        .map(|value| matches!(value.trim(), "1" | "on" | "true" | "yes"))
+        .unwrap_or(false);
     let dwt = if owned.config_dwt_is_available() {
-        owned.config_dwt_set_enabled(true).is_ok()
+        owned.config_dwt_set_enabled(dwt_wanted).is_ok() && dwt_wanted
     } else {
         false
     };
@@ -1489,6 +1530,9 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             keyboard.input::<(), _>(state, keycode, key_state, serial, time, |_, _, _| {
                 FilterResult::Forward
             });
+            if let Some(line) = state.note_input(crate::InputKind::Key, std::time::Instant::now()) {
+                println!("{line}");
+            }
         }
         InputEvent::PointerMotion { event } => {
             // Relative motion is in device pixels; the pointer lives in output
@@ -1501,13 +1545,31 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
                 .map(|output| output.current_scale().fractional_scale())
                 .unwrap_or(1.0);
             let delta = event.delta();
-            let delta = Point::from((delta.x / scale, delta.y / scale));
+            // `AETHER_COMPOSITOR_POINTER_SPEED` scales the touchpad delta: the
+            // owner reported the pointer as "slow" on this pad, whose libinput
+            // default is 1:1 with adaptive acceleration. 1.3 is a modest,
+            // reversible default; 1.0 restores the raw behaviour.
+            let speed = std::env::var("AETHER_COMPOSITOR_POINTER_SPEED")
+                .ok()
+                .and_then(|value| value.trim().parse::<f64>().ok())
+                .filter(|speed| *speed > 0.0 && *speed < 10.0)
+                .unwrap_or(1.3);
+            let delta = Point::from((delta.x * speed / scale, delta.y * speed / scale));
             let location = clamp_to_output(state, state.pointer_location + delta);
             // Shared with the headless test hook: hit-test (layer chrome first),
             // forward `wl_pointer` with surface-local coordinates and log
             // `AETHER_COMPOSITOR_POINTER`.
             state.pointer_move_to(location, event.time_msec());
             state.damage_pointer();
+            if let Some(line) = state.note_input(
+                crate::InputKind::Motion {
+                    dx: delta.x,
+                    dy: delta.y,
+                },
+                std::time::Instant::now(),
+            ) {
+                println!("{line}");
+            }
         }
         InputEvent::PointerButton { event } => {
             let button = event.button_code();
@@ -1520,6 +1582,9 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
                     "released"
                 }
             );
+            if let Some(line) = state.note_input(crate::InputKind::Button, std::time::Instant::now()) {
+                println!("{line}");
+            }
             // Forward the click and apply click-to-focus (chrome with
             // `keyboard_interactivity = none` is clicked without taking the
             // keyboard). Shared with the headless test hook.
