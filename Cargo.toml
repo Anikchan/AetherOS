@@ -32,6 +32,7 @@ members = [
     "apps/storage-analyzer",
     "apps/launcher-registry",
     "apps/window-harness",
+    "apps/freezer",
 ]
 
 [workspace.package]

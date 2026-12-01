@@ -34,3 +34,8 @@ aether-player	aether-player	app
 aether-taskmanager	aether-taskmanager	app
 aether-terminal	aether-terminal	app
 aether-text	aether-text	app
+
+# --- system daemons (best effort, built with the app list) ---
+# `app` here means "must not fail the image on its own": a broken build leaves
+# the desktop running with no app freezing, which is the honest degradation.
+aether-freezer	aether-freezer	app

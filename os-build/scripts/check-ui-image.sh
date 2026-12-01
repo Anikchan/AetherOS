@@ -411,6 +411,46 @@ if [ -f "$SESSION_UNIT" ]; then
     fi
 fi
 
+# The app freezer: its unit, its policy env and the enablement symlink. Without
+# this daemon apps keep running in the background, which is the RAM regression
+# the owner asked to remove, so a missing unit is a real image failure.
+FREEZER_UNIT="$UNITS/aether-freezer.service"
+if [ -f "$FREEZER_UNIT" ]; then
+    pass "unit present: aether-freezer.service"
+    for setting in 'ExecStart=/usr/bin/aether-freezer daemon' \
+        'AETHER_FREEZER_CGROUP_ROOT=/sys/fs/cgroup/aether-apps' \
+        'AETHER_FREEZER_IDLE_SECS=120' \
+        'AETHER_FREEZER_SOCKET=/run/aether-freezer/freezer.sock' \
+        'AETHER_FREEZER_JOURNAL=/var/log/aether/compositor.log' \
+        'RuntimeDirectory=aether-freezer'; do
+        if grep -q -- "$setting" "$FREEZER_UNIT"; then
+            pass "aether-freezer.service has $setting"
+        else
+            fail "aether-freezer.service lacks $setting"
+        fi
+    done
+else
+    fail "unit missing: $FREEZER_UNIT"
+fi
+FREEZER_WANTS="$UNITS/multi-user.target.wants/aether-freezer.service"
+if [ -L "$FREEZER_WANTS" ]; then
+    target=$(readlink "$FREEZER_WANTS")
+    case "$target" in
+        ../aether-freezer.service | /etc/systemd/system/aether-freezer.service)
+            if [ -f "$FREEZER_UNIT" ]; then
+                pass "aether-freezer.service enabled in multi-user.target"
+            else
+                fail "multi-user.target.wants/aether-freezer.service points at $target, which does not exist in the overlay"
+            fi
+            ;;
+        *)
+            fail "multi-user.target.wants/aether-freezer.service points at $target (expected ../aether-freezer.service)"
+            ;;
+    esac
+else
+    fail "aether-freezer.service is not enabled (no multi-user.target.wants symlink)"
+fi
+
 SHELL_UNIT="$UNITS/aether-shell.service"
 if [ -f "$SHELL_UNIT" ]; then
     for setting in 'ExecStart=/usr/bin/aether-shell-host' \
@@ -628,6 +668,13 @@ else
                 fi
             fi
         done
+        if [ -f "$UNITS/aether-freezer.service" ]; then
+            if awk -F '\t' '{ print $2 }' "$BINARY_LIST" | grep -qx aether-freezer; then
+                pass "aether-freezer (started by aether-freezer.service) is installed"
+            else
+                fail "aether-freezer is started by aether-freezer.service but not in binaries.txt"
+            fi
+        fi
     fi
 fi
 

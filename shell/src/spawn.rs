@@ -50,20 +50,122 @@ pub trait Spawner {
     /// Start the argv. Returns once the child exists (`spawn`, never `wait`);
     /// the message is what the shell log shows when the start failed.
     fn spawn(&self, argv: &[String]) -> Result<(), String>;
+
+    /// Id-aware start used by the launcher: the default keeps the plain seam
+    /// behaviour, so recording spawners in tests need no change. The real
+    /// spawner overrides it to hand the child to the app freezer.
+    fn spawn_for(&self, _id: &str, argv: &[String]) -> Result<(), String> {
+        self.spawn(argv)
+    }
 }
 
 /// Runs the argv as a child process of the shell.
 #[derive(Debug, Default, Clone, Copy)]
 pub struct ProcessSpawner;
 
-impl Spawner for ProcessSpawner {
-    fn spawn(&self, argv: &[String]) -> Result<(), String> {
+impl ProcessSpawner {
+    fn start(&self, argv: &[String]) -> Result<std::process::Child, String> {
         let (program, rest) = argv.split_first().ok_or("empty launch argv")?;
         std::process::Command::new(program)
             .args(rest)
             .spawn()
-            .map(|_| ())
             .map_err(|error| format!("cannot start {program}: {error}"))
+    }
+}
+
+impl Spawner for ProcessSpawner {
+    fn spawn(&self, argv: &[String]) -> Result<(), String> {
+        self.start(argv).map(|_| ())
+    }
+
+    fn spawn_for(&self, id: &str, argv: &[String]) -> Result<(), String> {
+        let child = self.start(argv)?;
+        // Best effort: on a host without cgroup v2 (or with the daemon absent)
+        // the app simply runs unfrozen, and the launcher is unaffected.
+        let _ = freezer::adopt(id, child.id());
+        let _ = freezer::activate(id);
+        Ok(())
+    }
+}
+
+/// Client for the `aether-freezer` daemon (`apps/freezer`).
+///
+/// The shell must not duplicate cgroup logic, so it only speaks this tiny
+/// newline protocol: `adopt <id> <pid>` once a launcher child exists, and
+/// `active <id>` when the user returns to an app. Every failure is ignored by
+/// the caller on purpose (a missing daemon or no cgroup v2 must never break
+/// the launcher). `AETHER_FREEZER_DISABLE=1` opts out entirely, so tests and
+/// islands without cgroups never touch a socket.
+pub mod freezer {
+    use std::io::Write;
+    use std::path::PathBuf;
+    use std::time::Duration;
+
+    pub const DISABLE_ENV: &str = "AETHER_FREEZER_DISABLE";
+    pub const SOCKET_ENV: &str = "AETHER_FREEZER_SOCKET";
+    pub const DEFAULT_SOCKET: &str = "/run/aether-freezer/freezer.sock";
+
+    /// True when `AETHER_FREEZER_DISABLE` is set to anything but "0"/empty.
+    pub fn disabled() -> bool {
+        match std::env::var(DISABLE_ENV) {
+            Ok(value) => !value.is_empty() && value != "0",
+            Err(_) => false,
+        }
+    }
+
+    pub fn socket_path() -> PathBuf {
+        std::env::var_os(SOCKET_ENV)
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from(DEFAULT_SOCKET))
+    }
+
+    /// The same id grammar the daemon enforces: launcher ids only, never a
+    /// path and never a second protocol line.
+    pub fn valid_id(id: &str) -> bool {
+        !id.is_empty()
+            && id.len() <= 64
+            && !id.starts_with('.')
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    }
+
+    /// Tell the freezer a child belongs to app `id`.
+    pub fn adopt(id: &str, pid: u32) -> Result<(), String> {
+        // Validate the id here, not only in `send`: an empty id would make the
+        // request line `adopt  1` and `send` would read `1` as the id.
+        if !valid_id(id) {
+            return Err(format!("invalid app id '{id}'"));
+        }
+        send(&format!("adopt {id} {pid}"))
+    }
+
+    /// Tell the freezer the user is looking at (or returning to) app `id`;
+    /// the daemon thaws it before the request returns.
+    pub fn activate(id: &str) -> Result<(), String> {
+        if !valid_id(id) {
+            return Err(format!("invalid app id '{id}'"));
+        }
+        send(&format!("active {id}"))
+    }
+
+    fn send(request: &str) -> Result<(), String> {
+        if disabled() {
+            return Err("app freezer disabled".to_string());
+        }
+        let id = request.split_whitespace().nth(1).unwrap_or("");
+        if !valid_id(id) {
+            return Err(format!("invalid app id '{id}'"));
+        }
+        let mut stream = std::os::unix::net::UnixStream::connect(socket_path())
+            .map_err(|error| format!("no freezer daemon: {error}"))?;
+        // Never let a wedged daemon stall a launch: the write is fire and
+        // forget with a short timeout.
+        let _ = stream.set_write_timeout(Some(Duration::from_millis(200)));
+        stream
+            .write_all(format!("{request}\n").as_bytes())
+            .and_then(|()| stream.flush())
+            .map_err(|error| format!("cannot talk to the freezer: {error}"))
     }
 }
 
@@ -75,7 +177,7 @@ pub fn launch(
     spawner: &dyn Spawner,
 ) -> (Vec<String>, Source, Result<(), String>) {
     let (argv, source) = launch_argv(id, exec);
-    let outcome = spawner.spawn(&argv);
+    let outcome = spawner.spawn_for(id, &argv);
     (argv, source, outcome)
 }
 
@@ -156,5 +258,89 @@ mod tests {
         assert!(error.contains("cannot start aether-shell-does-not-exist"));
         let empty = spawner.spawn(&[]).expect_err("an empty argv cannot start");
         assert_eq!(empty, "empty launch argv");
+    }
+
+    /// Serializes the two tests that touch the process environment.
+    static ENV_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn true_binary() -> String {
+        ["/bin/true", "/usr/bin/true"]
+            .into_iter()
+            .find(|path| std::path::Path::new(path).exists())
+            .expect("a `true` binary for the harness")
+            .to_string()
+    }
+
+    #[test]
+    fn the_real_spawner_adopts_the_child_and_signals_focus() {
+        use std::io::BufRead;
+
+        let _guard = ENV_LOCK.lock().unwrap();
+        let dir = std::env::temp_dir().join(format!("aether-freezer-spawn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("freezer.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&socket).unwrap();
+        std::env::set_var(freezer::SOCKET_ENV, &socket);
+        std::env::remove_var(freezer::DISABLE_ENV);
+
+        let argv = vec![
+            true_binary(),
+            "--launch".to_string(),
+            "aether-files".to_string(),
+        ];
+        let outcome = ProcessSpawner.spawn_for("aether-files", &argv);
+        let requests: Vec<String> = (0..2)
+            .map(|_| {
+                let (stream, _) = listener.accept().expect("a freezer request");
+                let mut line = String::new();
+                std::io::BufReader::new(stream)
+                    .read_line(&mut line)
+                    .expect("a complete request line");
+                line.trim().to_string()
+            })
+            .collect();
+
+        std::env::remove_var(freezer::SOCKET_ENV);
+        let _ = std::fs::remove_dir_all(&dir);
+
+        outcome.expect("the app itself started");
+        assert!(
+            requests[0].starts_with("adopt aether-files "),
+            "the child pid is adopted: {requests:?}"
+        );
+        let pid: u32 = requests[0]
+            .rsplit(' ')
+            .next()
+            .unwrap()
+            .parse()
+            .expect("a numeric pid");
+        assert!(pid > 0);
+        assert_eq!(requests[1], "active aether-files");
+    }
+
+    #[test]
+    fn the_freezer_client_can_be_opted_out_and_rejects_bad_ids() {
+        let _guard = ENV_LOCK.lock().unwrap();
+        std::env::remove_var(freezer::SOCKET_ENV);
+        std::env::set_var(freezer::DISABLE_ENV, "1");
+        let error = freezer::adopt("aether-files", 1).unwrap_err();
+        assert!(error.contains("disabled"), "{error}");
+        std::env::remove_var(freezer::DISABLE_ENV);
+
+        for id in ["", "../etc", "aether files", ".hidden", "a/b"] {
+            let error = freezer::adopt(id, 1).unwrap_err();
+            assert!(error.contains("invalid app id"), "{id:?}: {error}");
+        }
+        assert!(freezer::valid_id("aether-files"));
+        assert!(!freezer::valid_id("Aether/Files"));
+        // No daemon: a valid request is reported, never panics or blocks.
+        std::env::set_var(
+            freezer::SOCKET_ENV,
+            std::env::temp_dir().join("aether-freezer-no-daemon.sock"),
+        );
+        let error = freezer::activate("aether-files").unwrap_err();
+        assert!(error.contains("no freezer daemon"), "{error}");
+        std::env::remove_var(freezer::SOCKET_ENV);
     }
 }

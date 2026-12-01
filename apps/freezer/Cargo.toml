@@ -1,0 +1,18 @@
+[package]
+name = "aether-freezer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "AetherOS app freezer: cgroup v2 background suspension and instant resume (P1, iOS-style process management)"
+
+[dependencies]
+serde_json = "1"
+thiserror = "2"
+
+[lib]
+name = "aether_freezer"
+path = "src/lib.rs"
+
+[[bin]]
+name = "aether-freezer"
+path = "src/main.rs"
