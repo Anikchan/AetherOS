@@ -433,6 +433,12 @@ pub struct LayerHost {
     commits: u64,
     /// Surfaces unmapped because their panel closed.
     unmaps: u64,
+    /// When a chrome surface (menu bar, dock, panel) last committed a buffer.
+    /// Chrome repaints cost ~40 ms on softpipe at the Minimal tier, and doing
+    /// one per motion event starves the pointer's own frames; they are
+    /// coalesced to 20 Hz instead (the canvas is already painted, so the delay
+    /// is invisible).
+    last_chrome_paint: Option<Instant>,
 }
 
 impl LayerHost {
@@ -525,6 +531,7 @@ impl LayerHost {
             frames_out: None,
             commits: 0,
             unmaps: 0,
+            last_chrome_paint: None,
         })
     }
 
@@ -754,6 +761,22 @@ impl LayerHost {
                 if slot.mapped && slot.buffer_size() == want && !touched && !slot.pending {
                     continue;
                 }
+                // Coalesce chrome repaints to 20 Hz: a hover repaint of the
+                // menu bar/dock is ~40 ms on softpipe, and one per motion event
+                // starves the cursor. The surface keeps the previous buffer and
+                // `pending` makes the next tick paint it.
+                if touched
+                    && slot.mapped
+                    && slot.buffer_size() == want
+                    && !slot.pending
+                    && self
+                        .last_chrome_paint
+                        .map(|last| last.elapsed() < Duration::from_millis(50))
+                        .unwrap_or(false)
+                {
+                    slot.pending = true;
+                    continue;
+                }
                 if !slot.frame_ready(fallback) {
                     // The compositor has not finished the previous frame on
                     // this surface; keep the work pending instead of queueing
@@ -866,6 +889,9 @@ impl LayerHost {
         slot.pending = false;
         slot.mapped = true;
         slot.paints += 1;
+        if request.layer != 0 {
+            self.last_chrome_paint = Some(Instant::now());
+        }
         slot.last_paint_ms = paint_ms;
         if slot.paints == 1 {
             // First buffer on screen: the paint half of the health gate's
