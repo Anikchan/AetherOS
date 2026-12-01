@@ -1465,14 +1465,45 @@ fn configure_seat_devices(
         return;
     }
     let mut seen = 0u32;
+    let mut devices: Vec<libinput::Device> = Vec::new();
     while let Some(event) = context.next() {
         if let libinput::Event::Device(libinput::event::DeviceEvent::Added(added)) = event {
             use libinput::event::EventTrait as _;
-            configure_pointer_device(&added.device());
+            let device = added.device();
+            configure_pointer_device(&device);
+            devices.push(device);
             seen += 1;
         }
     }
     println!("AETHER_COMPOSITOR_INPUT_DEVICES: configured={seen}");
+
+    // The Dell exposes the same touchpad twice: the modern i2c-hid node
+    // ("DLL09D9:00 04F3:3147 Touchpad") and a legacy "PS/2 Generic Mouse" from
+    // the i8042 emulation. Both are pointers, so every finger movement arrives
+    // twice with different resolutions and the cursor stutters or overshoots —
+    // the owner's "sometimes smooth, sometimes huge lag". Disable the legacy
+    // node when a real touchpad is present (AETHER_COMPOSITOR_KEEP_PS2_MOUSE=1
+    // keeps it, e.g. for a machine whose only pointer is the PS/2 one).
+    let keep_ps2 = std::env::var("AETHER_COMPOSITOR_KEEP_PS2_MOUSE")
+        .map(|value| matches!(value.trim(), "1" | "on" | "true" | "yes"))
+        .unwrap_or(false);
+    let names: Vec<String> = devices.iter().map(|device| device.name().to_string()).collect();
+    let has_touchpad = names.iter().any(|name| name.contains("Touchpad"));
+    if has_touchpad && !keep_ps2 {
+        for device in devices.iter_mut() {
+            let name = device.name().to_string();
+            if name.contains("PS/2 Generic Mouse") {
+                match device.config_send_events_set_mode(libinput::SendEventsMode::DISABLED) {
+                    Ok(()) => println!(
+                        "AETHER_COMPOSITOR_INPUT_DEVICE: device={name} disabled=duplicate-of-touchpad"
+                    ),
+                    Err(error) => println!(
+                        "AETHER_COMPOSITOR_INPUT_DEVICE: device={name} disable-failed error={error:?}"
+                    ),
+                }
+            }
+        }
+    }
     println!(
         "AETHER_COMPOSITOR_INPUT_POLICY: tap=enabled dwt={} speed={}",
         if std::env::var("AETHER_COMPOSITOR_INPUT_DWT").is_ok() {
