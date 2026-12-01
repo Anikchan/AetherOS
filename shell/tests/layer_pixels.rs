@@ -118,10 +118,16 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
         }
     }
     println!("dock tile {icon_index} ({icon_name}, not running): brightest icon luma {brightest}");
+    // Since 2026-12-01 every tile draws its glyph in its own colour (accent
+    // #4C8DFF, success #3DD68C, warning #F5A524, purple #8B6CFF) so the tiles are
+    // tellable apart; the dimmest of those (accent/purple) is luma ~134. What
+    // must stay true is that the icon is not the "no launch target" treatment
+    // (#6B7684 at 50 % opacity over the panel, ~65) and is far above the panel
+    // body (#1A1F27, ~26).
     assert!(
-        brightest >= 200,
-        "a not-running dock icon paints at Tokens.text contrast (tile {icon_index} \
-         {icon_name}: brightest luma {brightest}; text-muted #9AA4B2 tops out around 163)"
+        brightest >= 120,
+        "a launchable dock icon paints at its own colour, not dimmed (tile {icon_index} \
+         {icon_name}: brightest luma {brightest})"
     );
 
     // Nothing changed: no repaint, no commits (the "no busy loop" contract).

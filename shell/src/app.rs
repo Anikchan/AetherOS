@@ -15,18 +15,20 @@ use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::a11y::{self, A11ySettings};
 use crate::auth::{self, AuthOutcome, Authenticator};
+use crate::backlight;
 use crate::config::{self, Category, SettingKind, SettingsStore};
 use crate::desktop;
 use crate::effects::{self, EffectSettings};
 use crate::features::FeaturesPage;
 use crate::kbdnav::{self, Focus, Surface, Tray};
-use crate::model::{self, Notification, Overlay, PowerMode, SearchKind, ShellState, Window};
+use crate::model::{self, NetworkPanel, Notification, Overlay, PowerMode, SearchKind, ShellState, Window};
+use crate::network;
 use crate::nohang::{self, DialogAction, DialogEvent, HangEvent, NoHangDialog, StartLedger, StartOutcome};
 use crate::services::{Battery, Services};
 use crate::spawn;
 use aether_ui::theme::Tier;
 use crate::{
-    AppEntry, MenuEntry, MenuGroup, NotificationEntry, SearchResultEntry,
+    AppEntry, MenuEntry, MenuGroup, NetworkEntry, NotificationEntry, SearchResultEntry,
     SettingsCategoryEntry, SettingsRowEntry, ShellRoot, WindowEntry,
 };
 
@@ -51,6 +53,19 @@ fn menus_for() -> Vec<MenuGroup> {
             )),
         })
         .collect()
+}
+
+/// Human name of an overlay for the dismiss marker.
+fn overlay_name(overlay: Overlay) -> &'static str {
+    match overlay {
+        Overlay::None => "none",
+        Overlay::Launcher => "launcher",
+        Overlay::ControlCenter => "control-center",
+        Overlay::Notifications => "notifications",
+        Overlay::Overview => "overview",
+        Overlay::Settings => "settings",
+        Overlay::Lock => "lock",
+    }
 }
 
 /// Demo content for screenshots and for the first boot experience. The
@@ -182,6 +197,9 @@ impl ShellController {
             log: RefCell::new(Vec::new()),
         });
         controller.load_settings();
+        // The brightness slider must show the panel's real level, so the sysfs
+        // value wins over the persisted one at startup.
+        controller.read_backlight();
         controller.wire();
         controller.sync();
         controller
@@ -323,6 +341,27 @@ impl ShellController {
             state.battery = percent;
             state.charging = charging;
         }
+    }
+
+    /// Read `/sys/class/backlight` once: the slider starts at the panel's real
+    /// level and is disabled (not fake-live) when there is no node.
+    fn read_backlight(&self) {
+        let device = backlight::find();
+        {
+            let mut state = self.state.borrow_mut();
+            state.brightness_available = device.is_some();
+            if let Some(device) = &device {
+                state.brightness = backlight::fraction(device.current, device.max);
+            }
+        }
+        let line = match &device {
+            Some(device) => backlight::marker_line(
+                backlight::fraction(device.current, device.max),
+                Some(device),
+            ),
+            None => backlight::marker_line(0.0, None),
+        };
+        self.log.borrow_mut().push(line);
     }
 
     fn wire(self: &Rc<Self>) {
@@ -529,6 +568,40 @@ impl ShellController {
                 }
             });
         }
+        {
+            // A click on the wallpaper closes what Esc closes.
+            let weak = Rc::downgrade(self);
+            self.ui.on_dismiss_requested(move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.dismiss_overlays();
+                }
+            });
+        }
+        {
+            let weak = Rc::downgrade(self);
+            self.ui.on_network_refresh(move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.refresh_network();
+                }
+            });
+        }
+        self.ui.on_network_chosen(on(Self::network_chosen));
+        {
+            let weak = Rc::downgrade(self);
+            self.ui.on_network_connect(move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.network_connect();
+                }
+            });
+        }
+        {
+            let weak = Rc::downgrade(self);
+            self.ui.on_network_password_edited(move |text| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.state.borrow_mut().password = text.to_string();
+                }
+            });
+        }
     }
 
     /// Push the model into the UI. Called after every mutation.
@@ -545,6 +618,7 @@ impl ShellController {
         self.ui.set_night_light(state.night_light);
         self.ui.set_volume(state.volume);
         self.ui.set_brightness(state.brightness);
+        self.ui.set_brightness_available(state.brightness_available);
         self.ui.set_battery(state.battery as i32);
         self.ui.set_charging(state.charging);
         self.ui.set_power_mode(state.power_mode.as_str().into());
@@ -684,6 +758,58 @@ impl ShellController {
             .collect();
         self.ui.set_results(ModelRc::new(VecModel::from(results)));
 
+        // Control centre network list (2026-12-01 owner report): the SSIDs or
+        // devices of the section the tray item opened, plus the honest state
+        // line and the reason the section is empty when it is.
+        {
+            let entries: Vec<NetworkEntry> = match state.network_panel {
+                NetworkPanel::Wifi => state
+                    .wifi_networks
+                    .iter()
+                    .map(|network| NetworkEntry {
+                        id: network.ssid.clone().into(),
+                        title: network.ssid.clone().into(),
+                        detail: (if network.secure { "Secured" } else { "Open" }).into(),
+                        signal: network.signal as i32,
+                        secure: network.secure,
+                        connected: state.wifi_connected.as_deref() == Some(network.ssid.as_str()),
+                    })
+                    .collect(),
+                NetworkPanel::Bluetooth => state
+                    .bt_devices
+                    .iter()
+                    .map(|device| NetworkEntry {
+                        id: device.mac.clone().into(),
+                        title: device.name.clone().into(),
+                        detail: device.mac.clone().into(),
+                        signal: 0,
+                        secure: false,
+                        connected: false,
+                    })
+                    .collect(),
+                NetworkPanel::None => Vec::new(),
+            };
+            self.ui.set_networks(ModelRc::new(VecModel::from(entries)));
+            self.ui
+                .set_network_kind(state.network_panel.label().into());
+            self.ui.set_network_title(
+                match state.network_panel {
+                    NetworkPanel::Wifi => "Wi-Fi networks",
+                    NetworkPanel::Bluetooth => "Bluetooth devices",
+                    NetworkPanel::None => "",
+                }
+                .into(),
+            );
+            self.ui
+                .set_network_state(state.wifi_state.clone().into());
+            self.ui
+                .set_network_note(state.network_note.clone().into());
+            self.ui
+                .set_password_for(state.password_for.clone().unwrap_or_default().into());
+            self.ui
+                .set_network_password(state.password.clone().into());
+        }
+
         let categories: Vec<SettingsCategoryEntry> = Category::ALL
             .iter()
             .map(|category| SettingsCategoryEntry {
@@ -780,6 +906,19 @@ impl ShellController {
             _ => return,
         };
         self.note_activation("tray", id);
+        // The Wi-Fi and Bluetooth tray items open the panel with their network
+        // list, not just a switch (2026-12-01 owner report).
+        let panel = match id {
+            "wifi" => NetworkPanel::Wifi,
+            "bluetooth" => NetworkPanel::Bluetooth,
+            _ => NetworkPanel::None,
+        };
+        {
+            let mut state = self.state.borrow_mut();
+            state.network_panel = panel;
+            state.password_for = None;
+            state.password.clear();
+        }
         // A second click on the same item closes the panel it opened.
         self.request_overlay(overlay);
         let opened = self.state.borrow().overlay == overlay;
@@ -787,6 +926,9 @@ impl ShellController {
             "AETHER_SHELL_TRAY: item={item} action={}",
             if opened { "open" } else { "close" }
         ));
+        if opened && panel != NetworkPanel::None {
+            self.refresh_network();
+        }
     }
 
     /// The AetherOS logo: open the start menu (the launcher, with its search
@@ -1017,6 +1159,20 @@ impl ShellController {
             };
             if let Err(error) = result {
                 self.log.borrow_mut().push(format!("{service_id}: {error}"));
+                // No NetworkManager on this image: `nmcli radio wifi` cannot
+                // work, so the actual radio switch is `ip link`.
+                if service_id == "wifi" {
+                    let line = match network::set_radio(value) {
+                        Ok(iface) => format!(
+                            "AETHER_SHELL_NET: action=radio iface={iface} enabled={}",
+                            value as u8
+                        ),
+                        Err(error) => format!(
+                            "AETHER_SHELL_NET: action=radio result=unavailable reason={error}"
+                        ),
+                    };
+                    self.log.borrow_mut().push(line);
+                }
             }
         }
         self.sync();
@@ -1033,15 +1189,207 @@ impl ShellController {
         self.sync();
     }
 
+    /// Brightness always goes to `/sys/class/backlight` first: the slider's job
+    /// is to move the panel, not to record an intention (2026-12-01 owner
+    /// report: "Brightness slider does not work.").
     fn apply_brightness(&self, value: f32) {
-        self.state.borrow_mut().set_brightness(value);
+        let mut line;
+        if self.state.borrow().brightness_available {
+            match backlight::write(value) {
+                Ok(applied) => {
+                    self.state.borrow_mut().brightness = applied;
+                    line = backlight::marker_line(applied, backlight::find().as_ref());
+                }
+                Err(error) => {
+                    // The node disappeared or is read-only: say so and leave the
+                    // slider disabled instead of pretending it moved.
+                    self.state.borrow_mut().brightness_available = false;
+                    self.state.borrow_mut().brightness = value;
+                    line = format!("AETHER_SHELL_BRIGHTNESS: value={} result=failed", (value * 100.0) as u32);
+                    self.log.borrow_mut().push(format!("brightness: {error}"));
+                }
+            }
+        } else {
+            // No sysfs node: fall back to the `brightnessctl` adapter when the
+            // image has one, and stay honest when it does not.
+            self.state.borrow_mut().brightness = value;
+            let percent = (value.clamp(0.0, 1.0) * 100.0).round() as u32;
+            line = match self.services.borrow_mut().set_brightness(value) {
+                Ok(()) => format!("AETHER_SHELL_BRIGHTNESS: value={percent} result=external"),
+                Err(error) => format!(
+                    "AETHER_SHELL_BRIGHTNESS: value={percent} result=no-backlight reason={error}"
+                ),
+            };
+        }
         let brightness = self.state.borrow().brightness;
-        let _ = self.services.borrow_mut().set_brightness(brightness);
         let _ = self.store.save(
             "display.brightness",
             toml::Value::Float(brightness as f64),
         );
+        self.log.borrow_mut().push(std::mem::take(&mut line));
         self.sync();
+    }
+
+    fn dismiss_overlays(&self) {
+        let mut closed = Vec::new();
+        let open_menu = {
+            let state = self.state.borrow();
+            state.menu_title()
+        };
+        if let Some(title) = open_menu {
+            self.state.borrow_mut().close_menu();
+            closed.push(format!("menu={title}"));
+        }
+        let before = self.state.borrow().overlay;
+        if before != Overlay::None && before != Overlay::Lock {
+            self.state.borrow_mut().overlay = Overlay::None;
+            self.return_focus();
+            closed.push(format!("overlay={}", overlay_name(before)));
+        }
+        {
+            let mut state = self.state.borrow_mut();
+            state.password_for = None;
+            state.password.clear();
+            state.network_panel = NetworkPanel::None;
+        }
+        if !closed.is_empty() {
+            self.log.borrow_mut().push(format!(
+                "AETHER_SHELL_DISMISS: source=desktop closed={}",
+                closed.join(",")
+            ));
+        }
+        self.sync();
+    }
+
+    // ------------------------------------------------------------- networks ---
+
+    /// Re-scan the section the panel is showing and publish its honest state.
+    fn refresh_network(&self) {
+        let panel = self.state.borrow().network_panel;
+        match panel {
+            NetworkPanel::None => return,
+            NetworkPanel::Wifi => {
+                let snapshot = network::wifi_snapshot();
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.wifi_state = snapshot.state.clone();
+                    state.wifi_connected = snapshot.connected.clone();
+                    state.wifi_networks = snapshot.networks.clone();
+                    state.network_note = snapshot.note.clone();
+                }
+                self.log.borrow_mut().push(format!(
+                    "AETHER_SHELL_NET: action=scan section=wifi networks={} state={:?} backend={} note={:?}",
+                    snapshot.networks.len(),
+                    snapshot.state,
+                    snapshot.backend.name(),
+                    snapshot.note
+                ));
+            }
+            NetworkPanel::Bluetooth => {
+                let snapshot = network::bluetooth_snapshot();
+                {
+                    let mut state = self.state.borrow_mut();
+                    state.bt_devices = snapshot.devices.clone();
+                    state.network_note = snapshot.note.clone();
+                }
+                self.log.borrow_mut().push(format!(
+                    "AETHER_SHELL_BT: action=list devices={} backend={} note={:?}",
+                    snapshot.devices.len(),
+                    if snapshot.available { "bluetoothctl" } else { "none" },
+                    snapshot.note
+                ));
+            }
+        }
+        self.sync();
+    }
+
+    /// A row was clicked: join an open SSID, ask for the passphrase of a
+    /// secured one, and pair a Bluetooth device. An empty id is "cancel".
+    fn network_chosen(&self, id: &str) {
+        let panel = self.state.borrow().network_panel;
+        if id.is_empty() {
+            let mut state = self.state.borrow_mut();
+            state.password_for = None;
+            state.password.clear();
+            self.sync();
+            return;
+        }
+        self.note_activation("control-center", id);
+        match panel {
+            NetworkPanel::Wifi => {
+                let secure = self
+                    .state
+                    .borrow()
+                    .wifi_networks
+                    .iter()
+                    .find(|network| network.ssid == id)
+                    .map(|network| network.secure)
+                    .unwrap_or(false);
+                if secure && network::wifi_backend().can_connect() {
+                    let mut state = self.state.borrow_mut();
+                    state.password_for = Some(id.to_string());
+                    state.password.clear();
+                    self.log
+                        .borrow_mut()
+                        .push(format!("AETHER_SHELL_NET: ssid={id} action=password"));
+                    drop(state);
+                    self.sync();
+                    return;
+                }
+                self.connect_network(id, None);
+            }
+            NetworkPanel::Bluetooth => {
+                let result = network::pair_device(id);
+                match result {
+                    Ok(()) => self
+                        .log
+                        .borrow_mut()
+                        .push(format!("AETHER_SHELL_BT: device={id} action=pair result=ok")),
+                    Err(error) => self
+                        .log
+                        .borrow_mut()
+                        .push(format!("AETHER_SHELL_BT: device={id} action=pair result=failed reason={error}")),
+                }
+                self.sync();
+            }
+            NetworkPanel::None => {}
+        }
+    }
+
+    /// The panel's Connect button: join the SSID whose passphrase was typed.
+    fn network_connect(&self) {
+        let ssid = self.state.borrow().password_for.clone();
+        let Some(ssid) = ssid else { return };
+        let password = self.state.borrow().password.clone();
+        {
+            let mut state = self.state.borrow_mut();
+            state.password_for = None;
+            state.password.clear();
+        }
+        self.connect_network(&ssid, Some(password.as_str()));
+    }
+
+    fn connect_network(&self, ssid: &str, password: Option<&str>) {
+        let backend = network::wifi_backend();
+        let result = network::connect(
+            self.store.root(),
+            ssid,
+            password.unwrap_or(""),
+        );
+        let line = match result {
+            Ok(backend) => format!(
+                "AETHER_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=started",
+                backend.name(),
+                password.is_some() as u8
+            ),
+            Err(error) => format!(
+                "AETHER_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=unavailable reason={error}",
+                backend.name(),
+                password.is_some() as u8
+            ),
+        };
+        self.log.borrow_mut().push(line);
+        self.refresh_network();
     }
 
     fn apply_power_mode(&self, mode: &str) {
@@ -1137,6 +1485,23 @@ impl ShellController {
         let before = self.state.borrow().overlay;
         self.state.borrow_mut().toggle_overlay(overlay);
         let after = self.state.borrow().overlay;
+        if after == Overlay::Launcher && after != before {
+            // Spotlight lists the registry before anything is typed, and Enter
+            // opens the first row (2026-12-01 owner report: "When spotlight
+            // opens, all available apps also to be shown at least a few rows.").
+            self.state.borrow_mut().set_search_query("", config::SETTINGS);
+        }
+        if after == Overlay::ControlCenter && after != before {
+            // The slider must show the panel's real level the moment the panel
+            // opens, and the section shows what the image can actually do.
+            self.read_backlight();
+            self.refresh_network();
+        }
+        if after != Overlay::ControlCenter {
+            let mut state = self.state.borrow_mut();
+            state.password_for = None;
+            state.password.clear();
+        }
         if overlay == Overlay::Lock {
             let _ = self.services.borrow_mut().lock_session();
         }
@@ -1705,6 +2070,41 @@ impl ShellController {
                     return true;
                 }
                 _ => {}
+            }
+        }
+        // Typing into the control centre's passphrase field (the panel asks for
+        // it when a secured SSID is clicked).
+        if self.state.borrow().overlay == Overlay::ControlCenter
+            && self.state.borrow().password_for.is_some()
+        {
+            let handled = match key.as_str() {
+                "backspace" => {
+                    self.state.borrow_mut().password.pop();
+                    true
+                }
+                "enter" | "return" => {
+                    self.network_connect();
+                    true
+                }
+                "escape" | "esc" => {
+                    let mut state = self.state.borrow_mut();
+                    state.password_for = None;
+                    state.password.clear();
+                    true
+                }
+                "space" => {
+                    self.state.borrow_mut().password.push(' ');
+                    true
+                }
+                text if text.len() == 1 => {
+                    self.state.borrow_mut().password.push_str(text);
+                    true
+                }
+                _ => false,
+            };
+            if handled {
+                self.sync();
+                return true;
             }
         }
         // Typing in the start menu's search field filters the registry.

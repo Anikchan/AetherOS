@@ -70,6 +70,27 @@ impl Overlay {
     }
 }
 
+/// Which network list the control centre is showing (2026-12-01 owner report:
+/// the Wi-Fi and Bluetooth tray items only flipped a switch).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum NetworkPanel {
+    #[default]
+    None,
+    Wifi,
+    Bluetooth,
+}
+
+impl NetworkPanel {
+    /// `network-kind` in the `.slint` scene.
+    pub fn label(self) -> &'static str {
+        match self {
+            NetworkPanel::None => "",
+            NetworkPanel::Wifi => "wifi",
+            NetworkPanel::Bluetooth => "bluetooth",
+        }
+    }
+}
+
 /// One row of a menu-bar dropdown.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MenuItem {
@@ -457,6 +478,25 @@ pub struct ShellState {
     pub lockout_until_minute: Option<u16>,
     pub dock_auto_hide: bool,
     pub credential: Credential,
+    /// Which network list the control centre shows.
+    pub network_panel: NetworkPanel,
+    /// SSIDs from the last scan, strongest first.
+    pub wifi_networks: Vec<crate::network::WifiNetwork>,
+    /// "Connected to X · 74%" / "Disconnected" / "No wireless interface".
+    pub wifi_state: String,
+    /// SSID currently associated, so its row reads as connected.
+    pub wifi_connected: Option<String>,
+    /// Bluetooth devices from the last listing.
+    pub bt_devices: Vec<crate::network::BtDevice>,
+    /// What is missing (no supplicant, no Bluetooth backend, scan failed).
+    pub network_note: String,
+    /// SSID whose passphrase the panel is asking for.
+    pub password_for: Option<String>,
+    /// Typed passphrase (never persisted, never logged).
+    pub password: String,
+    /// False when the panel has no `/sys/class/backlight` node: the slider is
+    /// drawn disabled instead of pretending to work.
+    pub brightness_available: bool,
 }
 
 impl Default for ShellState {
@@ -493,6 +533,15 @@ impl Default for ShellState {
             lockout_until_minute: None,
             dock_auto_hide: false,
             credential: Credential::new("aether-demo", "aether"),
+            network_panel: NetworkPanel::None,
+            wifi_networks: Vec::new(),
+            wifi_state: "Disconnected".to_string(),
+            wifi_connected: None,
+            bt_devices: Vec::new(),
+            network_note: String::new(),
+            password_for: None,
+            password: String::new(),
+            brightness_available: false,
         }
     }
 }

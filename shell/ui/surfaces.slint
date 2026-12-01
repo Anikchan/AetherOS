@@ -77,6 +77,17 @@ export struct SearchResultEntry {
     kind: string,
 }
 
+// One row of the control centre's network list: an SSID (Wi-Fi) or a device
+// address (Bluetooth). `secure` draws the lock and asks for a passphrase.
+export struct NetworkEntry {
+    id: string,
+    title: string,
+    detail: string,
+    signal: int,
+    secure: bool,
+    connected: bool,
+}
+
 export struct SettingsCategoryEntry {
     id: string,
     name: string,
@@ -267,12 +278,26 @@ export component Menubar inherits Rectangle {
             }
         }
 
-        Text {
-            text: root.app-name;
-            color: Tokens.text;
-            font-size: Tokens.font-body;
-            font-weight: 700;
-            vertical-alignment: center;
+        // The app name opens the same menu as the logo (2026-12-01 owner
+        // report: "Clicking on Aetheros name in menu bar does not provide the
+        // options like macos"). One code path: `logo-clicked`.
+        Rectangle {
+            width: app-name-text.preferred-width + 12px;
+            height: 20px;
+            border-radius: 5px;
+            background: app-name-ta.has-hover ? Tokens.hover : transparent;
+            accessible-role: button;
+            accessible-label: "AetherOS app name";
+            app-name-text := Text {
+                width: parent.width;
+                text: root.app-name;
+                color: Tokens.text;
+                font-size: Tokens.font-body;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
+            app-name-ta := TouchArea { clicked => { root.logo-clicked(); } }
         }
         Rectangle { width: 4px; background: transparent; }
 
@@ -731,6 +756,145 @@ component QuickTile inherits Rectangle {
     ta := TouchArea { clicked => { root.toggled(); } }
 }
 
+// The network list a Wi-Fi or Bluetooth quick tile expands into (2026-12-01
+// owner report: the two tiles only turned a switch on and off). Own rows plus a
+// refresh action, or an honest note when the image has no backend.
+component NetworkSection inherits Rectangle {
+    in property <string> kind: "wifi";
+    in property <string> title: "Wi-Fi networks";
+    in property <string> state-text: "";
+    in property <string> note: "";
+    in property <[NetworkEntry]> rows: [];
+    // SSID whose passphrase is being asked for ("" = no prompt).
+    in property <string> password-for: "";
+    in-out property <string> password: "";
+    in property <string> action-label: "Scan";
+
+    callback chosen(string);
+    callback connect();
+    callback refresh();
+    callback password-edited(string);
+
+    height: self.preferred-height;
+
+    VerticalLayout {
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 6px;
+            Text {
+                text: root.title;
+                color: Tokens.text;
+                font-size: Tokens.font-body;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+            Text {
+                text: root.state-text;
+                color: Tokens.text-muted;
+                font-size: Tokens.font-small;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            IconButton {
+                kind: IconKind.refresh;
+                label: root.action-label;
+                clicked => { root.refresh(); }
+            }
+        }
+
+        if root.note != "" : Text {
+            text: root.note;
+            color: Tokens.text-faint;
+            font-size: Tokens.font-small;
+            wrap: word-wrap;
+        }
+
+        // A fixed height keeps the panel (and its layer surface) the same size
+        // whether the list has one row or ten; the list scrolls inside it.
+        Flickable {
+            height: 150px;
+            VerticalLayout {
+                width: 100%;
+                height: self.preferred-height;
+                alignment: start;
+                spacing: 2px;
+                for row[idx] in root.rows : Rectangle {
+                    height: 34px;
+                    border-radius: Tokens.radius-button;
+                    background: row-ta.has-hover ? Tokens.hover : transparent;
+                    accessible-role: button;
+                    accessible-label: row.title;
+                    accessible-checked: row.connected;
+                    HorizontalLayout {
+                        padding-left: 8px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        Icon {
+                            kind: row.secure ? IconKind.lock : (root.kind == "wifi" ? IconKind.wifi : IconKind.bluetooth);
+                            size: 14px;
+                            tint: row.connected ? Tokens.accent-strong : Tokens.text-muted;
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Text {
+                                text: row.title;
+                                color: Tokens.text;
+                                font-size: Tokens.font-small;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            if row.detail != "" : Text {
+                                text: row.detail;
+                                color: Tokens.text-muted;
+                                font-size: 10px;
+                                overflow: elide;
+                            }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        if root.kind == "wifi" : Text {
+                            text: row.signal + "%";
+                            color: Tokens.text-faint;
+                            font-size: 10px;
+                            vertical-alignment: center;
+                        }
+                    }
+                    row-ta := TouchArea { clicked => { root.chosen(row.id); } }
+                }
+                if root.rows.length == 0 : Text {
+                    text: "Nothing listed yet.";
+                    color: Tokens.text-faint;
+                    font-size: Tokens.font-small;
+                }
+            }
+        }
+
+        if root.password-for != "" : VerticalLayout {
+            spacing: 6px;
+            SearchField {
+                placeholder: "Password for " + root.password-for;
+                text: root.password;
+                edited(text) => { root.password-edited(text); }
+                accepted => { root.connect(); }
+            }
+            HorizontalLayout {
+                spacing: 6px;
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                AetherButton {
+                    text: "Cancel";
+                    clicked => { root.chosen(""); }
+                }
+                AetherButton {
+                    text: "Connect";
+                    icon: IconKind.check;
+                    show-icon: true;
+                    clicked => { root.connect(); }
+                }
+            }
+        }
+    }
+}
+
 export component ControlCenter inherits Rectangle {
     in property <bool> wifi: true;
     in property <bool> bluetooth: true;
@@ -747,6 +911,16 @@ export component ControlCenter inherits Rectangle {
     in property <string> effects-note: "";
     in property <int> focus-index: -1;
     in property <bool> focus-visible: false;
+    // Network list (empty kind = the usual control centre body).
+    in property <string> network-kind: "";
+    in property <string> network-title: "";
+    in property <string> network-state: "";
+    in property <string> network-note: "";
+    in property <[NetworkEntry]> networks: [];
+    in property <string> password-for: "";
+    in-out property <string> password: "";
+    // False when the image has no backlight node: the slider is disabled.
+    in property <bool> brightness-available: false;
 
     callback toggled(string, bool);
     callback volume-changed(float);
@@ -755,9 +929,16 @@ export component ControlCenter inherits Rectangle {
     callback effect-tier-changed(string);
     callback open-settings();
     callback lock();
+    callback network-chosen(string);
+    callback network-connect();
+    callback network-refresh();
+    callback password-edited(string);
 
     width: Tokens.controlcenter-width + (Tokens.text-scale - 1) * 140px;
-    height: 508px + (Tokens.text-scale - 1) * 140px;
+    // The Wi-Fi/Bluetooth list takes the place of the battery/power/effects
+    // block, and the panel grows to hold it (the layer surface fills the output
+    // height, so there is room).
+    height: (root.network-kind == "" ? 508px : 700px) + (Tokens.text-scale - 1) * 140px;
     border-radius: Tokens.radius-panel;
     background: Tokens.surface.with-alpha(0.95);
     border-width: 1px;
@@ -781,7 +962,7 @@ export component ControlCenter inherits Rectangle {
             spacing: Tokens.space(2);
             QuickTile {
                 width: 150px + (Tokens.text-scale - 1) * 60px;
-                title: "Wi-Fi"; subtitle: root.wifi ? "Home-5G" : "Off";
+                title: "Wi-Fi"; subtitle: root.wifi ? root.network-state : "Off";
                 icon: root.wifi ? IconKind.wifi : IconKind.wifi-off;
                 active: root.wifi; label: "Wi-Fi";
                 focused: root.focus-visible && root.focus-index == 0;
@@ -789,7 +970,7 @@ export component ControlCenter inherits Rectangle {
             }
             QuickTile {
                 width: 150px + (Tokens.text-scale - 1) * 60px;
-                title: "Bluetooth"; subtitle: root.bluetooth ? "2 devices" : "Off";
+                title: "Bluetooth"; subtitle: root.bluetooth ? "Devices" : "Off";
                 icon: root.bluetooth ? IconKind.bluetooth : IconKind.bluetooth-off;
                 active: root.bluetooth; label: "Bluetooth";
                 focused: root.focus-visible && root.focus-index == 1;
@@ -831,69 +1012,92 @@ export component ControlCenter inherits Rectangle {
         HorizontalLayout {
             width: 100%;
             spacing: Tokens.space(2);
-            Icon { kind: IconKind.brightness; size: 16px; tint: Tokens.text-muted; }
+            Icon { kind: IconKind.brightness; size: 16px; tint: root.brightness-available ? Tokens.text-muted : Tokens.text-faint; }
             AetherSlider {
                 horizontal-stretch: 1;
                 value: root.brightness;
                 label: "Brightness";
+                enabled: root.brightness-available;
                 focus-ring: root.focus-visible && root.focus-index == 5;
                 changed(value) => { root.brightness-changed(value); }
             }
         }
+        if !root.brightness-available : Text {
+            text: "No backlight device: brightness is fixed on this display.";
+            color: Tokens.text-faint;
+            font-size: Tokens.font-small;
+        }
 
         Divider {}
 
-        // Battery + power mode.
-        HorizontalLayout {
-            width: 100%;
-            spacing: Tokens.space(2);
-            Icon { kind: root.charging ? IconKind.bolt : IconKind.battery; size: 16px; tint: root.battery < 20 && !root.charging ? Tokens.danger : Tokens.success; }
-            Text {
-                text: root.battery + "%" + (root.charging ? " · charging" : "");
-                color: Tokens.text;
-                font-size: Tokens.font-body;
-                font-weight: 600;
-                vertical-alignment: center;
+        if root.network-kind == "" : VerticalLayout {
+            // Battery + power mode.
+            HorizontalLayout {
+                width: 100%;
+                spacing: Tokens.space(2);
+                Icon { kind: root.charging ? IconKind.bolt : IconKind.battery; size: 16px; tint: root.battery < 20 && !root.charging ? Tokens.danger : Tokens.success; }
+                Text {
+                    text: root.battery + "%" + (root.charging ? " · charging" : "");
+                    color: Tokens.text;
+                    font-size: Tokens.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
             }
-            Rectangle { horizontal-stretch: 1; background: transparent; }
-        }
-        SegmentedControl {
-            items: ["Power saver", "Balanced", "Performance"];
-            current: root.power-mode == "saver" ? 0 : (root.power-mode == "performance" ? 2 : 1);
-            focus-ring: root.focus-visible && root.focus-index == 6;
-            selected(idx) => {
-                root.power-mode-changed(idx == 0 ? "saver" : (idx == 2 ? "performance" : "balanced"));
+            SegmentedControl {
+                items: ["Power saver", "Balanced", "Performance"];
+                current: root.power-mode == "saver" ? 0 : (root.power-mode == "performance" ? 2 : 1);
+                focus-ring: root.focus-visible && root.focus-index == 6;
+                selected(idx) => {
+                    root.power-mode-changed(idx == 0 ? "saver" : (idx == 2 ? "performance" : "balanced"));
+                }
+            }
+
+            // Effect tier (P4-T04 ↔ P3-T05): persisted through aether-config and
+            // published to the compositor as AETHER_COMPOSITOR_EFFECT_TIER.
+            HorizontalLayout {
+                width: 100%;
+                spacing: Tokens.space(2);
+                Text {
+                    text: "Effects";
+                    color: Tokens.text;
+                    font-size: Tokens.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                Rectangle { horizontal-stretch: 1; background: transparent; }
+                Text {
+                    text: root.effects-note;
+                    color: Tokens.text-muted;
+                    font-size: Tokens.font-small;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+            }
+            SegmentedControl {
+                items: ["Full", "Reduced", "Minimal"];
+                current: root.effects-tier == "reduced" ? 1 : (root.effects-tier == "minimal" ? 2 : 0);
+                focus-ring: root.focus-visible && root.focus-index == 7;
+                selected(idx) => {
+                    root.effect-tier-changed(idx == 0 ? "full" : (idx == 2 ? "minimal" : "reduced"));
+                }
             }
         }
 
-        // Effect tier (P4-T04 ↔ P3-T05): persisted through aether-config and
-        // published to the compositor as AETHER_COMPOSITOR_EFFECT_TIER.
-        HorizontalLayout {
-            width: 100%;
-            spacing: Tokens.space(2);
-            Text {
-                text: "Effects";
-                color: Tokens.text;
-                font-size: Tokens.font-body;
-                font-weight: 600;
-                vertical-alignment: center;
-            }
-            Rectangle { horizontal-stretch: 1; background: transparent; }
-            Text {
-                text: root.effects-note;
-                color: Tokens.text-muted;
-                font-size: Tokens.font-small;
-                vertical-alignment: center;
-                overflow: elide;
-            }
-        }
-        SegmentedControl {
-            items: ["Full", "Reduced", "Minimal"];
-            current: root.effects-tier == "reduced" ? 1 : (root.effects-tier == "minimal" ? 2 : 0);
-            focus-ring: root.focus-visible && root.focus-index == 7;
-            selected(idx) => {
-                root.effect-tier-changed(idx == 0 ? "full" : (idx == 2 ? "minimal" : "reduced"));
-            }
+        if root.network-kind != "" : NetworkSection {
+            kind: root.network-kind;
+            title: root.network-title;
+            state-text: root.network-state;
+            note: root.network-note;
+            rows: root.networks;
+            password-for: root.password-for;
+            password: root.password;
+            action-label: root.network-kind == "wifi" ? "Scan for networks" : "Scan for devices";
+            chosen(id) => { root.network-chosen(id); }
+            connect => { root.network-connect(); }
+            refresh => { root.network-refresh(); }
+            password-edited(text) => { root.password-edited(text); }
         }
 
         Divider {}
@@ -1608,6 +1812,17 @@ export component ShellRoot inherits Window {
     in-out property <string> nohang-detail: "";
     in-out property <bool> safe-mode: false;
     in-out property <string> safe-mode-note: "";
+    // Control centre network list (Wi-Fi SSIDs / Bluetooth devices) and the
+    // backlight availability that decides whether the brightness slider is
+    // live (2026-12-01 owner reports).
+    in-out property <bool> brightness-available: false;
+    in-out property <string> network-kind: "";
+    in-out property <string> network-title: "";
+    in-out property <string> network-state: "";
+    in-out property <string> network-note: "";
+    in-out property <[NetworkEntry]> networks: [];
+    in-out property <string> password-for: "";
+    in-out property <string> network-password: "";
 
     callback launch-app(string);
     callback menu-chosen(int, int);
@@ -1639,10 +1854,30 @@ export component ShellRoot inherits Window {
     callback nohang-wait();
     callback nohang-force-quit();
     callback safe-mode-reset();
+    // A click on the wallpaper/desktop: the same dismissal as Escape
+    // (2026-12-01 owner report: "Clicking outside the modal does not close
+    // this.").
+    callback dismiss-requested();
+    callback network-chosen(string);
+    callback network-connect();
+    callback network-refresh();
+    callback network-password-edited(string);
 
     // Accessibility tokens (F1 SHL-18) are set from Rust in
     // `ShellController::sync` (`ui.global::<Tokens>()`); every surface and
     // shared widget reads them.
+
+    // The desktop itself. A click on the wallpaper (the `aether-shell-background`
+    // layer surface on the device, the scrim-free area in the composed scene)
+    // closes any open overlay, the start menu or a dropdown, exactly like Esc.
+    // Declared first so every panel, the menu bar and the dock win the hit test.
+    if root.overlay != 0 || root.menu-open >= 0 : TouchArea {
+        width: 100%;
+        height: 100%;
+        accessible-role: button;
+        accessible-label: "Desktop";
+        clicked => { root.dismiss-requested(); }
+    }
 
     if !root.layer-host : Wallpaper { width: 100%; height: 100%; }
 
@@ -1814,6 +2049,14 @@ export component ShellRoot inherits Window {
         tier: root.tier;
         effects-tier: root.effects-tier;
         effects-note: root.effects-note;
+        network-kind: root.network-kind;
+        network-title: root.network-title;
+        network-state: root.network-state;
+        network-note: root.network-note;
+        networks: root.networks;
+        password-for: root.password-for;
+        password: root.network-password;
+        brightness-available: root.brightness-available;
         focus-index: root.focus-surface == 3 ? root.focus-index : -1;
         focus-visible: root.focus-visible && root.focus-surface == 3;
         toggled(id, value) => { root.quick-toggle(id, value); }
@@ -1823,6 +2066,10 @@ export component ShellRoot inherits Window {
         effect-tier-changed(tier) => { root.effect-tier-changed(tier); }
         open-settings => { root.overlay-requested(5); }
         lock => { root.overlay-requested(6); }
+        network-chosen(id) => { root.network-chosen(id); }
+        network-connect => { root.network-connect(); }
+        network-refresh => { root.network-refresh(); }
+        password-edited(text) => { root.network-password-edited(text); }
     }
 
     if root.overlay == 3 : NotificationCenter {

@@ -581,3 +581,51 @@ resume without duplication.
   Copy/Paste/Undo to the app IPC and fullscreen/minimize/maximize to the WM
   protocol; add digits/punctuation to the keymap so they can be typed into the
   launcher search.
+
+### Control centre networks, brightness, spotlight rows, click-outside (2026-12-02, shell session)
+
+Owner reports: *"Wifi button does not provide option to select wifi ssid to
+connect. Same for bt. Those two just gets turned on and off."* · *"Brightness
+slider does not work."* · *"Clicking outside the modal does not close this."* ·
+*"Clicking on Aetheros name in menu bar does not provide the options like
+macos."* · *"When spotlight opens, all available apps also to be shown at least
+a few rows."*
+
+- **Wi-Fi**: the tray item opens the control centre with the Wi-Fi section
+  expanded. `shell/src/network.rs` parses `iw dev <iface> scan` (cached
+  `scan dump` first, one bounded fresh scan when empty) into `ssid + signal% +
+  secure`, deduplicated per SSID; rows are clickable, secured ones open a
+  passphrase field, and a join runs detached through `wpa_supplicant` (the
+  sequence the on-device `test.sh` already proves) or `iwd`. No supplicant ⇒ the
+  panel says so and the marker records `backend=none result=unavailable`. The
+  `nmcli` switch falls through to `ip link set <iface> up|down`, which is what
+  actually enables the radio on this image.
+- **Bluetooth**: same shape over `bluetoothctl devices`/`pair <mac>`, with an
+  honest "no backend" note when `bluetoothctl` is not on the image.
+- **Brightness**: new `shell/src/backlight.rs` writes
+  `/sys/class/backlight/*/brightness` (range from `max_brightness`, level 0
+  clamped to one step), the slider starts at the panel's real level at startup
+  and at every panel open, and it is drawn disabled with a note when there is no
+  node (`AETHER_SHELL_BRIGHTNESS: result=no-backlight`).
+- **Click outside**: a root-level `TouchArea` declared under every panel turns a
+  wallpaper click (`aether-shell-background` on the device) into the Esc path:
+  menu and overlay close, the passphrase prompt clears, and
+  `AETHER_SHELL_DISMISS: source=desktop closed=...` is logged. No `wayland.rs` or
+  `layers.rs` change was needed — the pointer already arrives on the background
+  surface with placement `0,0`.
+- **App name**: the `AetherOS` label fires the logo's own `logo-clicked`
+  callback (one code path), accessible label `AetherOS app name`.
+- **Spotlight**: opening the launcher resets the query to `""`, which fills the
+  rows from `aether-launcher-registry` (up to 8 apps, `Running`/`Pinned`/`App`
+  subtitles); typing filters, Enter launches the first row.
+- **Tests**: new `shell/tests/control_center.rs` drives the slider (fake sysfs
+  root), the Wi-Fi list and passphrase flow (fake `iw` scan/link dumps), the
+  Bluetooth list, the spotlight rows and the wallpaper dismiss through
+  `PointerRouter` with the real surface placements;
+  `shell/tests/menubar_actions.rs` gained the app-name and click-outside cases.
+  Two stale assertions from earlier commits (power rows "disabled", dock glyph
+  "white contrast") were updated to the current behaviour so the suite is green.
+- **Honest limits**: the join, the dimming and the pairing still need the Dell
+  (no radio on this host); the SSID rows are pointer targets, not yet part of
+  the Tab order. Evidence:
+  `docs/2026/12/01/results/control-center-and-spotlight.md`.

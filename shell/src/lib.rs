@@ -15,6 +15,9 @@
 //! * [`desktop`] — `.desktop` discovery for the dock and the launcher.
 //! * [`services`] — nmcli / bluetoothctl / wpctl / brightnessctl / sysfs battery
 //!   adapters, with a mock for tests.
+//! * [`network`] — Wi-Fi (`iw` + `wpa_supplicant`) and Bluetooth (`bluetoothctl`)
+//!   discovery and joins for the control centre.
+//! * [`backlight`] — panel brightness through `/sys/class/backlight`.
 //! * [`app`] — `ShellController`, the only place that mutates Slint properties.
 //! * [`greetd`] — greetd IPC protocol and client (P4-T06).
 //! * [`greeter`] — login state machine and greeter configuration (P4-T06).
@@ -40,6 +43,7 @@ slint::include_modules!();
 pub mod app;
 pub mod a11y;
 pub mod auth;
+pub mod backlight;
 pub mod config;
 pub mod desktop;
 pub mod effects;
@@ -52,6 +56,7 @@ pub mod keys;
 pub mod layers;
 pub mod greeter_app;
 pub mod model;
+pub mod network;
 pub mod nohang;
 pub mod paint;
 pub mod pointer;

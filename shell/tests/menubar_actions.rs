@@ -468,19 +468,27 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     assert_eq!(controller.state().overlay, Overlay::None);
     assert!(logged(&controller, "AETHER_SHELL_TRAY: item=clock action=close"));
 
-    // --- no dead chrome: disabled rows stay disabled ----------------------
+    // --- no dead chrome: every row is either live or visibly disabled -----
     let menus = model::menus();
     let aether = menus
         .iter()
         .find(|menu| menu.title == "AetherOS")
         .expect("the AetherOS menu");
+    // The session power rows run `systemctl` (2026-12-01), so they are live
+    // rows, not the disabled placeholders they used to be.
     for label in ["Sleep", "Restart…", "Shut Down…"] {
         let item = aether
             .items
             .iter()
             .find(|item| item.label == label)
             .unwrap_or_else(|| panic!("{label} is in the AetherOS menu"));
-        assert!(!item.enabled, "{label} has no backend, so it is disabled");
+        assert!(item.enabled, "{label} runs through systemctl");
+        assert!(matches!(
+            model::MenuAction::resolve(&item.label),
+            model::MenuAction::Sleep
+                | model::MenuAction::Restart
+                | model::MenuAction::PowerOff
+        ));
     }
     // Every enabled row resolves to an action the shell performs or logs.
     for menu in &menus {
@@ -504,6 +512,83 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
         controller.focus().visible,
         "Tab still draws the keyboard ring after the menu work"
     );
+
+    // --- the app name opens the same menu as the logo ---------------------
+    // (2026-12-01 owner report: "Clicking on Aetheros name in menu bar does
+    // not provide the options like macos.") One code path: `logo-clicked`.
+    controller.open(Overlay::None);
+    let _ = painter.paint(controller.ui());
+    click(
+        controller.ui(),
+        &mut router,
+        "aether-shell-menubar",
+        menubar_placement,
+        "AetherOS app name",
+    );
+    assert_eq!(
+        controller.state().overlay,
+        Overlay::Launcher,
+        "the app name opens the start menu, like the logo"
+    );
+    assert!(logged(&controller, "AETHER_SHELL_START_MENU: action=open"));
+    assert!(logged(
+        &controller,
+        "AETHER_SHELL_ACTIVATE: surface=menubar item=start-menu"
+    ));
+    // And the spotlight's first rows are the registry, before any typing.
+    assert!(
+        controller.result_titles().len() >= 6,
+        "the start menu lists apps: {:?}",
+        controller.result_titles()
+    );
+
+    // --- a click on the wallpaper closes an overlay ----------------------
+    // The `aether-shell-background` surface covers the output; a pointer there
+    // is a desktop click and must close the panel, exactly like Escape.
+    let on_desktop = PointerEvent {
+        surface: "aether-shell-background",
+        local: (200.0, 400.0),
+        placement: (0, 0),
+        kind: PointerKind::Press(BTN_LEFT),
+    };
+    router.route(controller.ui(), on_desktop);
+    router.route(
+        controller.ui(),
+        PointerEvent {
+            kind: PointerKind::Release(BTN_LEFT),
+            ..on_desktop
+        },
+    );
+    assert_eq!(
+        controller.state().overlay,
+        Overlay::None,
+        "a wallpaper click closes the start menu"
+    );
+    assert!(logged(
+        &controller,
+        "AETHER_SHELL_DISMISS: source=desktop closed=overlay=launcher"
+    ));
+
+    // The same click closes an open dropdown.
+    let _ = painter.paint(controller.ui());
+    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "View");
+    assert!(controller.state().menu_open.is_some());
+    router.route(controller.ui(), on_desktop);
+    router.route(
+        controller.ui(),
+        PointerEvent {
+            kind: PointerKind::Release(BTN_LEFT),
+            ..on_desktop
+        },
+    );
+    assert!(
+        controller.state().menu_open.is_none(),
+        "a wallpaper click closes a dropdown"
+    );
+    assert!(logged(
+        &controller,
+        "AETHER_SHELL_DISMISS: source=desktop closed=menu=View"
+    ));
 
     let _ = std::fs::remove_dir_all(root);
 }

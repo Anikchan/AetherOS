@@ -602,10 +602,14 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         "the dock's rounded corner is transparent"
     );
     // ... and it is not a flat block: the app icons and labels paint pixels
-    // brighter than the tint.
+    // brighter than the tint. Since 2026-12-01 the glyphs are per-tile colours
+    // (accent/success/warning/purple), so "bright" means a channel far above the
+    // panel body (#1A1F27) rather than three nearly-white channels.
     let bright = dock
         .iter()
-        .filter(|pixel| pixel[0] > 120 && pixel[1] > 120 && pixel[2] > 120)
+        .filter(|pixel| {
+            pixel[0].max(pixel[1]).max(pixel[2]) > 180
+        })
         .count();
     assert!(
         bright > 100,
