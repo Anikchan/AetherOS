@@ -200,10 +200,13 @@ Commands and results (2026-12-01/02 IST, this worktree):
 cargo test -p aether-shell --test control_center     # 1 passed
 cargo test -p aether-shell --test menubar_actions    # 1 passed
 cargo test -p aether-shell --test layer_pixels       # 1 passed
-cargo test -p aether-shell --no-fail-fast            # every suite green except
-                                                     # compositor_handshake (see §6)
-cargo build -p aether-shell                          # green (before §6)
+cargo test -p aether-shell --lib                     # 181 passed (7 new unit
+                                                     # tests: network + backlight)
+cargo build -p aether-shell                          # green
 ```
+
+21 of the 22 integration suites are green (the 21 run together, ~60 tests).
+`compositor_handshake` is the exception — see §6.5.
 
 Two pre-existing red assertions were fixed because the suite has to be green and
 they were pinned to superseded behaviour (both were red on `HEAD` before this
@@ -259,15 +262,19 @@ All optional, all read at call time, none set by the shipped units:
    panel: the panel reads the association back from `iw link`, which is the same
    signal the device test script uses.
 5. **`compositor_handshake` is red in this worktree for reasons outside this
-   change.** At the time of writing, `compositor/src/{lib.rs,inject.rs}` and
-   `shell/src/{wayland.rs,paint.rs}` carry another session's in-flight
-   edits (keyboard-focus granting and pointer injection). Three injection tests
-   fail with `keys=0 pointers=0` in the shell's run summary — the compositor
-   never delivers the event — and `cargo build -p aether-shell` currently stops
-   in `shell/src/wayland.rs` (mid-edit: `borrow of moved value: menu`). The
-   dock-pixel test in that file was fixed here (§4.1) and passes. Re-run
-   `cargo test -p aether-shell` once their edit lands; nothing in this change
-   touches the injection path.
+   change.** Final state at hand-off: `4 passed; 3 failed`, and the three are the
+   event-injection tests (`an_injected_click_on_the_dock_activates_its_tile`,
+   `injected_keys_reach_the_shell_and_move_the_ring`,
+   `frames_follow_the_compositor_and_idle_shell_does_nothing`) — the shell's run
+   summary shows `keys=0 pointers=0`, i.e. the compositor never delivers the
+   injected event, while the seat is bound (`seat=keyboard+pointer`) and every
+   surface paints. At the time of writing `compositor/src/{lib.rs,inject.rs,
+   backend/drm.rs}` and `shell/src/{wayland.rs,host.rs,main.rs}` carry another
+   session's uncommitted keyboard-focus/pointer-injection work, which is exactly
+   that path. The dock-pixel assertion in the same file *was* stale (see §4.1),
+   is fixed here, and that test now passes. Re-run
+   `cargo test -p aether-shell --test compositor_handshake` once their edit
+   lands; nothing in this change touches event delivery.
 
 ## 7. What still needs the Dell
 
