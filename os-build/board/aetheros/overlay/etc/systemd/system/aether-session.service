@@ -42,6 +42,16 @@ OnFailure=aether-session-rescue.service aether-session-failsafe.service
 
 [Service]
 Type=simple
+# The desktop is composited on the CPU (Mesa softpipe: BR2_PACKAGE_MESA3D_LLVM
+# is still an owner decision), where the Full and Reduced glass tiers cost
+# 0.5-1 s per frame — every menu-bar/dock repaint blocked the pointer for half a
+# second (measured 2026-12-01: elements_ms=183 render_ms=428 for a 99 840 px
+# chrome frame). Start at the Minimal tier, which has no blur and no backdrop;
+# the measured-frame-time policy still lowers it further if needed, and a
+# drop-in can opt back into glass:
+#   [Service]
+#   Environment=AETHER_COMPOSITOR_EFFECT_TIER=full
+Environment=AETHER_COMPOSITOR_EFFECT_TIER=minimal
 # systemd opens StandardOutput= below before any ExecStart runs (an
 # ExecStartPre=mkdir is too late — that was the 2026-11-28 first-boot failure),
 # so the directory comes from /etc/tmpfiles.d/aether.conf, which runs before

@@ -886,6 +886,14 @@ impl AetherCompositor {
                 self.report_glass_plan(&[]);
             }
 
+            // Only a frame that actually rendered says anything about the
+            // tier: an empty/callback frame costs nothing and would reset the
+            // over-budget streak every 2 s, so the policy could never reach
+            // Minimal while the shell repainted occasionally (the desktop sat
+            // at Reduced with 222 ms chrome frames, 2026-12-01).
+            if frame.damage.is_empty() {
+                self.last_render_ms = 0.0;
+            }
             // Measured backend time when the DRM path reported one, else the
             // model. A measured degrade is latched: the model may still raise
             // the tier, but not after the hardware has proved it too slow.
@@ -894,7 +902,10 @@ impl AetherCompositor {
             } else {
                 cost.estimated_ms
             };
-            if let Some(next) = self.tier_policy.observe(self.effects.tier(), observed_ms) {
+            if frame.damage.is_empty() {
+                // Nothing rendered: do not let an idle frame count as a fast
+                // one (see above).
+            } else if let Some(next) = self.tier_policy.observe(self.effects.tier(), observed_ms) {
                 let lowering = next.rank() < self.effects.tier().rank();
                 if lowering || !self.tier_latched {
                     self.set_effect_tier(next, if lowering { "measured-frame-time" } else { "frame-budget" });
