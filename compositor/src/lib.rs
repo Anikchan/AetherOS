@@ -449,6 +449,8 @@ pub struct AetherCompositor {
     /// Test-only (headless): one pointer action (motion + optional click)
     /// still to inject, at output logical coordinates.
     inject_pointer: Option<inject::PointerAction>,
+    /// A queued list of injected pointer actions (DRM/device verification).
+    inject_pointers: Vec<inject::PointerAction>,
     /// Test-only (headless): earliest instant the next key may be injected, so
     /// the replay is paced to the frame interval instead of bursting.
     inject_at: Option<Instant>,
@@ -593,6 +595,7 @@ impl AetherCompositor {
             drm: None,
             inject_keys: Vec::new(),
             inject_pointer: None,
+            inject_pointers: Vec::new(),
             inject_at: None,
             pointer_over: None,
             last_element_set: Vec::new(),
@@ -1805,19 +1808,22 @@ impl AetherCompositor {
         let Ok(value) = std::env::var(crate::inject::INJECT_POINTER_ENV) else {
             return;
         };
-        let Some(pointer) = crate::inject::parse_pointer(&value) else {
+        let actions = crate::inject::parse_pointer_list(&value);
+        if actions.is_empty() {
             eprintln!("aether-compositor: unparsable AETHER_COMPOSITOR_INJECT_POINTER={value:?}");
             return;
-        };
-        println!(
-            "AETHER_COMPOSITOR_POINTER_INJECTION: backend={backend} x={} y={} button={}",
-            pointer.x,
-            pointer.y,
-            pointer
-                .button
-                .map(|button| button.to_string())
-                .unwrap_or_else(|| "none".to_string())
-        );
+        }
+        for pointer in &actions {
+            println!(
+                "AETHER_COMPOSITOR_POINTER_INJECTION: backend={backend} x={} y={} button={}",
+                pointer.x,
+                pointer.y,
+                pointer
+                    .button
+                    .map(|button| button.to_string())
+                    .unwrap_or_else(|| "none".to_string())
+            );
+        }
         // The action is queued at start-up but must land *after* the shell has
         // mapped its dock: the first `mapped` frame is the wallpaper, so an
         // immediate click at the dock coordinates hit no surface at all and no
@@ -1828,7 +1834,7 @@ impl AetherCompositor {
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(6);
         self.inject_at = Some(Instant::now() + Duration::from_secs(after));
-        self.inject_pointer = Some(pointer);
+        self.inject_pointers = actions;
     }
 
     /// Enabled by [`crate::inject::INJECT_KEYS_ENV`]; the DRM backend never
@@ -1850,6 +1856,19 @@ impl AetherCompositor {
         // One injected action per frame interval. A queued pointer click goes
         // first: a click can move keyboard focus (click-to-focus), so it must
         // land before the keys that are meant for the clicked surface.
+        if !self.inject_pointers.is_empty() {
+            let action = self.inject_pointers.remove(0);
+            self.inject_at = Some(now + Duration::from_millis(400));
+            let time = self.started.elapsed().as_millis() as u32;
+            self.pointer_move_to(Point::from((action.x as f64, action.y as f64)), time);
+            if let Some(button) = action.button {
+                let time = self.started.elapsed().as_millis() as u32;
+                self.pointer_button_at(button, true, time);
+                let time = self.started.elapsed().as_millis() as u32;
+                self.pointer_button_at(button, false, time);
+            }
+            return;
+        }
         if let Some(action) = self.inject_pointer.take() {
             self.inject_at = Some(now + self.frames.interval());
             let time = self.started.elapsed().as_millis() as u32;
