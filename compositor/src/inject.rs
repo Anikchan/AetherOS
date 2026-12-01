@@ -59,15 +59,19 @@ pub struct PointerAction {
 /// hover/enter test wants. Unknown keys are ignored, and a missing or
 /// unparsable `x`/`y` returns `None` (the caller reports it and injects
 /// nothing).
-/// Parse a `;`-separated list of pointer actions.
+/// Parse a list of pointer actions separated by `;` or `|`.
 ///
 /// One action per boot is enough to prove a single click, but the desktop
 /// chrome needs several (logo, a menu title, the tray) and every reboot costs
-/// minutes. `AETHER_COMPOSITOR_INJECT_POINTER="x=18,y=14,button=1;x=1774,y=14,button=1"`
+/// minutes. `AETHER_COMPOSITOR_INJECT_POINTER="x=18,y=14,button=1|x=1774,y=14,button=1"`
 /// replays them 400 ms apart. A single action behaves exactly as before.
+///
+/// `|` exists because the value is often set from the kernel command line: GRUB
+/// treats `;` as its own command separator, so a `;` list is truncated at the
+/// first action and silently drops every argument after it (2026-12-01).
 pub fn parse_pointer_list(value: &str) -> Vec<PointerAction> {
     value
-        .split(';')
+        .split([';', '|'])
         .filter_map(|part| {
             let part = part.trim();
             if part.is_empty() {
