@@ -120,6 +120,16 @@ impl LayerPainter {
         self.last_paint_ns as f64 / 1_000_000.0
     }
 
+    /// The rectangles Slint repainted in the last frame (canvas coordinates).
+    ///
+    /// The host damages only these parts of a surface's buffer instead of the
+    /// whole rectangle: the compositor repaints exactly the damage, so a hover
+    /// highlight on one dock tile costs a tile-sized frame instead of the whole
+    /// 100k-px menu bar + dock (the pointer-latency fix).
+    pub fn dirty_rects(&self) -> &[render::DirtyRect] {
+        &self.dirty
+    }
+
     /// Whether the last frame touched any part of `request`'s surface.
     pub fn touched(&self, request: &HostRequest) -> bool {
         let (x, y) = request.placement(self.output);

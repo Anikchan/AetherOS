@@ -41,11 +41,17 @@ use wayland_client::{Connection, Dispatch, EventQueue, Proxy, QueueHandle, WEnum
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 use crate::app::ShellController;
-use crate::host::{self, HostRequest, KEYBOARD_EXCLUSIVE, KEYBOARD_ON_DEMAND};
+use crate::context::{self, ContextMenu, ContextTarget};
+use crate::host::{
+    self, layer_name, layer_value, HostRequest, ANCHOR_LEFT, ANCHOR_TOP, KEYBOARD_EXCLUSIVE,
+    KEYBOARD_NONE, KEYBOARD_ON_DEMAND,
+};
 use crate::keys::{self, KeyInput};
+use crate::layers::Layer;
 use crate::model::Overlay;
 use crate::paint::LayerPainter;
 use crate::pointer::{PointerEvent, PointerKind, PointerRouter};
+use crate::runtime::Journal;
 use crate::supervise::{
     disconnected, protocol_error, Keepalive, KeepaliveClock, KEEPALIVE_INTERVAL,
     KEEPALIVE_LOG_INTERVAL,
@@ -439,6 +445,14 @@ pub struct LayerHost {
     /// coalesced to 20 Hz instead (the canvas is already painted, so the delay
     /// is invisible).
     last_chrome_paint: Option<Instant>,
+    /// The right-click menu, when one is open.
+    context: Option<ContextMenu>,
+    /// Slot of the context-menu layer surface once it has been created.
+    context_slot: Option<usize>,
+    /// Compositor journal to follow for `AETHER_COMPOSITOR_CONTEXT` markers
+    /// (right clicks on app windows, which the shell cannot see over
+    /// `wl_pointer`). Unset in tests that drive the menu directly.
+    journal: Option<Box<dyn Journal>>,
 }
 
 impl LayerHost {
@@ -532,7 +546,136 @@ impl LayerHost {
             commits: 0,
             unmaps: 0,
             last_chrome_paint: None,
+            context: None,
+            context_slot: None,
+            journal: None,
         })
+    }
+
+    /// Follow a compositor journal so right clicks on app windows (which arrive
+    /// over the app's `wl_pointer`, not the shell's) open the context menu.
+    pub fn watch_journal(&mut self, journal: Box<dyn Journal>) {
+        self.journal = Some(journal);
+    }
+
+    /// The open context menu, if any.
+    pub fn context_menu(&self) -> Option<&ContextMenu> {
+        self.context.as_ref()
+    }
+
+    /// Open (or move) the context menu at the pointer. Idempotent for a repeat
+    /// of the same click, so the journal marker and the shell's own
+    /// `wl_pointer` right-click do not double-log one menu.
+    pub fn open_context(&mut self, target: ContextTarget, x: i32, y: i32) -> Option<String> {
+        let menu = ContextMenu::open(target, x, y, self.output.0);
+        if self.context.as_ref() == Some(&menu) {
+            return None;
+        }
+        let position = menu.position();
+        self.context = Some(menu);
+        let request = context_request(position.0, position.1);
+        match self.context_slot {
+            Some(index) => {
+                let slot = &mut self.state.slots[index];
+                slot.request.margin_top = request.margin_top;
+                slot.request.margin_left = request.margin_left;
+                slot.layer_surface.set_margin(
+                    request.margin_top,
+                    0,
+                    0,
+                    request.margin_left,
+                );
+                // The surface is already mapped: this commit only moves it.
+                slot.wl_surface.commit();
+                slot.pending = true;
+            }
+            None => {
+                if let Err(error) = self.create_slot(request) {
+                    let message = format!("AETHER_SHELL_CONTEXT: error={error}");
+                    self.context = None;
+                    return Some(message);
+                }
+                self.context_slot = self
+                    .state
+                    .slots
+                    .iter()
+                    .position(|slot| slot.request.namespace == context::CONTEXT_NAMESPACE);
+                let _ = self.roundtrip();
+                let _ = self.roundtrip();
+                self.ack_configures();
+                if let Some(index) = self.context_slot {
+                    self.state.slots[index].pending = true;
+                }
+            }
+        }
+        Some(
+            self.context
+                .as_ref()
+                .map(ContextMenu::open_line)
+                .unwrap_or_default(),
+        )
+    }
+
+    /// Close the context menu and unmap its surface. Returns the marker line.
+    pub fn dismiss_context(&mut self) -> Option<String> {
+        let menu = self.context.take()?;
+        if let Some(index) = self.context_slot {
+            let slot = &mut self.state.slots[index];
+            if slot.mapped {
+                slot.wl_surface.attach(None, 0, 0);
+                slot.wl_surface.commit();
+                slot.mapped = false;
+                self.unmaps += 1;
+            }
+        }
+        Some(menu.dismiss_line())
+    }
+
+    /// One pointer event addressed to the context surface.
+    fn route_context_pointer(&mut self, event: PointerEvent) -> Option<String> {
+        let menu = self.context.as_ref()?;
+        match event.kind {
+            PointerKind::Enter | PointerKind::Motion => {
+                let changed = self
+                    .context
+                    .as_mut()
+                    .map(|menu| menu.hover(event.local))
+                    .unwrap_or(false);
+                if changed {
+                    if let Some(index) = self.context_slot {
+                        self.state.slots[index].pending = true;
+                    }
+                }
+                None
+            }
+            PointerKind::Leave => {
+                let changed = self
+                    .context
+                    .as_mut()
+                    .map(|menu| menu.hover((-1.0, -1.0)))
+                    .unwrap_or(false);
+                if changed {
+                    if let Some(index) = self.context_slot {
+                        self.state.slots[index].pending = true;
+                    }
+                }
+                None
+            }
+            PointerKind::Press(button) => {
+                if !is_left_button(button) {
+                    return None;
+                }
+                match menu.hit(event.local) {
+                    Some(row) => {
+                        let line = menu.choose_line(row);
+                        self.dismiss_context();
+                        line
+                    }
+                    None => self.dismiss_context(),
+                }
+            }
+            PointerKind::Release(_) => None,
+        }
     }
 
     /// Write one PNG per surface after every painted frame (evidence for the
@@ -608,7 +751,12 @@ impl LayerHost {
             request.anchors,
         ));
         layer_surface.set_size(request.width.max(0) as u32, request.height.max(0) as u32);
-        layer_surface.set_margin(request.margin_top.max(0), 0, 0, 0);
+        layer_surface.set_margin(
+            request.margin_top.max(0),
+            0,
+            0,
+            request.margin_left.max(0),
+        );
         layer_surface.set_exclusive_zone(request.exclusive_zone);
         layer_surface.set_keyboard_interactivity(match request.keyboard_interactivity {
             KEYBOARD_EXCLUSIVE => zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
@@ -740,7 +888,12 @@ impl LayerHost {
                 let Some(size) = slot.size else { continue };
                 let slot_scale = slot.scale.max(1);
                 let want = ((size.0 * slot_scale) as u32, (size.1 * slot_scale) as u32);
-                if !surface_open(slot.request.name, overlay, menu_open) {
+                let open = if slot.request.namespace == context::CONTEXT_NAMESPACE {
+                    self.context.is_some()
+                } else {
+                    surface_open(slot.request.name, overlay, menu_open)
+                };
+                if !open {
                     if slot.mapped {
                         work.push((index, want, true));
                     }
@@ -848,7 +1001,16 @@ impl LayerHost {
 
         let started = Instant::now();
         let mut scratch = std::mem::take(&mut self.scratch);
-        let (width, height) = {
+        let is_context = request.namespace == context::CONTEXT_NAMESPACE;
+        let (width, height) = if is_context {
+            match self.context.as_ref() {
+                Some(menu) => context::paint(menu, scale, &mut scratch),
+                None => {
+                    self.scratch = scratch;
+                    return Ok(false);
+                }
+            }
+        } else {
             let painter = self.painter.as_ref().ok_or("the painter was not created")?;
             if request.layer == 0 {
                 painter.write_wallpaper(scale, &mut scratch)
@@ -865,11 +1027,45 @@ impl LayerHost {
         let paint_ms = started.elapsed().as_secs_f64() * 1000.0;
 
         let slot = &mut self.state.slots[index];
-        slot.wl_surface.set_buffer_scale(scale);
+        // The context painter writes physical pixels itself, so its buffer
+        // scale stays 1; the Slint canvas is logical and is upscaled by the
+        // output scale.
+        slot.wl_surface
+            .set_buffer_scale(if is_context { 1 } else { scale });
         if let Some(buffer) = slot.buffers[use_buffer].as_ref() {
             slot.wl_surface.attach(Some(&buffer.shm.buffer), 0, 0);
-            slot.wl_surface
-                .damage_buffer(0, 0, width as i32, height as i32);
+            // Damage only the parts Slint actually repainted, clipped to this
+            // surface. The buffer holds the whole surface, so the undamaged
+            // pixels are byte-identical to what is on screen; the compositor
+            // then repaints a tile-sized region instead of the whole panel
+            // (40 ms -> ~2 ms on softpipe at the Minimal tier). The context
+            // menu is painted by Rust, not Slint, so it damages its rectangle.
+            let (place_x, place_y) = request.placement(self.output.0);
+            let mut damaged = false;
+            if !is_context {
+                if let Some(painter) = self.painter.as_ref() {
+                    for dirty in painter.dirty_rects() {
+                        let x0 = dirty.x.max(place_x);
+                        let y0 = dirty.y.max(place_y);
+                        let x1 = (dirty.x + dirty.width).min(place_x + width as i32);
+                        let y1 = (dirty.y + dirty.height).min(place_y + height as i32);
+                        if x1 <= x0 || y1 <= y0 {
+                            continue;
+                        }
+                        slot.wl_surface.damage_buffer(
+                            (x0 - place_x) * scale,
+                            (y0 - place_y) * scale,
+                            (x1 - x0) * scale,
+                            (y1 - y0) * scale,
+                        );
+                        damaged = true;
+                    }
+                }
+            }
+            if !damaged {
+                slot.wl_surface
+                    .damage_buffer(0, 0, width as i32, height as i32);
+            }
         }
         // Ask for the frame callback before the commit that describes it: the
         // compositor answers it after presenting (or after an empty frame when
@@ -995,8 +1191,32 @@ impl LayerHost {
             // before the keys are drained. (`dispatch_pending` alone only
             // drains what a previous read already buffered.)
             self.roundtrip()?;
+            // Right clicks on app windows never reach the shell's own
+            // `wl_pointer` (the compositor forwards them to the app), so the
+            // compositor publishes what it hit and the shell follows the same
+            // journal the interactive host reads.
+            if let Some(journal) = self.journal.as_mut() {
+                if let Ok(text) = journal.poll() {
+                    for line in text.lines() {
+                        if let Some((target, x, y)) = context::parse_compositor_line(line) {
+                            if let Some(marker) = self.open_context(target, x, y) {
+                                on_log(&marker);
+                            }
+                        }
+                    }
+                }
+            }
             let focus = self.keyboard_focus();
             for input in self.take_keys() {
+                // Escape dismisses the context menu before the controller sees
+                // it (which would close an overlay instead).
+                if input.evdev == 1 && self.context.is_some() {
+                    if let Some(line) = self.dismiss_context() {
+                        on_log(&line);
+                    }
+                    stats.keys += 1;
+                    continue;
+                }
                 // `focus` is the surface the compositor sent the key to; it is
                 // what the marker reports, not the shell's focus ring.
                 let event = keys::dispatch(controller, input, focus);
@@ -1004,8 +1224,41 @@ impl LayerHost {
                 on_key(&event);
             }
             for event in self.take_pointers() {
-                let line = router.route(controller.ui(), event);
                 stats.pointers += 1;
+                if event.surface == context::CONTEXT_NAMESPACE {
+                    if let Some(line) = self.route_context_pointer(event) {
+                        on_pointer(&line);
+                    }
+                    continue;
+                }
+                // A left press anywhere else closes the menu (right clicks open
+                // or move it; releasing never activates).
+                if let PointerKind::Press(button) = event.kind {
+                    if is_left_button(button) && self.context.is_some() {
+                        if let Some(line) = self.dismiss_context() {
+                            on_pointer(&line);
+                        }
+                    }
+                    // A right click on one of the shell's own surfaces opens the
+                    // menu even when no compositor journal is being followed
+                    // (the window case still needs the journal).
+                    if !is_left_button(button) && self.journal.is_none() {
+                        let (placement_x, placement_y) = event.placement;
+                        let target = match event.surface {
+                            "aether-shell-dock" => Some(ContextTarget::Dock),
+                            "aether-shell-background" => Some(ContextTarget::Desktop),
+                            _ => None,
+                        };
+                        if let Some(target) = target {
+                            let x = placement_x + event.local.0 as i32;
+                            let y = placement_y + event.local.1 as i32;
+                            if let Some(line) = self.open_context(target, x, y) {
+                                on_pointer(&line);
+                            }
+                        }
+                    }
+                }
+                let line = router.route(controller.ui(), event);
                 on_pointer(&line);
             }
             {
@@ -1500,6 +1753,33 @@ fn slot_of(state: &HostState, surface: &wl_surface::WlSurface) -> Option<usize> 
         .slots
         .iter()
         .position(|slot| slot.wl_surface.id() == surface.id())
+}
+
+/// The layer-shell request for the context menu, anchored at the pointer.
+///
+/// An explicit 240×240 surface (the panel itself is only as tall as its rows;
+/// the rest is transparent) so reopening the menu only moves it with a margin,
+/// never needs a reconfigure.
+fn context_request(x: i32, y: i32) -> HostRequest {
+    HostRequest {
+        name: "context",
+        namespace: context::CONTEXT_NAMESPACE,
+        layer: layer_value(Layer::Top),
+        layer_name: layer_name(Layer::Top),
+        anchors: ANCHOR_TOP | ANCHOR_LEFT,
+        width: context::CONTEXT_WIDTH,
+        height: context::CONTEXT_HEIGHT,
+        exclusive_zone: 0,
+        margin_top: y,
+        margin_left: x,
+        keyboard_interactivity: KEYBOARD_NONE,
+        lazy: true,
+    }
+}
+
+/// Left button in both spellings (`BTN_LEFT` and the injected `1`).
+fn is_left_button(button: u32) -> bool {
+    matches!(button, 0x110 | 1)
 }
 
 impl Dispatch<wl_pointer::WlPointer, ()> for HostState {
