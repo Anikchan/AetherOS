@@ -514,7 +514,13 @@ export component Dock inherits Rectangle {
                 Icon {
                     kind: app.icon;
                     size: 24px;
-                    tint: app.available ? Tokens.text : Tokens.text-faint;
+                    // One colour per tile position: the glyphs are monochrome
+                    // line art, so at 24 px on a dark dock they were hard to
+                    // tell apart (owner: "all like black and white and not
+                    // identifiable from each other"). The running dot stays the
+                    // status indicator; colour is identity, not state. A tile
+                    // with no launch target stays dimmed.
+                    tint: app.available ? [Tokens.accent, Tokens.success, Tokens.warning, #8B6CFF][Math.mod(idx, 4)] : Tokens.text-faint;
                     x: (parent.width - self.width) / 2;
                     y: (parent.height - self.height) / 2;
                 }

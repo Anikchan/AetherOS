@@ -854,10 +854,41 @@ impl ShellController {
         self.sync();
     }
 
+    /// Run a session power action through systemd.
+    ///
+    /// The rows used to be disabled ("belongs to the session manager"), which
+    /// the owner read — correctly — as a dead menu. `systemctl suspend|reboot|
+    /// poweroff` is the same path logind takes, works for root without a
+    /// session bus, and is skipped under `AETHER_SHELL_POWER_DRY_RUN=1` so the
+    /// host tests can assert the dispatch without touching the machine.
+    fn run_power(&self, verb: &str, systemctl: &str) {
+        println!("AETHER_SHELL_POWER: action={verb}");
+        if std::env::var_os("AETHER_SHELL_POWER_DRY_RUN").is_some() {
+            println!("AETHER_SHELL_POWER: action={verb} result=dry-run");
+            return;
+        }
+        match std::process::Command::new("systemctl")
+            .arg(systemctl)
+            .spawn()
+        {
+            Ok(mut child) => {
+                // Reap it in a thread so a slow logind call cannot block the
+                // shell's paint loop (a click must never hang the desktop).
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+            }
+            Err(error) => println!("AETHER_SHELL_POWER: action={verb} result=error error={error}"),
+        }
+    }
+
     /// The shell-side effect of a menu row.
     fn perform_menu_action(&self, action: model::MenuAction) {
         use model::MenuAction;
         match action {
+            MenuAction::Sleep => self.run_power("sleep", "suspend"),
+            MenuAction::Restart => self.run_power("restart", "reboot"),
+            MenuAction::PowerOff => self.run_power("power-off", "poweroff"),
             MenuAction::OpenSettings => self.show_overlay(Overlay::Settings),
             MenuAction::LockScreen => self.show_overlay(Overlay::Lock),
             MenuAction::CloseWindow => {

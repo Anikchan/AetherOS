@@ -104,6 +104,10 @@ pub enum MenuAction {
     ToggleFullscreen,
     Minimize,
     Maximize,
+    /// Session power actions (systemd-logind through `systemctl`).
+    Sleep,
+    Restart,
+    PowerOff,
     /// Nothing the shell owns (a row that only logs).
     Log,
 }
@@ -122,6 +126,9 @@ impl MenuAction {
             MenuAction::ToggleFullscreen => "fullscreen",
             MenuAction::Minimize => "minimize",
             MenuAction::Maximize => "maximize",
+            MenuAction::Sleep => "sleep",
+            MenuAction::Restart => "restart",
+            MenuAction::PowerOff => "power-off",
             MenuAction::Log => "log",
         }
     }
@@ -131,6 +138,9 @@ impl MenuAction {
         match label {
             "About AetherOS" | "Settings…" => MenuAction::OpenSettings,
             "Lock Screen" => MenuAction::LockScreen,
+            "Sleep" => MenuAction::Sleep,
+            "Restart…" | "Restart" => MenuAction::Restart,
+            "Shut Down…" | "Shut Down" | "Power Off" => MenuAction::PowerOff,
             "New Window" => MenuAction::NewWindow,
             // `Close Window` is the File menu's row; `Close` is Window's.
             "Close Window" | "Close" => MenuAction::CloseWindow,
@@ -166,9 +176,9 @@ pub fn menus() -> Vec<Menu> {
                 item("Settings…", "⌘,", true),
                 separator(),
                 item("Lock Screen", "⌃⌘Q", true),
-                item("Sleep", "", false),
-                item("Restart…", "", false),
-                item("Shut Down…", "", false),
+                item("Sleep", "", true),
+                item("Restart…", "", true),
+                item("Shut Down…", "", true),
             ],
         },
         Menu {
@@ -1231,13 +1241,20 @@ mod tests {
         assert_eq!(labels("Edit"), vec!["Undo", "Copy", "Paste"]);
         assert_eq!(labels("View"), vec!["Toggle Fullscreen"]);
         assert_eq!(labels("Window"), vec!["Minimize", "Maximize", "Close"]);
-        // Every row the shell cannot perform is visibly disabled.
+        // Power rows are wired to systemd now (owner: "restart, shut down
+        // option clicked but does not work"), so they must be enabled and
+        // resolve to their action.
         let aether = menus.iter().find(|menu| menu.title == "AetherOS").unwrap();
-        for label in ["Sleep", "Restart…", "Shut Down…"] {
+        for (label, action) in [
+            ("Sleep", MenuAction::Sleep),
+            ("Restart…", MenuAction::Restart),
+            ("Shut Down…", MenuAction::PowerOff),
+        ] {
             assert!(
-                !aether.items.iter().find(|item| item.label == label).unwrap().enabled,
-                "{label} has no backend"
+                aether.items.iter().find(|item| item.label == label).unwrap().enabled,
+                "{label} must be enabled"
             );
+            assert_eq!(MenuAction::resolve(label), action, "{label}");
         }
         // The actions the click handler runs.
         assert_eq!(MenuAction::resolve("New Window"), MenuAction::NewWindow);
@@ -1283,15 +1300,13 @@ mod tests {
         state.move_menu_selection(1);
         assert_eq!(
             state.open_menu_items()[state.menu_selected].label,
-            "About AetherOS",
-            "nothing past Lock Screen is selectable"
+            "Sleep",
+            "the separator is skipped and the power rows are selectable"
         );
-        // Enter reports the row and closes the dropdown.
+        // Enter reports the selected row (Sleep, the first power row) and
+        // closes the dropdown.
         let chosen = state.activate_menu_selection();
-        assert_eq!(
-            chosen,
-            Some(("AetherOS".to_string(), "About AetherOS".to_string()))
-        );
+        assert_eq!(chosen, Some(("AetherOS".to_string(), "Sleep".to_string())));
         assert!(state.menu_title().is_none());
         assert_eq!(state.activate_menu_selection(), None, "nothing is open");
     }
