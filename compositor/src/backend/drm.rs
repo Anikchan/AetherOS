@@ -919,10 +919,13 @@ impl DrmBackend {
         }
 
         let clear = [0.0f32, 0.0, 0.0, 1.0];
+        let elements_ms = started.elapsed().as_secs_f64() * 1000.0;
+        let render_started = std::time::Instant::now();
         let rendered = self
             .compositor
             .render_frame(&mut self.renderer, &elements, clear, FrameFlags::DEFAULT)
             .map_err(|err| format!("render_frame: {err:?}"))?;
+        let render_ms = render_started.elapsed().as_secs_f64() * 1000.0;
         if rendered.is_empty {
             return Ok(false);
         }
@@ -972,13 +975,31 @@ impl DrmBackend {
         // queueing so the buffer can be submitted.
         drop(rendered);
 
+        let queue_started = std::time::Instant::now();
         self.compositor
             .queue_frame(FrameUserData {
                 index: frame.index,
                 time_ms: frame.time_ms,
             })
             .map_err(|err| format!("queue_frame: {err:?}"))?;
+        let queue_ms = queue_started.elapsed().as_secs_f64() * 1000.0;
         self.frames_queued += 1;
+        let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+        if total_ms >= 40.0 {
+            // Where the time went, for the next "the pointer lags" report: a
+            // slow `elements` phase is a surface/glass cost, a slow `render` is
+            // rasterisation, a slow `queue` is the KMS flip pipeline.
+            println!(
+                "AETHER_COMPOSITOR_FRAME_SLOW: n={} elements_ms={:.1} render_ms={:.1} queue_ms={:.1} total_ms={:.1} damage_px={} tier={}",
+                frame.index,
+                elements_ms,
+                render_ms,
+                queue_ms,
+                total_ms,
+                frame.damage_pixels,
+                state.effects.tier().name()
+            );
+        }
         // Measured, not modelled: the tier policy degrades the glass tier from
         // this number when the rasteriser cannot hold the frame budget.
         state.note_render_ms(started.elapsed().as_secs_f64() * 1000.0);
@@ -1127,8 +1148,18 @@ fn collect_elements(
     }
 
     // 3. Top/overlay layer surfaces (panel, dock, notifications, lock).
+    //
+    // The frost pass is **skipped for chrome at the Minimal tier**. Minimal has
+    // no blur and no backdrop: the pass is a solid fill composited pixel by
+    // pixel through the glass shader, and the shell already paints its own
+    // panel. On softpipe that fill costs ~5 µs/px, so the 99 840 px of menu bar
+    // plus dock made every hover repaint take ~500 ms (measured on the device:
+    // `frosted=2 frost_px=99840 … render_ms=492`) — the lagging pointer. With
+    // the fill skipped those frames are the same textured quads the full tier
+    // draws in ~1 ms.
+    let chrome_frost = crate::glass_shader::tier_blurs(state.effects.tier());
     for (surface, label, rect) in glass_layer_surfaces(state, output_size, CHROME_LAYERS) {
-        if let Some(glass) = glass.as_mut() {
+        if let Some(glass) = glass.as_mut().filter(|_| chrome_frost) {
             push_frost(
                 renderer,
                 glass,
