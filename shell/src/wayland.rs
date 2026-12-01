@@ -633,10 +633,10 @@ impl LayerHost {
 
     /// Create the lazy overlay surfaces whose panel is open and finish their
     /// configure round trip. Returns whether anything was created.
-    fn ensure_overlays(&mut self, overlay: Overlay) -> Result<bool, String> {
+    fn ensure_overlays(&mut self, overlay: Overlay, menu_open: bool) -> Result<bool, String> {
         let requests: Vec<HostRequest> = host::plan_at(self.text_scale)
             .into_iter()
-            .filter(|request| request.lazy && panel_open(request.name, overlay))
+            .filter(|request| request.lazy && surface_open(request.name, overlay, menu_open))
             .filter(|request| {
                 !self
                     .state
@@ -713,8 +713,10 @@ impl LayerHost {
         }
         self.ack_configures();
         let overlay = controller.state().overlay;
-        // A full-screen overlay is created the first time its panel opens.
-        let mut changed = self.ensure_overlays(overlay)?;
+        let menu_open = controller.state().menu_open.is_some();
+        // A full-screen overlay is created the first time its panel opens, and
+        // the menu dropdown the first time a menu opens.
+        let mut changed = self.ensure_overlays(overlay, menu_open)?;
         // Repaint only when the controller touched the Slint tree (property
         // change, key, timer, animation tick) — the same switch for settings,
         // focus, hover and input.
@@ -731,7 +733,7 @@ impl LayerHost {
                 let Some(size) = slot.size else { continue };
                 let slot_scale = slot.scale.max(1);
                 let want = ((size.0 * slot_scale) as u32, (size.1 * slot_scale) as u32);
-                if !panel_open(slot.request.name, overlay) {
+                if !surface_open(slot.request.name, overlay, menu_open) {
                     if slot.mapped {
                         work.push((index, want, true));
                     }
@@ -1195,8 +1197,20 @@ pub fn panel_open(name: &str, overlay: Overlay) -> bool {
         "settings" => overlay == Overlay::Settings,
         "overview" => overlay == Overlay::Overview,
         "lock" => overlay == Overlay::Lock,
+        // The dropdown follows the menu state, not an overlay (`menu_open`).
         _ => false,
     }
+}
+
+/// Whether the menu-dropdown surface is on screen. It exists only while a menu
+/// is open, because the menu bar surface (28 px) cannot hold the dropdown.
+pub fn menu_open_surface(name: &str, menu_open: bool) -> bool {
+    name == "menu" && menu_open
+}
+
+/// [`panel_open`] plus the menu-dropdown state: is this surface on screen now?
+pub fn surface_open(name: &str, overlay: Overlay, menu_open: bool) -> bool {
+    panel_open(name, overlay) || menu_open_surface(name, menu_open)
 }
 
 /// If no `wl_surface.frame` callback arrives within this long, the surface is
@@ -1691,5 +1705,17 @@ mod tests {
             !panel_open("launcher", Overlay::Settings),
             "one panel at a time"
         );
+    }
+
+    #[test]
+    fn the_menu_surface_follows_the_open_menu() {
+        // The dropdown is its own surface and only exists while a menu is open.
+        assert!(!surface_open("menu", Overlay::None, false));
+        assert!(surface_open("menu", Overlay::None, true));
+        assert!(!menu_open_surface("menubar", true), "only the dropdown");
+        // The bar stays mapped whichever menu is open.
+        assert!(surface_open("menubar", Overlay::None, true));
+        // A panel never hides the dropdown surface by name collision.
+        assert!(!surface_open("menu", Overlay::Launcher, false));
     }
 }

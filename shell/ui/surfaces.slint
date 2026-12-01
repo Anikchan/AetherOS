@@ -211,13 +211,27 @@ export component Menubar inherits Rectangle {
     in property <int> focus-index: -1;
     in property <bool> focus-visible: false;
     in-out property <int> open-menu: -1;
+    // Window x of the open dropdown's panel: the shell draws the dropdown in
+    // its own layer surface, so it needs the clicked title's position in the
+    // composed scene. Reported by the title that opened it.
+    out property <length> menu-anchor-x: 44px;
 
     callback menu-clicked(int, int);
     callback tray-clicked(string);
+    // A menu title was clicked: the index of the menu, or -1 to close.
+    callback menu-requested(int);
+    // The logo is the start menu: it opens the launcher, not a dropdown.
+    callback logo-clicked();
 
     height: Tokens.menubar-height;
     background: Tokens.background.with-alpha(0.86);
     accessible-role: navigation;
+
+    // Clicking the bar outside a title, a tray item or the dropdown closes the
+    // open menu. Declared first so the items above it win the hit test.
+    if root.open-menu >= 0 : TouchArea {
+        clicked => { root.menu-requested(-1); }
+    }
 
     Rectangle {
         y: parent.height - 1px;
@@ -241,7 +255,7 @@ export component Menubar inherits Rectangle {
             accessible-role: button;
             accessible-label: "AetherOS menu";
             logo-ta := TouchArea {
-                clicked => { root.open-menu = root.open-menu == 0 ? -1 : 0; }
+                clicked => { root.logo-clicked(); }
             }
             Text {
                 text: "A";
@@ -266,7 +280,7 @@ export component Menubar inherits Rectangle {
             height: 20px;
             width: menu-text.preferred-width + 12px;
             border-radius: 5px;
-            background: menu-ta.has-hover || root.open-menu == idx + 1 ? Tokens.hover : transparent;
+            background: menu-ta.has-hover || root.open-menu == idx ? Tokens.hover : transparent;
             border-width: root.focus-visible && root.focus-index == idx + 1 ? Tokens.focus-ring : 0px;
             border-color: Tokens.focus-ring-color;
             accessible-role: button;
@@ -279,7 +293,12 @@ export component Menubar inherits Rectangle {
                 vertical-alignment: center;
             }
             menu-ta := TouchArea {
-                clicked => { root.open-menu = root.open-menu == idx + 1 ? -1 : idx + 1; }
+                clicked => {
+                    // The dropdown is drawn in its own surface below the bar:
+                    // report where the title sits so the panel opens under it.
+                    root.menu-anchor-x = self.absolute-position.x;
+                    root.menu-requested(idx);
+                }
             }
         }
 
@@ -367,6 +386,7 @@ export component Menubar inherits Rectangle {
             border-radius: 5px;
             border-width: root.focus-visible && root.focus-index == root.menus.length + 6 ? Tokens.focus-ring : 0px;
             border-color: Tokens.focus-ring-color;
+            background: clock-ta.has-hover ? Tokens.hover : transparent;
             accessible-role: button;
             accessible-label: "Clock " + root.clock;
             clock-text := Text {
@@ -378,16 +398,42 @@ export component Menubar inherits Rectangle {
                 horizontal-alignment: center;
                 width: parent.width;
             }
+            clock-ta := TouchArea { clicked => { root.tray-clicked("clock"); } }
         }
     }
+}
 
-    // Dropdown. Declared after the bar row so it paints above it and overflows
-    // the 28 px strip; the shell root keeps this area clickable.
-    if root.open-menu >= 0 : Rectangle {
-        x: 44px;
-        y: Tokens.menubar-height;
+// ------------------------------------------------------- menu dropdown ---
+
+// The open menu. It lives in its own layer surface (`aether-shell-menu`): the
+// menu bar surface is only 28 px tall, so a panel drawn inside it would be
+// clipped away, which is exactly what the owner saw on the device
+// (2026-12-01). The surface covers the strip below the bar; the panel sits
+// under the clicked title and everything around it dismisses the menu.
+export component MenuSurface inherits Rectangle {
+    in property <[MenuEntry]> items: [];
+    in property <length> anchor-x: 44px;
+    // Highlighted row for the keyboard (Up/Down/Enter).
+    in property <int> selected: -1;
+    in property <GlassTier> tier: GlassTier.full;
+
+    callback item-clicked(int);
+    callback dismissed();
+
+    background: transparent;
+
+    // A click anywhere in the strip but the panel closes the menu, the way a
+    // desktop menu behaves.
+    TouchArea { clicked => { root.dismissed(); } }
+
+    Rectangle {
+        // Never paint outside the surface that gets committed: a title close to
+        // the right edge pulls the panel back in instead of clipping it.
+        x: Math.min(root.anchor-x, root.width - 240px);
+        y: 0;
         width: 240px;
-        height: Math.max(56px, root.open-menu < root.menus.length ? root.menus[root.open-menu].items.length * 28px + 8px : 56px);
+        // 28 px rows and 4 px padding, like `MenuItem` and the panel around it.
+        height: Math.max(56px, root.items.length * 28px * Tokens.text-scale + 8px);
         background: Tokens.surface.with-alpha(0.98);
         border-radius: Tokens.radius-menu;
         border-width: 1px;
@@ -398,14 +444,12 @@ export component Menubar inherits Rectangle {
 
         VerticalLayout {
             padding: 4px;
-            for item[idx] in (root.open-menu >= 0 && root.open-menu < root.menus.length) ? root.menus[root.open-menu].items : [] : MenuItem {
+            for item[idx] in root.items : MenuItem {
                 text: item.label;
                 shortcut: item.shortcut;
                 enabled: item.enabled;
-                clicked => {
-                    root.menu-clicked(root.open-menu, idx);
-                    root.open-menu = -1;
-                }
+                selected: idx == root.selected;
+                clicked => { root.item-clicked(idx); }
             }
         }
     }
@@ -519,6 +563,10 @@ export component Launcher inherits Rectangle {
     callback edited(string);
     callback accepted(int);
     callback dismissed();
+
+    // The launcher is the start menu: opening it puts the caret in the search
+    // field, so typing filters the registry straight away.
+    init => { search.focus-input(); }
 
     width: Tokens.launcher-width;
     height: 420px + (Tokens.text-scale - 1) * 100px;
@@ -1541,6 +1589,9 @@ export component ShellRoot inherits Window {
     in-out property <int> focus-index: 0;
     in-out property <bool> focus-visible: false;
     in-out property <int> menu-open: -1;
+    // Highlighted row inside the open dropdown, and where its panel starts.
+    in-out property <int> menu-selected: 0;
+    in-out property <length> menu-anchor: menubar.menu-anchor-x;
     // Reported so the acceptance harness can assert the indicator without
     // reading pixels: 2 px accent outline (design D1 section 9).
     out property <length> focus-ring-width: Tokens.focus-ring;
@@ -1554,6 +1605,10 @@ export component ShellRoot inherits Window {
 
     callback launch-app(string);
     callback menu-chosen(int, int);
+    // The AetherOS logo: the start menu (the launcher), not a dropdown.
+    callback start-menu-requested();
+    // A menu title (or -1 for "close") was clicked in the bar.
+    callback menu-toggled(int);
     callback tray-chosen(string);
     callback dock-chosen(string);
     callback search-edited(string);
@@ -1658,7 +1713,7 @@ export component ShellRoot inherits Window {
     }
 
     // Menu bar (layer-shell top surface on the device).
-    Menubar {
+    menubar := Menubar {
         x: 0;
         y: 0;
         width: 100%;
@@ -1674,9 +1729,29 @@ export component ShellRoot inherits Window {
         tier: root.tier;
         focus-index: root.focus-surface == 0 ? root.focus-index : -1;
         focus-visible: root.focus-visible && root.focus-surface == 0;
-        open-menu <=> root.menu-open;
+        // One-way: the open menu is shell state (Rust), the bar only reports
+        // clicks. The AetherOS logo is the start menu, not a dropdown.
+        open-menu: root.menu-open;
+        logo-clicked => { root.start-menu-requested(); }
+        menu-requested(idx) => { root.menu-toggled(idx); }
         menu-clicked(idx, item) => { root.menu-chosen(idx, item); }
         tray-clicked(id) => { root.tray-chosen(id); }
+    }
+
+    // The dropdown is a surface of its own: it is drawn where the compositor
+    // places `aether-shell-menu` (left edge, under the 28 px bar) and the panel
+    // inside it follows the clicked title.
+    if root.menu-open >= 0 && root.menu-open < root.menus.length : MenuSurface {
+        x: 0;
+        y: Tokens.menubar-height;
+        width: 600px * Tokens.text-scale;
+        height: 240px * Tokens.text-scale;
+        anchor-x: root.menu-anchor;
+        items: root.menus[root.menu-open].items;
+        selected: root.menu-selected;
+        tier: root.tier;
+        item-clicked(idx) => { root.menu-chosen(root.menu-open, idx); }
+        dismissed => { root.menu-toggled(-1); }
     }
 
     // Dock (layer-shell bottom surface on the device).

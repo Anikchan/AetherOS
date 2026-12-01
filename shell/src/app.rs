@@ -11,7 +11,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use crate::IconKind;
-use slint::{ComponentHandle, Model, ModelRc, VecModel};
+use slint::{ComponentHandle, ModelRc, VecModel};
 
 use crate::a11y::{self, A11ySettings};
 use crate::auth::{self, AuthOutcome, Authenticator};
@@ -30,60 +30,25 @@ use crate::{
     SettingsCategoryEntry, SettingsRowEntry, ShellRoot, WindowEntry,
 };
 
-/// Menu bar menus: the AetherOS menu plus the active app's menus (F1 SHL-01).
+/// Menu bar menus: the AetherOS menu plus the app menus (F1 SHL-01).
+///
+/// The table lives in [`model::menus`] so the click handler, the keyboard and
+/// the tests resolve an item to the same action.
 fn menus_for() -> Vec<MenuGroup> {
-    let item = |label: &str, shortcut: &str, enabled: bool| MenuEntry {
-        label: label.into(),
-        shortcut: shortcut.into(),
-        enabled,
-    };
-    let groups: Vec<(&str, Vec<MenuEntry>)> = vec![
-        ("AetherOS", vec![
-            item("About AetherOS", "", true),
-            item("Settings…", "⌘,", true),
-            item("", "", false),
-            item("Lock screen", "⌃⌘Q", true),
-            item("Sleep", "", true),
-            item("Restart…", "", true),
-            item("Shut down…", "", true),
-        ]),
-        ("File", vec![
-            item("New window", "⌘N", true),
-            item("Open…", "⌘O", true),
-            item("Save", "⌘S", true),
-            item("Export as PDF…", "", true),
-            item("", "", false),
-            item("Close window", "⌘W", true),
-        ]),
-        ("Edit", vec![
-            item("Undo", "⌘Z", true),
-            item("Redo", "⇧⌘Z", true),
-            item("", "", false),
-            item("Cut", "⌘X", true),
-            item("Copy", "⌘C", true),
-            item("Paste", "⌘V", true),
-            item("Find…", "⌘F", true),
-        ]),
-        ("View", vec![
-            item("Zoom in", "⌘+", true),
-            item("Zoom out", "⌘−", true),
-            item("Actual size", "⌘0", true),
-            item("", "", false),
-            item("Enter full screen", "⌃⌘F", true),
-        ]),
-        ("Window", vec![
-            item("Minimize", "⌘M", true),
-            item("Zoom", "", true),
-            item("Move to workspace", "", true),
-            item("", "", false),
-            item("Bring all to front", "", true),
-        ]),
-    ];
-    groups
+    model::menus()
         .into_iter()
-        .map(|(title, items)| MenuGroup {
-            title: title.into(),
-            items: ModelRc::new(VecModel::from(items)),
+        .map(|menu| MenuGroup {
+            title: menu.title.into(),
+            items: ModelRc::new(VecModel::from(
+                menu.items
+                    .into_iter()
+                    .map(|item| MenuEntry {
+                        label: item.label.into(),
+                        shortcut: item.shortcut.into(),
+                        enabled: item.enabled,
+                    })
+                    .collect::<Vec<_>>(),
+            )),
         })
         .collect()
 }
@@ -391,6 +356,22 @@ impl ShellController {
         }
         {
             let weak = Rc::downgrade(self);
+            self.ui.on_menu_toggled(move |index| {
+                if let Some(controller) = weak.upgrade() {
+                    controller.menu_toggled(index);
+                }
+            });
+        }
+        {
+            let weak = Rc::downgrade(self);
+            self.ui.on_start_menu_requested(move || {
+                if let Some(controller) = weak.upgrade() {
+                    controller.start_menu();
+                }
+            });
+        }
+        {
+            let weak = Rc::downgrade(self);
             self.ui.on_search_edited(move |text| {
                 if let Some(controller) = weak.upgrade() {
                     controller.apply_search(text.as_str());
@@ -632,6 +613,9 @@ impl ShellController {
         }
         self.ui.set_unread(state.unread_badge().into());
         self.ui.set_overlay(state.overlay.code());
+        self.ui
+            .set_menu_open(state.menu_open.map(|index| index as i32).unwrap_or(-1));
+        self.ui.set_menu_selected(state.menu_selected as i32);
         self.ui.set_settings_page(state.settings_page as i32);
         self.ui.set_workspace(state.workspace as i32);
         self.ui.set_dock_auto_hide(state.dock_auto_hide);
@@ -731,6 +715,7 @@ impl ShellController {
     // ------------------------------------------------------------- handlers ---
 
     fn dock_chosen(&self, id: &str) {
+        self.close_menu();
         self.note_activation("dock", id);
         self.state.borrow_mut().activate_from_dock(id);
         self.spawn_if_enabled(id);
@@ -783,31 +768,99 @@ impl ShellController {
     }
 
     fn tray_chosen(&self, id: &str) {
-        match id {
-            "wifi" => {
-                let value = !self.state.borrow().wifi;
-                self.quick_toggle("wifi", value);
-            }
-            "bluetooth" => {
-                let value = !self.state.borrow().bluetooth;
-                self.quick_toggle("bluetooth", value);
-            }
-            "sound" => self.request_overlay(Overlay::ControlCenter),
-            "battery" => self.request_overlay(Overlay::ControlCenter),
-            "notifications" => self.request_overlay(Overlay::Notifications),
-            _ => {}
+        // Every tray item opens its panel; the panel's own controls (and the
+        // menu bar's buttons) stay the place where a switch is flipped.
+        let (item, overlay) = match id {
+            "wifi" => ("wifi", Overlay::ControlCenter),
+            "bluetooth" => ("bluetooth", Overlay::ControlCenter),
+            "sound" => ("sound", Overlay::ControlCenter),
+            "battery" => ("battery", Overlay::ControlCenter),
+            "notifications" => ("notifications", Overlay::Notifications),
+            "clock" => ("clock", Overlay::Notifications),
+            _ => return,
+        };
+        self.note_activation("tray", id);
+        // A second click on the same item closes the panel it opened.
+        self.request_overlay(overlay);
+        let opened = self.state.borrow().overlay == overlay;
+        self.log.borrow_mut().push(format!(
+            "AETHER_SHELL_TRAY: item={item} action={}",
+            if opened { "open" } else { "close" }
+        ));
+    }
+
+    /// The AetherOS logo: open the start menu (the launcher, with its search
+    /// field focused), or close it when it is already up.
+    fn start_menu(&self) {
+        self.note_activation("menubar", "start-menu");
+        self.request_overlay(Overlay::Launcher);
+        let open = self.state.borrow().overlay == Overlay::Launcher;
+        self.log.borrow_mut().push(format!(
+            "AETHER_SHELL_START_MENU: action={}",
+            if open { "open" } else { "close" }
+        ));
+        self.sync();
+    }
+
+    /// Close an open dropdown from any handler and log it (a click outside the
+    /// menu, a dock launch or a panel request).
+    fn close_menu(&self) {
+        if let Some(title) = self.state.borrow().menu_title() {
+            self.state.borrow_mut().close_menu();
+            self.log
+                .borrow_mut()
+                .push(format!("AETHER_SHELL_MENU: menu={title} action=close"));
         }
     }
 
+    /// A menu title was clicked (0-based index; -1 closes the menu).
+    fn menu_toggled(&self, index: i32) {
+        let before = self.state.borrow().menu_title();
+        if index < 0 {
+            self.state.borrow_mut().close_menu();
+        } else {
+            self.state.borrow_mut().toggle_menu(index as usize);
+        }
+        let after = self.state.borrow().menu_title();
+        let line = match (&before, &after) {
+            (Some(title), None) => Some(format!("AETHER_SHELL_MENU: menu={title} action=close")),
+            (_, Some(title)) => Some(format!("AETHER_SHELL_MENU: menu={title} action=open")),
+            _ => None,
+        };
+        if let Some(line) = line {
+            self.log.borrow_mut().push(line);
+        }
+        self.note_activation("menubar", after.as_deref().unwrap_or("close"));
+        self.sync();
+    }
+
     fn menu_chosen(&self, menu: usize, index: usize) {
-        let label = menus_for()
-            .get(menu)
-            .and_then(|group| group.items.iter().nth(index).map(|item| item.label.clone()))
-            .unwrap_or_default();
-        match label.as_str() {
-            "Close window" => {
-                // The compositor asks for this from the window controls; here it
-                // also clears the dock's running indicator (P4-T02).
+        let menus = model::menus();
+        let Some(group) = menus.get(menu) else { return };
+        let Some(item) = group.items.get(index) else { return };
+        if item.label.is_empty() || !item.enabled {
+            return;
+        }
+        let title = group.title.clone();
+        let label = item.label.clone();
+        let action = model::MenuAction::resolve(&label);
+        // Every row closes the dropdown, like a desktop menu.
+        self.state.borrow_mut().close_menu();
+        self.log.borrow_mut().push(format!(
+            "AETHER_SHELL_MENU: menu={title} item={label} action={}",
+            action.verb()
+        ));
+        self.perform_menu_action(action);
+        self.sync();
+    }
+
+    /// The shell-side effect of a menu row.
+    fn perform_menu_action(&self, action: model::MenuAction) {
+        use model::MenuAction;
+        match action {
+            MenuAction::OpenSettings => self.show_overlay(Overlay::Settings),
+            MenuAction::LockScreen => self.show_overlay(Overlay::Lock),
+            MenuAction::CloseWindow => {
                 let id = {
                     let state = self.state.borrow();
                     state
@@ -821,17 +874,39 @@ impl ShellController {
                     self.close_app(&id);
                 }
             }
-            "Settings…" => self.request_overlay(Overlay::Settings),
-            "About AetherOS" => self.request_overlay(Overlay::Settings),
-            "Lock screen" => self.request_overlay(Overlay::Lock),
-            "Quit" | "Shut down…" | "Restart…" | "Sleep" => {
-                self.log.borrow_mut().push(format!("menu action: {label}"));
+            MenuAction::NewWindow => {
+                // A new window is a new client: ask the active app to start
+                // again through the same spawn seam the dock uses.
+                let id = {
+                    let state = self.state.borrow();
+                    state
+                        .apps
+                        .iter()
+                        .find(|app| app.name == state.active_app)
+                        .map(|app| app.id.clone())
+                };
+                if let Some(id) = id {
+                    self.spawn_if_enabled(&id);
+                }
             }
-            _ => {}
+            // Copy/Paste/Undo and the window geometry rows are app-side or
+            // compositor-side: the shell publishes the request and closes the
+            // menu (the owner report asked for a visible response, not a lie).
+            MenuAction::Copy | MenuAction::Paste | MenuAction::Undo
+            | MenuAction::ToggleFullscreen | MenuAction::Minimize | MenuAction::Maximize
+            | MenuAction::Log => {}
         }
-        self.log
-            .borrow_mut()
-            .push(format!("menu {menu}/{index}: {label}"));
+    }
+
+    /// Open a panel from a menu row without toggling it closed when it is
+    /// already the open one.
+    fn show_overlay(&self, overlay: Overlay) {
+        if self.state.borrow().overlay == overlay {
+            self.focus_overlay();
+            self.sync();
+            return;
+        }
+        self.request_overlay(overlay);
     }
 
     fn apply_search(&self, text: &str) {
@@ -1026,6 +1101,8 @@ impl ShellController {
     }
 
     fn request_overlay(&self, overlay: Overlay) {
+        // Any panel request closes an open dropdown first.
+        self.close_menu();
         let before = self.state.borrow().overlay;
         self.state.borrow_mut().toggle_overlay(overlay);
         let after = self.state.borrow().overlay;
@@ -1507,7 +1584,7 @@ impl ShellController {
     pub fn handle_shortcut(&self, shortcut: &str) -> bool {
         match shortcut.trim().to_ascii_lowercase().as_str() {
             "super+space" | "launcher" => {
-                self.request_overlay(Overlay::Launcher);
+                self.start_menu();
                 true
             }
             "super+a" | "overview" => {
@@ -1532,7 +1609,8 @@ impl ShellController {
                 true
             }
             "escape" | "esc" => {
-                self.request_overlay(Overlay::None);
+                // Escape closes the open dropdown first, then any overlay.
+                self.handle_key("escape");
                 true
             }
             // F1 SHL-18: Tab/arrows/Enter/Space are the keyboard navigation
@@ -1549,6 +1627,77 @@ impl ShellController {
     /// compositor can pass them to the focused app.
     pub fn handle_key(&self, key: &str) -> bool {
         let key = key.trim().to_ascii_lowercase();
+        // An open dropdown owns the arrows, Enter and Escape before any surface
+        // does (2026-12-01 owner report: the menus had to work from the
+        // keyboard too).
+        if self.state.borrow().menu_open.is_some() {
+            match key.as_str() {
+                "up" | "arrow-up" | "down" | "arrow-down" => {
+                    let delta = if key.contains("up") { -1 } else { 1 };
+                    let mut state = self.state.borrow_mut();
+                    state.move_menu_selection(delta);
+                    let line = format!(
+                        "AETHER_SHELL_MENU: menu={} item={} action=highlight",
+                        state.menu_title().unwrap_or_default(),
+                        state
+                            .open_menu_items()
+                            .get(state.menu_selected)
+                            .map(|item| item.label.clone())
+                            .unwrap_or_default()
+                    );
+                    drop(state);
+                    self.log.borrow_mut().push(line);
+                    self.sync();
+                    return true;
+                }
+                "enter" | "return" | "space" => {
+                    let chosen = self.state.borrow_mut().activate_menu_selection();
+                    if let Some((menu, item)) = chosen {
+                        let action = model::MenuAction::resolve(&item);
+                        self.log.borrow_mut().push(format!(
+                            "AETHER_SHELL_MENU: menu={menu} item={item} action={}",
+                            action.verb()
+                        ));
+                        self.perform_menu_action(action);
+                    }
+                    self.sync();
+                    return true;
+                }
+                "escape" | "esc" => {
+                    if let Some(title) = self.state.borrow().menu_title() {
+                        self.log
+                            .borrow_mut()
+                            .push(format!("AETHER_SHELL_MENU: menu={title} action=close"));
+                    }
+                    self.state.borrow_mut().close_menu();
+                    self.sync();
+                    return true;
+                }
+                _ => {}
+            }
+        }
+        // Typing in the start menu's search field filters the registry.
+        if self.state.borrow().overlay == Overlay::Launcher {
+            if key == "backspace" {
+                self.state
+                    .borrow_mut()
+                    .backspace_search(config::SETTINGS);
+                self.sync();
+                return true;
+            }
+            if key.len() == 1 || key == "space" {
+                let text = if key == "space" {
+                    " ".to_string()
+                } else {
+                    key.clone()
+                };
+                self.state
+                    .borrow_mut()
+                    .type_search(&text, config::SETTINGS);
+                self.sync();
+                return true;
+            }
+        }
         let overlay = self.state.borrow().overlay;
         match key.as_str() {
             "tab" => {
@@ -1684,37 +1833,26 @@ impl ShellController {
         self.note_activation("menubar", &index.to_string());
         let menus = menus_for();
         if index == kbdnav::MENU_LOGO {
-            self.request_overlay(Overlay::Settings);
+            // The logo is the start menu (2026-12-01 owner report).
+            self.show_overlay(Overlay::Launcher);
             return;
         }
         if index >= 1 && index <= menus.len() {
-            let open = (index - 1) as i32;
-            self.ui.set_menu_open(open);
-            self.log
-                .borrow_mut()
-                .push(format!("keyboard menu={}", menus[index - 1].title));
-            self.sync();
+            // Enter on a title opens its dropdown, exactly like the click.
+            self.menu_toggled((index - 1) as i32);
             return;
         }
         let tray = index - kbdnav::tray_start(menus.len());
-        match Tray::ALL.get(tray) {
-            Some(Tray::Wifi) => {
-                let value = !self.state.borrow().wifi;
-                self.quick_toggle("wifi", value);
-            }
-            Some(Tray::Bluetooth) => {
-                let value = !self.state.borrow().bluetooth;
-                self.quick_toggle("bluetooth", value);
-            }
-            Some(Tray::Sound) | Some(Tray::Battery) => {
-                self.request_overlay(Overlay::ControlCenter);
-            }
-            Some(Tray::Notifications) => self.request_overlay(Overlay::Notifications),
-            Some(Tray::Clock) => {
-                self.log.borrow_mut().push("keyboard clock".to_string());
-            }
-            None => {}
-        }
+        let id = match Tray::ALL.get(tray) {
+            Some(Tray::Wifi) => "wifi",
+            Some(Tray::Bluetooth) => "bluetooth",
+            Some(Tray::Sound) => "sound",
+            Some(Tray::Battery) => "battery",
+            Some(Tray::Notifications) => "notifications",
+            Some(Tray::Clock) => "clock",
+            None => return,
+        };
+        self.tray_chosen(id);
     }
 
     fn activate_control_center(&self, index: usize) {
@@ -1859,6 +1997,7 @@ impl ShellController {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use slint::Model;
 
     #[test]
     fn menus_cover_the_standard_groups() {

@@ -114,8 +114,21 @@ fn shell_surfaces_are_interactive() {
         assert_eq!(ui.get_active_app().to_string(), "AetherOS");
         assert!(ui.get_clock().to_string().contains(':'));
         assert_eq!(ui.get_wifi(), true);
+        // A tray item opens its panel (2026-12-01 owner report: the tray looked
+        // clickable and did nothing). The switch itself is flipped in the panel.
         click(ui, "Wi-Fi on").await;
-        assert_eq!(controller.state().wifi, false, "tray Wi-Fi click toggles state");
+        assert_eq!(
+            controller.state().overlay,
+            Overlay::ControlCenter,
+            "the Wi-Fi tray item opens the control centre"
+        );
+        assert!(controller
+            .log
+            .borrow()
+            .iter()
+            .any(|line| line == "AETHER_SHELL_TRAY: item=wifi action=open"));
+        click(ui, "Wi-Fi").await;
+        assert_eq!(controller.state().wifi, false, "the quick tile toggles state");
         assert!(calls.borrow().contains(&"wifi false".to_string()));
         assert_eq!(
             controller
@@ -126,6 +139,12 @@ fn shell_surfaces_are_interactive() {
             Some(false),
             "the toggle is persisted to network.toml"
         );
+        // The same trigger closes the panel again (the composed preview draws a
+        // dismiss scrim over the chrome while a panel is open, so the tray is
+        // driven through the controller here; the layer-host path is covered by
+        // `menubar_actions.rs`).
+        controller.open(Overlay::ControlCenter);
+        assert_eq!(controller.state().overlay, Overlay::None);
 
         // --- dock ---------------------------------------------------------
         click(ui, "AetherPad").await;

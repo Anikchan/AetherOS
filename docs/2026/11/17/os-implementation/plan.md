@@ -506,7 +506,6 @@ resume without duplication.
   `docs/2026/11/29/results/pointer-and-flashing.md` §8.
 
 ### Dock contrast and click → launch proof (2026-11-30, shell session)
-
 - Owner on image `46310075408`: "Icons are quite pale, click does not work, only
   some UI is there but nothing work." The compositor side of the click is the
   missing `wl_pointer.button` (tap-to-click disabled in `libinput`); this
@@ -532,3 +531,53 @@ resume without duplication.
   -p aether-shell` green. Evidence: `docs/2026/11/30/results/dock-contrast-and-click.md`.
 - Next: after the next flash, tap a dock tile on the Dell and grep the four
   journal markers listed in that document (needs the device).
+
+### Menu bar interactions: start menu, dropdowns, tray panels (2026-12-01, shell session)
+
+- Owner on the live desktop: "top left & top right clicks does nothing where I
+  would expect options and menus like apple/ubuntu and a start option/spotlight
+  like windows/mac to search for available apps."
+- **Root cause**: `Menubar` painted a dropdown as its own child; the menu-bar
+  layer surface is 28 px tall and the host commits only that surface's
+  rectangle, so the rows were dropped on the device (the next surface down is
+  the background, behind windows and painted once). The logo and the titles
+  only toggled an `open-menu` property that nothing consumed.
+- **Logo → start menu**: `logo-clicked` → `start_menu()` → `Overlay::Launcher`
+  (toggle), `Launcher.init` focuses the search field, letters/space/backspace
+  edit the query (`model::type_search`/`backspace_search`), Enter launches the
+  first result, Esc closes. Marker `AETHER_SHELL_START_MENU: action=open|close`.
+- **Titles → dropdowns**: the table moved to `model::menus()` + `MenuAction`, so
+  click, keyboard and tests agree. `File`/`Edit`/`View`/`Window`/`AetherOS` rows
+  act (New Window, Close Window/Close, Settings, Lock) or publish a log-only
+  request; every row logs `AETHER_SHELL_MENU: menu=<title> item=<row>
+  action=<verb>`, open/close log `action=open|close`, the keyboard highlight logs
+  `action=highlight`. Up/Down/Enter/Space/Esc work while open; clicking outside
+  or any panel request closes the menu; the Tab focus ring is untouched.
+- **The dropdown surface**: new lazy Top-layer surface `menu`
+  (`aether-shell-menu`, top+left, `margin_top` = menu-bar height, 600×240 ×
+  text-scale, exclusive 0, keyboard none). `wayland::surface_open(name, overlay,
+  menu_open)` maps it only while a menu is open; the panel is drawn inside it at
+  the clicked title's `absolute-position.x`, clamped so it can never leave the
+  committed buffer.
+- **Tray → panels**: all six items open the control centre (Wi-Fi, Bluetooth,
+  sound, battery) or the notification centre (bell, clock) and log
+  `AETHER_SHELL_TRAY: item=<name> action=open|close`.
+- **Dead chrome**: `Sleep`/`Restart…`/`Shut Down…` are `enabled: false` (no
+  session-manager interface); Copy/Paste/Undo, Toggle Fullscreen and
+  Minimize/Maximize are honest requests that close the menu and log.
+- **Tests**: new `shell/tests/menubar_actions.rs` (logo, title, row and every
+  tray item through `PointerRouter`, plus the dropdown-inside-its-surface
+  geometry and pixel assertions); new `model`, `layers` and `wayland` unit
+  tests; `interaction.rs` and `compositor_handshake.rs` updated for the new tray
+  behaviour and the 10-surface plan. Also fixed a pre-existing
+  `freezer::adopt("")` id-validation bug that kept the suite red.
+- **Gates**: `cargo build -p aether-shell` green; `cargo test -p aether-shell`
+  167 lib + every integration suite green (compositor_handshake 7, including the
+  real headless compositor). Evidence:
+  `docs/2026/12/01/results/menubar-interactions.md`.
+- Next (needs the device): flash, click the logo / a title / a tray item and
+  grep `AETHER_SHELL_(START_MENU|MENU|TRAY)` in the shell journal; confirm
+  `aether-shell-menu` binds only once a menu is opened. Follow-ups: wire
+  Copy/Paste/Undo to the app IPC and fullscreen/minimize/maximize to the WM
+  protocol; add digits/punctuation to the keymap so they can be typed into the
+  launcher search.

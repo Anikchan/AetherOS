@@ -70,6 +70,134 @@ impl Overlay {
     }
 }
 
+/// One row of a menu-bar dropdown.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuItem {
+    pub label: String,
+    pub shortcut: String,
+    /// A disabled row renders dimmed and never activates. Separators are
+    /// disabled rows with an empty label.
+    pub enabled: bool,
+}
+
+/// One menu-bar menu (the dropdown under a title).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Menu {
+    pub title: String,
+    pub items: Vec<MenuItem>,
+}
+
+/// What a menu item does when it is activated.
+///
+/// Resolved from the item's label so the click handler, the keyboard handler
+/// and the tests agree on the meaning of a row (2026-12-01 owner report: the
+/// menu bar looked interactive but nothing happened).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MenuAction {
+    OpenSettings,
+    LockScreen,
+    NewWindow,
+    CloseWindow,
+    Copy,
+    Paste,
+    Undo,
+    ToggleFullscreen,
+    Minimize,
+    Maximize,
+    /// Nothing the shell owns (a row that only logs).
+    Log,
+}
+
+impl MenuAction {
+    /// The `action=` value in `AETHER_SHELL_MENU`.
+    pub fn verb(self) -> &'static str {
+        match self {
+            MenuAction::OpenSettings => "settings",
+            MenuAction::LockScreen => "lock",
+            MenuAction::NewWindow => "new-window",
+            MenuAction::CloseWindow => "close-window",
+            MenuAction::Copy => "copy",
+            MenuAction::Paste => "paste",
+            MenuAction::Undo => "undo",
+            MenuAction::ToggleFullscreen => "fullscreen",
+            MenuAction::Minimize => "minimize",
+            MenuAction::Maximize => "maximize",
+            MenuAction::Log => "log",
+        }
+    }
+
+    /// The action a row label performs.
+    pub fn resolve(label: &str) -> MenuAction {
+        match label {
+            "About AetherOS" | "Settings…" => MenuAction::OpenSettings,
+            "Lock Screen" => MenuAction::LockScreen,
+            "New Window" => MenuAction::NewWindow,
+            // `Close Window` is the File menu's row; `Close` is Window's.
+            "Close Window" | "Close" => MenuAction::CloseWindow,
+            "Copy" => MenuAction::Copy,
+            "Paste" => MenuAction::Paste,
+            "Undo" => MenuAction::Undo,
+            "Toggle Fullscreen" => MenuAction::ToggleFullscreen,
+            "Minimize" => MenuAction::Minimize,
+            "Maximize" => MenuAction::Maximize,
+            _ => MenuAction::Log,
+        }
+    }
+}
+
+/// The menu bar's menus, in bar order: the AetherOS menu, then the app menus.
+///
+/// Only rows the shell can act on are enabled: an inert row is dimmed instead
+/// of looking clickable (owner report, 2026-12-01). Session power actions
+/// (Sleep / Restart / Shut Down) belong to the session manager, which the shell
+/// does not drive yet, so they stay visibly disabled.
+pub fn menus() -> Vec<Menu> {
+    let item = |label: &str, shortcut: &str, enabled: bool| MenuItem {
+        label: label.to_string(),
+        shortcut: shortcut.to_string(),
+        enabled,
+    };
+    let separator = || item("", "", false);
+    vec![
+        Menu {
+            title: "AetherOS".to_string(),
+            items: vec![
+                item("About AetherOS", "", true),
+                item("Settings…", "⌘,", true),
+                separator(),
+                item("Lock Screen", "⌃⌘Q", true),
+                item("Sleep", "", false),
+                item("Restart…", "", false),
+                item("Shut Down…", "", false),
+            ],
+        },
+        Menu {
+            title: "File".to_string(),
+            items: vec![item("New Window", "⌘N", true), item("Close Window", "⌘W", true)],
+        },
+        Menu {
+            title: "Edit".to_string(),
+            items: vec![
+                item("Undo", "⌘Z", true),
+                item("Copy", "⌘C", true),
+                item("Paste", "⌘V", true),
+            ],
+        },
+        Menu {
+            title: "View".to_string(),
+            items: vec![item("Toggle Fullscreen", "⌃⌘F", true)],
+        },
+        Menu {
+            title: "Window".to_string(),
+            items: vec![
+                item("Minimize", "⌘M", true),
+                item("Maximize", "", true),
+                item("Close", "⌘W", true),
+            ],
+        },
+    ]
+}
+
 /// Power profile (F7 / power-profiles-daemon names).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerMode {
@@ -301,6 +429,10 @@ pub struct ShellState {
     pub notifications: Vec<Notification>,
     pub windows: Vec<Window>,
     pub overlay: Overlay,
+    /// Index into [`menus`] of the open dropdown, or `None`.
+    pub menu_open: Option<usize>,
+    /// Highlighted row inside the open dropdown (keyboard Up/Down).
+    pub menu_selected: usize,
     pub search_query: String,
     pub search_selected: usize,
     pub search_results: Vec<SearchHit>,
@@ -337,6 +469,8 @@ impl Default for ShellState {
             notifications: Vec::new(),
             windows: Vec::new(),
             overlay: Overlay::None,
+            menu_open: None,
+            menu_selected: 0,
             search_query: String::new(),
             search_selected: 0,
             search_results: Vec::new(),
@@ -460,6 +594,8 @@ impl ShellState {
         if self.overlay == Overlay::Lock && overlay != Overlay::Lock {
             return;
         }
+        // A dropdown and a panel are never on screen together.
+        self.close_menu();
         if overlay == Overlay::Launcher {
             self.search_selected = 0;
         }
@@ -484,6 +620,115 @@ impl ShellState {
         self.search_selected = 0;
     }
 
+    /// Type one character into the launcher's search field. Returns `false`
+    /// when the launcher is not open, so the key stays with the app.
+    pub fn type_search(
+        &mut self,
+        text: &str,
+        settings: &[crate::config::SettingDef],
+    ) -> bool {
+        if self.overlay != Overlay::Launcher {
+            return false;
+        }
+        let mut query = self.search_query.clone();
+        query.push_str(text);
+        self.set_search_query(&query, settings);
+        true
+    }
+
+    /// Backspace in the launcher's search field.
+    pub fn backspace_search(&mut self, settings: &[crate::config::SettingDef]) -> bool {
+        if self.overlay != Overlay::Launcher {
+            return false;
+        }
+        let mut query = self.search_query.clone();
+        query.pop();
+        self.set_search_query(&query, settings);
+        true
+    }
+
+    // ---------------------------------------------------------- menu bar ---
+
+    /// Rows a pointer or the keyboard can land on: enabled, not a separator.
+    fn selectable(items: &[MenuItem]) -> Vec<usize> {
+        items
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| item.enabled && !item.label.is_empty())
+            .map(|(index, _)| index)
+            .collect()
+    }
+
+    /// Open a menu, or close it when it is already open (title click). Returns
+    /// `true` when a dropdown is on screen afterwards. Only one menu is open at
+    /// a time, exactly like the menu bar of a desktop.
+    pub fn toggle_menu(&mut self, index: usize) -> bool {
+        if self.menu_open == Some(index) {
+            self.close_menu();
+            return false;
+        }
+        let menus = menus();
+        match menus.get(index) {
+            Some(menu) => {
+                self.menu_open = Some(index);
+                self.menu_selected = Self::selectable(&menu.items).first().copied().unwrap_or(0);
+                true
+            }
+            None => self.menu_open.is_some(),
+        }
+    }
+
+    /// Close the open dropdown; `true` when one was open.
+    pub fn close_menu(&mut self) -> bool {
+        self.menu_selected = 0;
+        self.menu_open.take().is_some()
+    }
+
+    /// Title of the open dropdown (`AETHER_SHELL_MENU: menu=<title>`).
+    pub fn menu_title(&self) -> Option<String> {
+        self.menu_open
+            .and_then(|index| menus().get(index).map(|menu| menu.title.clone()))
+    }
+
+    /// The item set of the open dropdown, for painting and for `Enter`.
+    pub fn open_menu_items(&self) -> Vec<MenuItem> {
+        self.menu_open
+            .and_then(|index| menus().get(index).map(|menu| menu.items.clone()))
+            .unwrap_or_default()
+    }
+
+    /// Move the highlight, wrapping and skipping separators and disabled rows.
+    pub fn move_menu_selection(&mut self, delta: i32) {
+        let Some(index) = self.menu_open else { return };
+        let menus = menus();
+        let Some(menu) = menus.get(index) else { return };
+        let selectable = Self::selectable(&menu.items);
+        if selectable.is_empty() {
+            return;
+        }
+        let current = selectable
+            .iter()
+            .position(|row| *row == self.menu_selected)
+            .unwrap_or(0) as i32;
+        let next = (current + delta).rem_euclid(selectable.len() as i32);
+        self.menu_selected = selectable[next as usize];
+    }
+
+    /// Enter/Space on the highlight: returns `(menu title, item label)` and
+    /// closes the dropdown. `None` when the row cannot activate.
+    pub fn activate_menu_selection(&mut self) -> Option<(String, String)> {
+        let index = self.menu_open?;
+        let menus = menus();
+        let menu = menus.get(index)?;
+        let item = menu.items.get(self.menu_selected)?;
+        if !item.enabled || item.label.is_empty() {
+            return None;
+        }
+        let result = (menu.title.clone(), item.label.clone());
+        self.close_menu();
+        Some(result)
+    }
+
     pub fn move_selection(&mut self, delta: i32) {
         if self.search_results.is_empty() {
             self.search_selected = 0;
@@ -506,6 +751,7 @@ impl ShellState {
             self.active_app = app.name.clone();
         }
         self.set_search_query("", &[]);
+        self.close_menu();
         self.overlay = Overlay::None;
     }
 
@@ -963,6 +1209,112 @@ mod tests {
         assert_eq!(PowerMode::Balanced.next(), PowerMode::Performance);
         assert_eq!(PowerMode::Performance.next(), PowerMode::Saver);
         assert_eq!(PowerMode::parse("unknown"), None);
+    }
+
+    #[test]
+    fn the_menu_table_matches_the_required_actions() {
+        let menus = menus();
+        let titles: Vec<&str> = menus.iter().map(|menu| menu.title.as_str()).collect();
+        assert_eq!(titles, vec!["AetherOS", "File", "Edit", "View", "Window"]);
+        let labels = |title: &str| -> Vec<String> {
+            menus
+                .iter()
+                .find(|menu| menu.title == title)
+                .unwrap()
+                .items
+                .iter()
+                .filter(|item| !item.label.is_empty())
+                .map(|item| item.label.clone())
+                .collect()
+        };
+        assert_eq!(labels("File"), vec!["New Window", "Close Window"]);
+        assert_eq!(labels("Edit"), vec!["Undo", "Copy", "Paste"]);
+        assert_eq!(labels("View"), vec!["Toggle Fullscreen"]);
+        assert_eq!(labels("Window"), vec!["Minimize", "Maximize", "Close"]);
+        // Every row the shell cannot perform is visibly disabled.
+        let aether = menus.iter().find(|menu| menu.title == "AetherOS").unwrap();
+        for label in ["Sleep", "Restart…", "Shut Down…"] {
+            assert!(
+                !aether.items.iter().find(|item| item.label == label).unwrap().enabled,
+                "{label} has no backend"
+            );
+        }
+        // The actions the click handler runs.
+        assert_eq!(MenuAction::resolve("New Window"), MenuAction::NewWindow);
+        assert_eq!(MenuAction::resolve("Close Window"), MenuAction::CloseWindow);
+        assert_eq!(MenuAction::resolve("Close"), MenuAction::CloseWindow);
+        assert_eq!(MenuAction::resolve("Toggle Fullscreen"), MenuAction::ToggleFullscreen);
+        assert_eq!(MenuAction::resolve("Lock Screen"), MenuAction::LockScreen);
+        assert_eq!(MenuAction::resolve("Copy").verb(), "copy");
+        assert_eq!(MenuAction::resolve("Minimize").verb(), "minimize");
+    }
+
+    #[test]
+    fn menus_toggle_close_and_skip_the_disabled_rows() {
+        let mut state = ShellState::default();
+        // The File menu is index 1.
+        assert!(state.toggle_menu(1));
+        assert_eq!(state.menu_title().as_deref(), Some("File"));
+        assert_eq!(state.menu_selected, 0, "the first row is highlighted");
+        state.move_menu_selection(-1);
+        assert_eq!(state.menu_selected, 1, "Up from the first row wraps");
+        state.move_menu_selection(1);
+        assert_eq!(state.menu_selected, 0);
+        // Clicking the open title again closes it.
+        assert!(!state.toggle_menu(1));
+        assert!(state.menu_title().is_none());
+        // Switching menus never needs two clicks.
+        assert!(state.toggle_menu(0));
+        assert!(state.toggle_menu(2));
+        assert_eq!(state.menu_title().as_deref(), Some("Edit"));
+        assert!(state.close_menu());
+        assert!(!state.close_menu(), "closing twice is quiet");
+        // The AetherOS menu's separators and disabled session rows are skipped.
+        assert!(state.toggle_menu(0));
+        assert_eq!(state.open_menu_items()[state.menu_selected].label, "About AetherOS");
+        for _ in 0..2 {
+            state.move_menu_selection(1);
+        }
+        assert_eq!(
+            state.open_menu_items()[state.menu_selected].label,
+            "Lock Screen",
+            "the separator and the disabled rows are skipped"
+        );
+        state.move_menu_selection(1);
+        assert_eq!(
+            state.open_menu_items()[state.menu_selected].label,
+            "About AetherOS",
+            "nothing past Lock Screen is selectable"
+        );
+        // Enter reports the row and closes the dropdown.
+        let chosen = state.activate_menu_selection();
+        assert_eq!(
+            chosen,
+            Some(("AetherOS".to_string(), "About AetherOS".to_string()))
+        );
+        assert!(state.menu_title().is_none());
+        assert_eq!(state.activate_menu_selection(), None, "nothing is open");
+    }
+
+    #[test]
+    fn typing_filters_only_while_the_launcher_is_open() {
+        let mut state = ShellState::default();
+        let settings = crate::config::SETTINGS;
+        assert!(!state.type_search("c", settings), "no launcher, no typing");
+        assert!(state.search_query.is_empty());
+        state.set_overlay(Overlay::Launcher);
+        assert!(state.type_search("c", settings));
+        assert!(state.type_search("a", settings));
+        assert_eq!(state.search_query, "ca");
+        assert!(state.backspace_search(settings));
+        assert_eq!(state.search_query, "c");
+        assert!(state.backspace_search(settings));
+        assert!(state.backspace_search(settings), "backspace on empty is safe");
+        assert!(state.search_query.is_empty());
+        // Opening a panel closes an open menu in the same step.
+        state.toggle_menu(1);
+        state.set_overlay(Overlay::ControlCenter);
+        assert!(state.menu_title().is_none());
     }
 
     #[test]

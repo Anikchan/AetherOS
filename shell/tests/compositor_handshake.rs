@@ -260,8 +260,8 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     let planned = plan();
     assert_eq!(
         planned.len(),
-        9,
-        "six chrome surfaces + three lazy overlays"
+        10,
+        "six chrome surfaces, the lazy menu dropdown and three lazy overlays"
     );
     let mut last_line = 0usize;
     for request in &planned {
@@ -423,12 +423,13 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     open("control-center", false);
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_HOST_READY: planned=9 created=6 configured=6 mapped=3 painted=3"
+            "AETHER_SHELL_LAYER_HOST_READY: planned=10 created=6 configured=6 mapped=3 painted=3"
         ),
         "the wallpaper and two panels are up on a fresh session:\n{stdout}"
     );
-    // The three full-screen overlays are lazy: no surface, no pixels.
-    for name in ["settings", "overview", "lock"] {
+    // The full-screen overlays are lazy, and so is the menu dropdown: no
+    // surface, no pixels until they open.
+    for name in ["settings", "overview", "lock", "menu"] {
         assert!(
             !stdout.contains(&format!("AETHER_SHELL_LAYER_CREATED: name={name} ")),
             "{name} must not exist until it opens:\n{stdout}"
@@ -747,7 +748,7 @@ fn an_opened_overlay_is_created_and_painted_over_the_wallpaper() {
     );
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_HOST_READY: planned=9 created=7 configured=7 mapped=4 painted=4"
+            "AETHER_SHELL_LAYER_HOST_READY: planned=10 created=7 configured=7 mapped=4 painted=4"
         ),
         "the wallpaper, two panels and the overlay are up:\n{stdout}"
     );

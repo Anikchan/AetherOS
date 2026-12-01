@@ -501,6 +501,10 @@ export component SearchField inherits Rectangle {
     callback edited(string);
     callback accepted();
 
+    // The shell focuses the field when an overlay opens (`Launcher.init`); the
+    // shell routes the typed characters into the query through its controller.
+    public function focus-input() { input.focus(); }
+
     height: 40px * Tokens.text-scale;
     background: Tokens.surface-low;
     border-radius: Tokens.radius-button;
@@ -625,11 +629,13 @@ export component MenuItem inherits Rectangle {
     in property <string> text: "";
     in property <string> shortcut: "";
     in property <bool> enabled: true;
+    // Keyboard highlight while its menu is open (Up/Down highlight the row).
+    in property <bool> selected: false;
     callback clicked();
 
     height: 28px * Tokens.text-scale;
     border-radius: 6px;
-    background: ta.has-hover ? Tokens.accent : transparent;
+    background: root.selected ? Tokens.accent-soft : (ta.has-hover ? Tokens.accent : transparent);
     accessible-role: list-item;
     accessible-label: root.text;
     accessible-enabled: root.enabled;

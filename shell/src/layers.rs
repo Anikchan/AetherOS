@@ -80,6 +80,14 @@ pub const MAX_TEXT_SCALE: f32 = 2.0;
 /// Menu bar height in logical pixels at 100 % text: `Tokens.menubar-height`.
 pub const MENUBAR_HEIGHT: i32 = 28;
 
+/// Width of the menu-dropdown layer surface at 100 % text. The dropdown itself
+/// is 240 px wide and starts under the clicked title, so the surface is wide
+/// enough to hold any of them; it grows with the text scale like the scene.
+pub const MENU_SURFACE_WIDTH: i32 = 600;
+/// Height of the menu-dropdown layer surface at 100 % text: the tallest menu
+/// (7 rows) plus the panel padding, with headroom for the text scale.
+pub const MENU_SURFACE_HEIGHT: i32 = 240;
+
 /// The shell surfaces that become layer surfaces on the device, at 100 % text.
 pub fn specs() -> Vec<LayerSurfaceSpec> {
     specs_at(MIN_TEXT_SCALE)
@@ -138,6 +146,26 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
             margin_top: 0,
             keyboard: Keyboard::None,
             lazy: false,
+        },
+        // The menu-bar dropdown. The menu bar surface is only 28 px tall, so a
+        // dropdown cannot live in it; this surface is mapped only while a menu
+        // is open (lazy), on top of the chrome, and holds the whole below-bar
+        // strip the scene draws the panel into (2026-12-01 owner report: the
+        // menus highlighted but opened nothing).
+        LayerSurfaceSpec {
+            name: "menu",
+            namespace: "aether-shell-menu",
+            layer: Layer::Top,
+            anchor_top: true,
+            anchor_bottom: false,
+            anchor_left: true,
+            anchor_right: false,
+            width: (MENU_SURFACE_WIDTH as f32 * scale).round() as i32,
+            height: (MENU_SURFACE_HEIGHT as f32 * scale).round() as i32,
+            exclusive_zone: 0,
+            margin_top: menubar_height,
+            keyboard: Keyboard::None,
+            lazy: true,
         },
         LayerSurfaceSpec {
             name: "dock",
@@ -262,6 +290,7 @@ pub fn required_namespaces() -> &'static [&'static str] {
     &[
         "aether-shell-background",
         "aether-shell-menubar",
+        "aether-shell-menu",
         "aether-shell-dock",
         "aether-shell-launcher",
         "aether-shell-notifications",
@@ -394,8 +423,31 @@ mod tests {
     }
 
     #[test]
-    fn required_surfaces_are_described() {
+    fn the_menu_dropdown_has_its_own_surface_below_the_bar() {
         let specs = specs();
+        let menu = specs.iter().find(|spec| spec.name == "menu").unwrap();
+        assert_eq!(menu.namespace, "aether-shell-menu");
+        assert_eq!(menu.layer, Layer::Top, "above the chrome, below full overlays");
+        assert!(
+            menu.anchor_top && menu.anchor_left && !menu.anchor_right,
+            "anchored under the menu bar at the left edge"
+        );
+        assert_eq!(menu.margin_top, MENUBAR_HEIGHT, "it starts under the bar");
+        assert_eq!((menu.width, menu.height), (600, 240));
+        assert_eq!(menu.exclusive_zone, 0, "the dropdown reserves no room");
+        assert_eq!(menu.keyboard, Keyboard::None, "the bar never takes typing");
+        assert!(menu.lazy, "created the first time a menu opens");
+        // It grows with the text scale like the scene's panel does.
+        let scaled = specs_at(1.5);
+        let menu = scaled.iter().find(|spec| spec.name == "menu").unwrap();
+        assert_eq!((menu.width, menu.height), (900, 360));
+        assert_eq!(menu.margin_top, 42);
+        // The eager boot set is unchanged: the dropdown is on demand.
+        assert_eq!(specs.iter().filter(|spec| !spec.lazy).count(), 6);
+    }
+
+    #[test]
+    fn required_surfaces_are_described() {        let specs = specs();
         for namespace in required_namespaces() {
             assert!(
                 specs.iter().any(|spec| spec.namespace == *namespace),

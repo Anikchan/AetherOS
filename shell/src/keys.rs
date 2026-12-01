@@ -46,6 +46,7 @@ pub fn xkb_keycode(evdev: u32) -> u32 {
 
 /// XKB keysym values (`xkbcommon-keysyms.h`) the shell binds.
 pub const XKB_ESCAPE: u32 = 0xff1b;
+pub const XKB_BACKSPACE: u32 = 0xff08;
 pub const XKB_TAB: u32 = 0xff09;
 pub const XKB_ISO_LEFT_TAB: u32 = 0xfe20;
 pub const XKB_RETURN: u32 = 0xff0d;
@@ -212,6 +213,7 @@ impl Keymap {
 /// keysym and the binding name the controller understands.
 const BUILTIN_US: &[(u32, u32, &str)] = &[
     (1, XKB_ESCAPE, "escape"),
+    (14, XKB_BACKSPACE, "backspace"),
     (15, XKB_TAB, "tab"),
     (28, XKB_RETURN, "enter"),
     (96, XKB_KP_ENTER, "enter"),
@@ -264,6 +266,7 @@ fn shift_of(keysym: u32) -> u32 {
 fn binding_name(keysym: u32) -> Option<String> {
     let name = match keysym {
         XKB_ESCAPE => "escape",
+        XKB_BACKSPACE => "backspace",
         XKB_TAB | XKB_ISO_LEFT_TAB => "tab",
         XKB_RETURN | XKB_KP_ENTER => "enter",
         XKB_SPACE => "space",
