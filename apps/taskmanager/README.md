@@ -9,7 +9,7 @@ and reads the Energy column from the contract — see Status.
 
 | Feature | State |
 |---|---|
-| TM-01 Processes tab (columns, per-column sort) | Core + window done: name, PID, PPID, state, CPU %, PSS/RSS, disk, GPU (when reported), energy, wakeups, threads, open files, command, lifecycle state/band |
+| TM-01 Processes tab (columns, per-column sort) | Core + window done: name, PID, PPID, state, CPU %, RSS/PSS, disk, GPU (when reported), energy, wakeups, threads, open files, command, lifecycle state/band, cgroup and its `cgroup.freeze` state |
 | TM-02 End task / end process tree | Core + dialog: SIGTERM, `--force` SIGKILL, refuses PID 1 and itself; `request_end_task` builds the confirmation dialog, and a hung app (flagged by the compositor's no-hang watchdog) gets the Force Quit wording; the window maps Cancel / End task / Force Quit to no signal / SIGTERM / SIGKILL |
 | TM-03 Efficiency mode | Core done: lowers nice and `cpu.weight` of the app scope, restores on disable |
 | TM-04/05/06/07/08 Performance tab | Core + window: five 60-second graphs (CPU, memory, disk, network, GPU) normalised per section, per-core bars, and CPU/memory/disk/network/GPU detail columns |
@@ -133,8 +133,11 @@ the GPU fdinfo source.
 ## Commands
 
 ```bash
-aether-taskmanager --once                 # process + system snapshot
+aether-taskmanager --once                 # process + system snapshot (1 s CPU window)
 aether-taskmanager --once --json --limit 20
+aether-taskmanager --once --sort memory   # order by RSS/PSS instead of CPU
+aether-taskmanager --once --sample-window 2   # measure CPU over 2 s
+aether-taskmanager --accuracy-contract    # JSON binding: formula, sources, columns
 aether-taskmanager --tui                  # 1 s refresh, ANSI table
 aether-taskmanager --spike-s7             # sensor/GPU availability report
 aether-taskmanager --export out.csv --format csv
@@ -154,6 +157,7 @@ aether-taskmanager --shortcut [--windows-profile]  # shortcut binding for the sh
 aether-taskmanager --tab performance      # text view of one tab
                                           # (processes|performance|battery|sensors|app-history|startup-apps|users|details|services)
 aether-taskmanager --render DIR           # draw every tab to DIR/activity-manager-<tab>.png
+aether-taskmanager --once --proc-root DIR --sys-root DIR   # fixture trees (verification)
 ```
 
 Integration flags: `--lifecycle-status` (lifecycled `--once` JSON) adds app
@@ -165,14 +169,55 @@ column from the daemon's hourly buckets.
 
 ## Metric sources (D10)
 
-- `/proc/<pid>/stat`, `status`, `cmdline`, `io`, `fd/`, `smaps_rollup`, `cgroup`
+- `/proc/<pid>/stat`, `status`, `smaps_rollup`, `cgroup`, `cmdline`, `io`, `fd/`
 - `/proc/stat`, `/proc/meminfo`, `/proc/uptime`, `/proc/net/dev`
+- `/sys/fs/cgroup/memory.current`, `memory.max`, `<cgroup>/cgroup.freeze`
 - `/sys/block/*/stat`, `/sys/class/hwmon`, `/sys/class/thermal`,
   `/sys/class/drm`, `/sys/block/zram0`, cpufreq, battery sysfs
 - `/proc/pressure/memory` (via `aether-lifecycled`)
 
-CPU % is the delta between samples; expensive per-process memory detail is
-opt-in (`ProcessSampler::detailed`), matching the F13 §6 overhead rules.
+## What "accurate" means
+
+The owner asked for accurate resource utilisation, so the numbers state their
+formula instead of implying one (`src/accuracy.rs`, printed by the window footer,
+the text export and `--json`):
+
+- **CPU %** — `Δ(utime + stime) / CLK_TCK / window × 100`, from
+  `/proc/<pid>/stat` fields 14 and 15. Every process in a pass is divided by the
+  *same measured window* (the time between the two passes), not by its own
+  stopwatch, and the convention is published with the number: **one busy core
+  reads 100 %**, so 200 % means two cores and the column can sum past 100 %.
+  The system total comes from `/proc/stat` (`busy = total − (idle + iowait)`).
+  The first pass has no window and reports 0 % rather than a guess, which is why
+  `--once`/`--json` take two passes `--sample-window` seconds apart (default 1).
+- **Memory** — `VmRSS` from `/proc/<pid>/status` and `Pss` from
+  `/proc/<pid>/smaps_rollup`; the charged value is PSS when it is readable and
+  RSS otherwise (the row keeps both, so the column reads `PSS / RSS`). System
+  total/available come from `/proc/meminfo`, and the cgroup v2 counters
+  (`memory.current`, `memory.max`, where the file reading `max` is reported as
+  "no limit") are shown next to them.
+- **Frozen apps** — each row reads `<cgroup>/cgroup.freeze`; `1` shows as
+  `frozen` on the row and `Frozen` in the Details tab, so a frozen app is never
+  invisible. The read is cached per cgroup inside one pass.
+- **Sorting** — `Column::Cpu` / `Column::Memory` in the UI, `--sort cpu|memory`
+  on the CLI.
+- **Honesty** — `aether-taskmanager --accuracy-contract` publishes the formula,
+  the tick rate, the sources, the sort keys and the limits as JSON for the shell;
+  the window footer and the text export print the same sentence.
+
+`ProcessSampler::detailed` (PSS reads) is on by default because the column
+promises it; set it off to fall back to a cheaper RSS-only pass.
+
+## Honest limits on the numbers
+
+- PSS needs root to be exact for processes the user does not own; those rows fall
+  back to VmRSS and say so.
+- A frozen process keeps its last counters, so its CPU share reads 0 %.
+- G-TM1 (measured overhead) and G-TM2 (accuracy against reference tools) need the
+  reference machines; `apps/taskmanager/tests/accuracy.rs` is the synthetic-load
+  half (busy child 100 % ± 10 points, RSS within 5 % of the child's own figure)
+  and it needs `/proc`, so CI's Ubuntu runner and the Dell run it while macOS
+  prints a skip.
 
 ## Honest limits
 

@@ -4,8 +4,9 @@
 //! export below is the same code the window calls.
 //!
 //! Usage:
-//!   aether-taskmanager --once [--json] [--limit N]
+//!   aether-taskmanager --once [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS]
 //!   aether-taskmanager --tui [--interval SECS]
+//!   aether-taskmanager --accuracy-contract
 //!   aether-taskmanager --spike-s7 [--sys-root PATH] [--report PATH]
 //!   aether-taskmanager --end-task PID [--force] [--yes]
 //!   aether-taskmanager --efficiency PID on|off [--yes]
@@ -53,6 +54,9 @@ struct Args {
     tui: bool,
     spike_s7: bool,
     energy_contract: bool,
+    accuracy_contract: bool,
+    sample_window: f64,
+    sort: Option<String>,
     service_actions: bool,
     service_action: Option<(String, String)>,
     polkit_policy: bool,
@@ -75,6 +79,7 @@ struct Args {
     services: bool,
     users: bool,
     sys_root: Option<PathBuf>,
+    proc_root: Option<PathBuf>,
     report: Option<PathBuf>,
     lifecycle_status: Option<PathBuf>,
     battery_status: Option<PathBuf>,
@@ -85,6 +90,9 @@ struct Args {
 fn parse_args(argv: Vec<String>) -> Args {
     let mut args = Args {
         interval: 1,
+        // One-shot listings measure over a real window so the CPU column is a
+        // measurement, not a zero from the first sample.
+        sample_window: 1.0,
         ..Default::default()
     };
     let mut it = argv.into_iter();
@@ -101,6 +109,11 @@ fn parse_args(argv: Vec<String>) -> Args {
             "--tui" => args.tui = true,
             "--spike-s7" => args.spike_s7 = true,
             "--energy-contract" => args.energy_contract = true,
+            "--accuracy-contract" => args.accuracy_contract = true,
+            "--sample-window" => {
+                args.sample_window = value("--sample-window").parse().unwrap_or(1.0)
+            }
+            "--sort" => args.sort = Some(value("--sort")),
             "--service-actions" => args.service_actions = true,
             "--service-action" => {
                 let unit = value("--service-action");
@@ -134,6 +147,10 @@ fn parse_args(argv: Vec<String>) -> Args {
             "--services" => args.services = true,
             "--users" => args.users = true,
             "--sys-root" => args.sys_root = Some(PathBuf::from(value("--sys-root"))),
+            // Fixture trees for verification (os-build/test/taskmanager-accuracy-selftest.sh):
+            // the sampler reads exactly these roots, so a host without /proc can
+            // still exercise the shipped measurement path.
+            "--proc-root" => args.proc_root = Some(PathBuf::from(value("--proc-root"))),
             "--report" => args.report = Some(PathBuf::from(value("--report"))),
             "--lifecycle-status" => {
                 args.lifecycle_status = Some(PathBuf::from(value("--lifecycle-status")))
@@ -146,8 +163,8 @@ fn parse_args(argv: Vec<String>) -> Args {
             }
             "--render" => args.render = Some(PathBuf::from(value("--render"))),
             "-h" | "--help" => {
-                println!("usage: aether-taskmanager [--once|--tui|--spike-s7|--end-task PID|--efficiency PID on|off|--render DIR] [--json] [--limit N] [--dry-run]");
-                println!("       aether-taskmanager --energy-contract | --service-actions | --service-action UNIT start|stop|restart [--yes] | --polkit-policy | --pack-d-contract");
+                println!("usage: aether-taskmanager [--once|--tui|--spike-s7|--end-task PID|--efficiency PID on|off|--render DIR] [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS] [--proc-root DIR] [--dry-run]");
+                println!("       aether-taskmanager --energy-contract | --accuracy-contract | --service-actions | --service-action UNIT start|stop|restart [--yes] | --polkit-policy | --pack-d-contract");
                 println!("       aether-taskmanager --pack-d-history PATH --tab app-history");
                 std::process::exit(0);
             }
@@ -167,6 +184,42 @@ fn epoch_ms() -> u64 {
         .unwrap_or(0)
 }
 
+/// One snapshot with a measured CPU window (`--sample-window`, default 1 s).
+///
+/// The window is what makes the CPU column a measurement: the sampler needs a
+/// first pass to seed the per-PID `(utime + stime)` counters, so a single pass
+/// would report 0 % for every process.
+fn take_snapshot(
+    manager: &mut ActivityManager,
+    args: &Args,
+) -> std::io::Result<aether_taskmanager::Snapshot> {
+    let window = Duration::from_secs_f64(args.sample_window.max(0.0));
+    if window.is_zero() {
+        manager.refresh(epoch_ms())
+    } else {
+        manager.refresh_windowed(epoch_ms(), window)
+    }
+}
+
+/// Sort the Processes list by the requested key (`--sort cpu|memory`).
+fn sort_rows(rows: &mut [ProcessRow], key: Option<&str>) {
+    use std::cmp::Ordering;
+    match key.unwrap_or("cpu") {
+        "memory" => rows.sort_by(|a, b| b.memory_bytes.cmp(&a.memory_bytes)),
+        _ => rows.sort_by(|a, b| {
+            b.cpu_percent
+                .partial_cmp(&a.cpu_percent)
+                .unwrap_or(Ordering::Equal)
+        }),
+    }
+}
+
+/// The accuracy footer the text modes print: the same sentence the window's
+/// footer shows, so the CLI cannot describe the numbers differently.
+fn accuracy_footer(manager: &ActivityManager) -> String {
+    aether_taskmanager::footer_note(&manager.cpu_formula())
+}
+
 fn main() {
     let startup = aether_launcher_registry::handle_launch_arg(
         "aether-taskmanager",
@@ -181,6 +234,11 @@ fn main() {
     let args = parse_args(startup.rest);
     if args.energy_contract {
         let contract = aether_taskmanager::EnergyImpact::contract();
+        println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
+        return;
+    }
+    if args.accuracy_contract {
+        let contract = aether_taskmanager::AccuracyContract::published();
         println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
         return;
     }
@@ -271,7 +329,13 @@ fn main() {
         println!("{}", serde_json::to_string_pretty(&payload).unwrap_or_default());
         return;
     }
-    let roots = ProcFs::system();
+    let mut roots = ProcFs::system();
+    if let Some(root) = &args.proc_root {
+        roots.proc_root = root.clone();
+    }
+    if let Some(root) = &args.sys_root {
+        roots.sys_root = root.clone();
+    }
     let mut manager = ActivityManager::new(roots.clone(), !args.yes);
 
     if let Some(dir) = &args.render {
@@ -421,7 +485,7 @@ fn main() {
         });
         // On hosts without /proc (the macOS dev host) the tab still prints its
         // explicit "Not reported" fallbacks instead of failing.
-        let (mut rows, system, history) = match manager.refresh(epoch_ms()) {
+        let (mut rows, system, history) = match take_snapshot(&mut manager, &args) {
             Ok(snapshot) => (snapshot.rows, snapshot.system, snapshot.history),
             Err(error) => {
                 eprintln!("sampling unavailable ({error}); printing tab fallbacks");
@@ -435,9 +499,11 @@ fn main() {
         apply_context(&mut manager, &mut rows);
         match tab {
             aether_taskmanager::model::Tab::Processes => {
+                sort_rows(&mut rows, args.sort.as_deref());
                 print!("{}", ActivityManager::performance_text(&system));
                 println!();
                 print!("{}", ActivityManager::export(&rows, ExportFormat::Text));
+                println!("{}", accuracy_footer(&manager));
             }
             aether_taskmanager::model::Tab::Performance => {
                 print!(
@@ -481,7 +547,7 @@ fn main() {
 
     if args.tui {
         loop {
-            let snapshot = match manager.refresh(epoch_ms()) {
+            let snapshot = match take_snapshot(&mut manager, &args) {
                 Ok(snapshot) => snapshot,
                 Err(error) => {
                     eprintln!("sampling failed: {error}");
@@ -521,7 +587,7 @@ fn main() {
 
     // Default / --once.
     if let Some(path) = &args.export {
-        let mut rows = match manager.refresh(epoch_ms()) {
+        let mut rows = match take_snapshot(&mut manager, &args) {
             Ok(snapshot) => snapshot.rows,
             Err(error) => {
                 eprintln!("sampling failed: {error}");
@@ -546,7 +612,7 @@ fn main() {
         return;
     }
 
-    let snapshot = match manager.refresh(epoch_ms()) {
+    let snapshot = match take_snapshot(&mut manager, &args) {
         Ok(snapshot) => snapshot,
         Err(error) => {
             eprintln!("sampling failed: {error}");
@@ -555,19 +621,27 @@ fn main() {
     };
     let mut rows = snapshot.rows.clone();
     apply_context(&mut manager, &mut rows);
-    rows.sort_by(|a, b| {
-        b.cpu_percent
-            .partial_cmp(&a.cpu_percent)
-            .unwrap_or(std::cmp::Ordering::Equal)
-    });
+    sort_rows(&mut rows, args.sort.as_deref());
     if args.limit.is_some() {
         rows.truncate(args.limit.unwrap_or(rows.len()));
     }
 
     if args.json {
+        // The shell reads this: the rows plus the formula that produced them, so
+        // a percentage can never be shown without the window it was measured
+        // over.
+        let formula = manager.cpu_formula();
         let payload = serde_json::json!({
             "system": snapshot.system,
             "rows": rows,
+            "accuracy": {
+                "cpu_formula": formula.expression(),
+                "clock_ticks_per_second": formula.clock_ticks_per_second,
+                "window_secs": manager.sampler_window_secs(),
+                "convention": aether_taskmanager::CPU_CONVENTION,
+                "footer": aether_taskmanager::footer_note(&formula),
+            },
+            "cgroup_memory": snapshot.system.cgroup_memory,
             "battery": args.battery_status.as_ref().and_then(|path| manager.battery_view(path)),
             "tabs": manager.tabs().iter().map(|tab| tab.label()).collect::<Vec<_>>(),
         });
@@ -577,6 +651,7 @@ fn main() {
         print!("{}", ActivityManager::performance_text(&snapshot.system));
         println!();
         print!("{}", ActivityManager::export(&rows, ExportFormat::Text));
+        println!("{}", accuracy_footer(&manager));
     }
 }
 

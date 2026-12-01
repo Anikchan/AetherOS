@@ -317,6 +317,8 @@ mod tests {
             open_files: 4,
             state: 'S',
             cpu_percent,
+            memory_rss_bytes: 1024,
+            memory_pss_bytes: None,
             memory_bytes: 1024,
             disk_read_bytes: 0,
             disk_write_bytes: 0,
@@ -331,6 +333,7 @@ mod tests {
             cgroup: Some(format!(
                 "/aether.slice/aether-apps.slice/aether-app-{app}-1a2b3c4d.scope"
             )),
+            cgroup_frozen: None,
         }
     }
 

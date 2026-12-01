@@ -4,6 +4,7 @@
 //! metric collection, process actions, history merge and export are here and
 //! tested headlessly.
 
+pub mod accuracy;
 pub mod collect;
 pub mod launch;
 pub mod manager;
@@ -15,6 +16,10 @@ pub mod shortcut;
 pub mod tabs;
 pub mod window;
 
+pub use accuracy::{
+    clock_ticks_per_second, footer_note, AccuracyContract, CpuFormula, CPU_CONVENTION,
+    SAMPLE_WINDOW_SECS,
+};
 pub use collect::{pressure_label, ProcFs, ProcessSampler, SystemSampler};
 pub use manager::{
     app_id_from_scope, parse_loginctl, parse_systemctl, ActivityManager, ConfirmationDialog,
@@ -33,9 +38,9 @@ pub use window::{
     demo_users, ActivityManagerWindow, ProcessRefresh, ProcessRowView,
 };
 pub use model::{
-    BatteryView, Column, EnergyColumnContract, EnergyImpact, EnergyLevelSpec, EnergySourceSpec,
-    ExportFormat, GraphPoint, PerformanceHistory, ProcessRow, SensorKind, SensorReading, ServiceRow,
-    StartupItem, StartupScope, SystemSample, Tab, UserSession,
+    BatteryView, CgroupMemory, Column, EnergyColumnContract, EnergyImpact, EnergyLevelSpec,
+    EnergySourceSpec, ExportFormat, GraphPoint, PerformanceHistory, ProcessRow, SensorKind,
+    SensorReading, ServiceRow, StartupItem, StartupScope, SystemSample, Tab, UserSession,
 };
 pub use pack_d::{apply_gpu_detail, apply_network_totals, AppCpuTime, PackDContract, PackDStatus};
 pub use aether_powerd::pack_d::{

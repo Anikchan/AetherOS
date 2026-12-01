@@ -1,0 +1,108 @@
+# Desktop regression checklist
+
+Every behaviour in this file was reported broken by the owner at least once, or
+regressed once and cost a device round to find. Nothing here is aspirational: a
+row is only green when its **guard** passes in CI or its **device check** was run
+on the Dell and the output attached to a result document.
+
+- Date: 2026-12-01 (owner request: *"Add all the above as regression testing to
+  the project specific scope."*)
+- Scope: the desktop (`compositor/`, `shell/`, `apps/`), the boot path
+  (`os-build/`) and the Activity Manager's numbers.
+- Rules: an item may not be deleted to make the suite green. If a guard is
+  removed, the row must name the device command that replaces it and say so.
+
+## 1. Status legend
+
+| Tag | Meaning |
+| --- | --- |
+| **GUARD** | Automated and host-testable, wired into `os-build/scripts/ci-local.sh` and `.github/workflows/ci.yml`. The guard column names the exact test or script. |
+| **DEVICE** | Needs the Dell (or a machine with the graphics stack, a session manager and a real cgroup). The device column is the exact command; the expected output is stated. |
+| **GAP** | No automated guard exists yet. The row still names the device command, so the behaviour is checked on every device round instead of being forgotten. |
+
+The pointing image for a device round is the current `main` build (`make-usb`
+output); record the image hash and the boot id with the results.
+
+## 2. The checklist
+
+| ID | Behaviour that must hold | Guard (automated, host) | Device check (exact command) | Status |
+| --- | --- | --- | --- | --- |
+| R01 | Pointer moves at the input rate — no frame over 40 ms while the desktop is idle | `compositor/tests/p3_t13_frames_pointer.rs` (frame callbacks + pointer forwarding through the real protocol) | `journalctl -b -u aether-session \| grep -c AETHER_COMPOSITOR_FRAME_SLOW` → **0** over a minute of moving the pointer with nothing else running; any line names `total_ms=` | GUARD + DEVICE |
+| R02 | A left click on a dock tile activates it and opens the app | `shell/tests/pointer_click.rs` (`a_socket_style_click_on_the_dock_activates_its_tile`) | `journalctl -b \| grep 'AETHER_SHELL_ACTIVATE: surface=dock'` → one line with `item=<app-id>`, then the app's window maps | GUARD + DEVICE |
+| R03 | Typing reaches the focused app (terminal) | `compositor/tests/p3_t12_seat_focus.rs` (a toplevel takes the keyboard and the injected keys arrive), `shell/tests/keyboard_wire.rs` (keys reach the shell through the wire path) | In the terminal type `echo AETHER_TYPING_OK`; the line echoes `AETHER_TYPING_OK`. Cross-check: `journalctl -b -u aether-session \| grep AETHER_COMPOSITOR_KEY_INJECTED \| grep -c 'focus=none'` → **0** on an injected-key boot | GUARD + DEVICE |
+| R04 | A right click opens a context menu | — | Right-click the desktop and a dock tile: a menu appears with rows; `journalctl -b \| grep -i 'context'` names the menu that opened | **GAP** (`shell/src/pointer.rs` maps `BTN_RIGHT`, nothing consumes it) |
+| R05 | Logo, app name and menu titles open menus, and a row acts | `shell/tests/menubar_actions.rs` (`the_menu_bar_opens_the_start_menu_dropdowns_and_panels`) | Click the logo → `AETHER_SHELL_START_MENU: action=open`; click a title → `AETHER_SHELL_MENU: menu=<Title> action=open`; click a row → `AETHER_SHELL_MENU: menu=<Title> item=<Row> action=<verb>` | GUARD + DEVICE |
+| R06 | Tray items open their panels; the Wi-Fi/Bluetooth panels list networks and devices | `shell/tests/menubar_actions.rs` (each tray item opens its panel) | Click the tray → `AETHER_SHELL_TRAY: item=<name> action=open`; the Wi-Fi panel lists the SSIDs `iw dev <if> scan \| grep SSID` reports | GUARD + DEVICE |
+| R07 | The brightness slider changes the backlight | — (the slider-to-backlight assertion is a host test the shell session is committing; see the note under the table) | `cat /sys/class/backlight/*/brightness` before and after dragging → different; `journalctl -b \| grep 'AETHER_SHELL_BRIGHTNESS: value='` shows the new percentage and `raw=` | DEVICE |
+| R08 | A click outside a modal closes it | `shell/tests/interaction.rs` (`shell_surfaces_are_interactive`: scrim/outside click returns `Overlay::None`; the lock screen is the documented exception) | Open the control centre, click the desktop → the panel closes and `AETHER_SHELL_DISMISS: source=desktop closed=<panel>` is logged; the lock screen must **not** close | GUARD + DEVICE |
+| R09 | Spotlight lists apps with an empty query | `shell/tests/menubar_actions.rs` (spotlight rows are the registry before any typing) | Open spotlight with no typing → the panel lists the registry (`aether-launcher-registry --list` has the same count) | GUARD + DEVICE |
+| R10 | Restart and Shut Down actually reboot/power off | — (`MenuAction::Restart`/`PowerOff` map from the menu rows in `shell/src/model.rs`, whose unit tests pin the mapping; the `systemctl` dispatch in `run_power` has no test yet) | Pick `Restart…` → the machine reboots (`last -x \| head -1` shows the shutdown); `journalctl -b -1 \| grep 'AETHER_SHELL_POWER: action='` names `reboot` or `power-off` | **GAP** for the dispatch (code landed in `38e66cf`) |
+| R11 | Dock icons are distinguishable (colour per position) | `shell/tests/layer_pixels.rs` (icon contrast per tile) | Screenshot the dock and confirm each tile is a distinct colour/tone block; `--render` evidence path records it | GUARD (contrast) + DEVICE (colour) |
+| R12 | An idle desktop presents only keepalive frames | `compositor/tests/chrome_layer_damage.rs`, `compositor/tests/p3_t05_t06_effects_frames.rs` | `journalctl -b \| grep AETHER_COMPOSITOR_PRESENT_SUMMARY \| tail -3` → `full=0` and a small non-zero `presents=` while idle | GUARD + DEVICE |
+| R13 | Two consecutive boots keep the health gate healthy (no safe-mode escalation) | `os-build/test/safe-mode-selftest.sh` | After two reboots: `journalctl -b -1 -b 0 -u aether-desktop-health \| grep -c escalate` → **0**, and `systemctl is-active aether-session` → `active` | GUARD + DEVICE |
+| R14 | The failsafe returns to Ubuntu when the desktop is unhealthy | `os-build/test/boot-switch-selftest.sh` | Break the desktop on purpose (`systemctl start aether-desktop-health` with a failing probe) → next boot is Ubuntu: `efibootmgr -v \| grep BootNext` is empty after the hand-back, `journalctl -b -1 \| grep AETHER_BOOT_RETURN` | GUARD + DEVICE |
+| R15 | The Activity Manager's CPU and memory numbers are measurements, not guesses | `apps/taskmanager/tests/accuracy.rs` (a busy child reads 100 % ± 10 points, RSS within 5 % of the child's own figure), `os-build/test/taskmanager-accuracy-selftest.sh` (the shipped binary, live kernel or fixture tree) | `aether-taskmanager --once --json \| grep -A5 '"accuracy"'` → the formula with the measured window; `aether-taskmanager --once --sort memory` orders by RSS/PSS and the footer prints the formula | GUARD + DEVICE |
+
+R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
+(`run_power`, `AETHER_SHELL_POWER`) and R11's dock colours landed in `38e66cf`
+without a test that runs them; the shell session's control-centre test holds the
+slider-to-backlight assertion. Promote a row to GUARD in the session that commits
+its test; until then the device command is what keeps the behaviour checked, and
+this guard script keeps the row from quietly disappearing.
+
+R15 is the accuracy row added with the Activity Manager work: its host half runs
+in CI, while the live `/proc` measurement also needs the Ubuntu runner or the
+Dell, and the G-TM1/G-TM2 reference-tool comparison stays a device measurement
+(`docs/2026/12/01/results/taskmanager-accuracy-and-regression.md` §4).
+
+## 3. Running the host half
+
+```bash
+# everything CI runs, including this checklist's guards
+bash os-build/scripts/ci-local.sh
+
+# only the guards named in section 2
+bash os-build/scripts/check-regression-doc.sh          # the document itself
+bash os-build/test/taskmanager-accuracy-selftest.sh
+cargo test -p aether-shell --test pointer_click --test menubar_actions \
+    --test interaction --test keyboard_wire
+cargo test -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+    --test chrome_layer_damage --test p3_t05_t06_effects_frames
+cargo test -p aether-taskmanager --test accuracy
+bash os-build/test/safe-mode-selftest.sh
+bash os-build/test/boot-switch-selftest.sh
+```
+
+`check-regression-doc.sh` fails when a row loses its guard or names a path that
+does not exist, so this file cannot silently drift away from the suite.
+
+## 4. Running the device half
+
+One boot, in this order (each command's output goes into the result document):
+
+```bash
+IMG=$(grep -m1 VERSION /etc/aether-release); BID=$(cat /proc/sys/kernel/random/boot_id)
+journalctl -b -u aether-session > /tmp/session.log
+journalctl -b -u aether-desktop-health > /tmp/health.log
+
+grep -c AETHER_COMPOSITOR_FRAME_SLOW /tmp/session.log          # R01 -> 0
+grep 'AETHER_SHELL_ACTIVATE: surface=dock' /tmp/session.log     # R02
+grep AETHER_COMPOSITOR_PRESENT_SUMMARY /tmp/session.log | tail -3  # R12 -> full=0
+echo AETHER_TYPING_OK                                          # R03, in the terminal
+cat /sys/class/backlight/*/brightness                          # R07, before/after
+```
+
+Record `IMG` and `BID` with the output: a pass without the boot identity cannot
+be attributed to an image.
+
+## 5. Adding an item
+
+1. Add the row with an ID (`R##`), the behaviour, the guard path or `—`, and the
+   exact device command including the expected output.
+2. Add the guard to `os-build/scripts/ci-local.sh` **and**
+   `.github/workflows/ci.yml` (the two must stay in the same order so a local
+   pass means a CI pass).
+3. Run `bash os-build/scripts/check-regression-doc.sh` — it counts the rows and
+   checks that every path in the guard column exists.
+4. Update the roadmap tracker (`docs/2026/11/16/os-project/03-roadmap-plan.md`,
+   section 4) when a row moves from GAP to GUARD.

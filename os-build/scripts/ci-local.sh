@@ -164,6 +164,32 @@ fuzz_campaign() {
 }
 gate "P9-T06 update fuzz campaign (fixed seed)" fuzz_campaign || true
 
+# ---------------------------------------------------------------------------
+# 5c. Desktop regression checklist (docs/REGRESSION.md)
+# ---------------------------------------------------------------------------
+# The owner's bug list lives in docs/REGRESSION.md. Two things are guarded here:
+# the document itself (every row names a guard that exists, or a device command)
+# and the host-testable rows it points at. A row marked DEVICE is a device round,
+# not a CI gate; running its guard here keeps the host half true in between.
+gate "regression checklist (docs/REGRESSION.md)" \
+    bash os-build/scripts/check-regression-doc.sh || true
+gate "regression checklist guard self-test" \
+    bash os-build/scripts/check-regression-doc.sh --self-test || true
+# R15: the Activity Manager's numbers, measured against a synthetic load.
+gate "Activity Manager accuracy selftest (R15)" \
+    bash os-build/test/taskmanager-accuracy-selftest.sh || true
+
+regression_host_guards() {
+    # The targets named in docs/REGRESSION.md section 2, plus the seat/focus
+    # guard behind R03. R07/R10 are DEVICE rows until the shell session commits
+    # their tests (shell/tests/control_center.rs, shell/src/app.rs run_power).
+    cargo test -q -p aether-shell --test pointer_click --test menubar_actions \
+        --test interaction --test keyboard_wire
+    cargo test -q -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+        --test chrome_layer_damage --test p3_t05_t06_effects_frames
+}
+gate "regression host guards (R02 R03 R05 R06 R08 R09 R11 R12)" regression_host_guards || true
+
 ROOTFS="$ROOT_DIR/os-build/buildroot/buildroot/output/images/rootfs.squashfs"
 if [ -r "$ROOTFS" ] && command -v unsquashfs >/dev/null 2>&1; then
     UNPACK="$LOG_DIR/rootfs"

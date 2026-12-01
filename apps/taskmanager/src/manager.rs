@@ -126,6 +126,36 @@ impl ActivityManager {
         })
     }
 
+    /// A snapshot whose CPU column was measured over a real window.
+    ///
+    /// The first pass only seeds the per-PID counters, so a one-shot command
+    /// that sampled once would report 0 % for every process. This takes one
+    /// pass, waits until `window` has elapsed, then takes the measured pass;
+    /// `sampler_window_secs()` afterwards reports what was actually used.
+    pub fn refresh_windowed(
+        &mut self,
+        at_epoch_ms: u64,
+        window: std::time::Duration,
+    ) -> io::Result<Snapshot> {
+        self.sampler.sample()?;
+        let started = std::time::Instant::now();
+        let remaining = window.saturating_sub(started.elapsed());
+        if !remaining.is_zero() {
+            std::thread::sleep(remaining);
+        }
+        self.refresh(at_epoch_ms)
+    }
+
+    /// Seconds between the last two process samples (0 before the second one).
+    pub fn sampler_window_secs(&self) -> f64 {
+        self.sampler.window_secs()
+    }
+
+    /// The formula and window the last sample used, for the footer caption.
+    pub fn cpu_formula(&self) -> crate::accuracy::CpuFormula {
+        self.sampler.formula()
+    }
+
     /// Merge lifecycle states into rows by PID (F2 state / band columns).
     pub fn merge_lifecycle(&self, rows: &mut [ProcessRow], metrics: &MetricsSnapshot) {
         let mut by_pid: BTreeMap<u32, (AppState, Band)> = BTreeMap::new();
@@ -393,17 +423,24 @@ impl ActivityManager {
         match format {
             ExportFormat::Csv => {
                 let mut out = String::from(
-                    "pid,ppid,name,state,cpu_percent,memory_bytes,disk_read_bytes,disk_write_bytes,network_rx_bytes,network_tx_bytes,gpu_percent,energy,threads,open_files,wakeups,efficiency,command\n",
+                    "pid,ppid,name,state,cpu_percent,memory_bytes,memory_rss_bytes,memory_pss_bytes,cgroup_frozen,disk_read_bytes,disk_write_bytes,network_rx_bytes,network_tx_bytes,gpu_percent,energy,threads,open_files,wakeups,efficiency,command\n",
                 );
                 for row in rows {
                     out.push_str(&format!(
-                        "{},{},{},{},{:.2},{},{},{},{},{},{},{},{},{},{},{},{}\n",
+                        "{},{},{},{},{:.2},{},{},{},{},{},{},{},{},{},{},{},{},{},{},{}\n",
                         row.pid,
                         row.ppid,
                         csv_escape(&row.name),
                         row.state,
                         row.cpu_percent,
                         row.memory_bytes,
+                        row.memory_rss_bytes,
+                        row.memory_pss_bytes
+                            .map(|value| value.to_string())
+                            .unwrap_or_default(),
+                        row.cgroup_frozen
+                            .map(|frozen| if frozen { "1" } else { "0" })
+                            .unwrap_or_default(),
                         row.disk_read_bytes,
                         row.disk_write_bytes,
                         row.network_rx_bytes,
@@ -425,17 +462,22 @@ impl ActivityManager {
             ExportFormat::Text => {
                 let mut out = String::new();
                 out.push_str(&format!(
-                    "{:<28} {:>7} {:>8} {:>10} {:>8} {:>6}\n",
-                    "Name", "PID", "State", "CPU %", "Memory", "Energy"
+                    "{:<28} {:>7} {:>8} {:>8} {:>18} {:>8}\n",
+                    "Name", "PID", "State", "CPU %", "Memory PSS/RSS", "Energy"
                 ));
                 for row in rows {
+                    let state = if row.frozen() {
+                        format!("{}f", row.state)
+                    } else {
+                        row.state.to_string()
+                    };
                     out.push_str(&format!(
-                        "{:<28} {:>7} {:>8} {:>10.1} {:>8} {:>6}\n",
+                        "{:<28} {:>7} {:>8} {:>8.1} {:>18} {:>8}\n",
                         truncate(&row.name, 28),
                         row.pid,
-                        row.state,
+                        state,
                         row.cpu_percent,
-                        human_bytes(row.memory_bytes),
+                        row.memory_label(),
                         row.energy.label()
                     ));
                 }
@@ -457,6 +499,16 @@ impl ActivityManager {
             human_bytes(used),
             human_bytes(system.mem_total_bytes)
         ));
+        if let Some(cgroup) = &system.cgroup_memory {
+            out.push_str(&format!(
+                "Cgroup: {} used / {}\n",
+                human_bytes(cgroup.current_bytes),
+                cgroup
+                    .max_bytes
+                    .map(human_bytes)
+                    .unwrap_or_else(|| "no limit".into())
+            ));
+        }
         out.push_str(&format!(
             "Disk:  {:.1} MB/s read, {:.1} MB/s write\n",
             system.disk_read_bytes_per_sec / 1e6,
@@ -757,6 +809,8 @@ mod tests {
             open_files: 5,
             state: 'S',
             cpu_percent: 1.0,
+            memory_rss_bytes: 1024,
+            memory_pss_bytes: None,
             memory_bytes: 1024,
             disk_read_bytes: 0,
             disk_write_bytes: 0,
@@ -769,6 +823,7 @@ mod tests {
             app_state: None,
             band: None,
             cgroup: None,
+            cgroup_frozen: None,
         }
     }
 

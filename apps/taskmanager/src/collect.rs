@@ -12,7 +12,8 @@ use std::time::Instant;
 
 use aether_lifecycled::pressure::{PressureLevel, PsiReader};
 
-use crate::model::{BatteryView, ProcessRow, SensorKind, SensorReading, SystemSample};
+use crate::accuracy::{clock_ticks_per_second, CpuFormula};
+use crate::model::{BatteryView, CgroupMemory, ProcessRow, SensorKind, SensorReading, SystemSample};
 
 /// Filesystem view for the collector.
 #[derive(Debug, Clone)]
@@ -40,17 +41,12 @@ impl ProcFs {
         self.sys_root = sys_root.into();
         self
     }
-}
 
-fn ticks_per_second() -> f64 {
-    #[cfg(unix)]
-    unsafe {
-        let value = libc::sysconf(libc::_SC_CLK_TCK);
-        if value > 0 {
-            return value as f64;
-        }
+    /// Where the cgroup v2 controllers are mounted: the frozen marker
+    /// (`cgroup.freeze`) and the memory counters (`memory.current`) live here.
+    pub fn cgroup_root(&self) -> PathBuf {
+        self.sys_root.join("fs/cgroup")
     }
-    100.0
 }
 
 fn read_trimmed(path: &Path) -> Option<String> {
@@ -129,12 +125,56 @@ fn cgroup_path(text: &str) -> Option<String> {
         .find_map(|line| line.split_once("::").map(|(_, path)| path.trim().to_string()))
 }
 
+/// `cgroup.freeze` for one cgroup path, cached per sampling pass because dozens
+/// of processes usually share one app scope.
+fn lookup_freeze(
+    cgroup_root: &Path,
+    cgroup: &str,
+    cache: &mut BTreeMap<String, Option<bool>>,
+) -> Option<bool> {
+    if let Some(value) = cache.get(cgroup) {
+        return *value;
+    }
+    let relative = cgroup.trim_start_matches('/');
+    let value = if relative.is_empty() {
+        None
+    } else {
+        read_trimmed(&cgroup_root.join(relative).join("cgroup.freeze")).and_then(|text| {
+            match text.as_str() {
+                "1" => Some(true),
+                "0" => Some(false),
+                _ => None,
+            }
+        })
+    };
+    cache.insert(cgroup.to_string(), value);
+    value
+}
+
+/// `memory.current` / `memory.max` from the cgroup v2 root. `memory.max` reads
+/// `max` when nothing is limited, reported as `None` (no ceiling) instead of a
+/// made-up number.
+fn read_cgroup_memory(cgroup_root: &Path) -> Option<CgroupMemory> {
+    let current = read_u64_file(&cgroup_root.join("memory.current"))?;
+    let max = read_trimmed(&cgroup_root.join("memory.max")).and_then(|text| text.parse().ok());
+    Some(CgroupMemory {
+        current_bytes: current,
+        max_bytes: max,
+    })
+}
+
 /// Per-process sampler that keeps the previous CPU counters.
 #[derive(Debug)]
 pub struct ProcessSampler {
     pub fs: ProcFs,
-    previous: BTreeMap<u32, (u64, Instant)>,
+    previous: BTreeMap<u32, u64>,
+    last_pass: Option<Instant>,
+    window_secs: f64,
+    freeze_cache: BTreeMap<String, Option<bool>>,
     efficiency: HashSet<u32>,
+    /// Read `Pss` from `smaps_rollup` as well as `VmRSS`. On by default: the
+    /// Processes tab promises an accurate memory column, and one `smaps_rollup`
+    /// read per process stays inside the D10 / F13 §6 overhead budget.
     pub detailed: bool,
 }
 
@@ -143,8 +183,11 @@ impl ProcessSampler {
         Self {
             fs,
             previous: BTreeMap::new(),
+            last_pass: None,
+            window_secs: 0.0,
+            freeze_cache: BTreeMap::new(),
             efficiency: HashSet::new(),
-            detailed: false,
+            detailed: true,
         }
     }
 
@@ -156,12 +199,38 @@ impl ProcessSampler {
         }
     }
 
-    /// One sampling pass. CPU % is the delta since the previous pass.
+    /// Seconds between the last two passes. Zero before the second pass, which
+    /// is why the first sample reports 0 % CPU instead of a guess.
+    pub fn window_secs(&self) -> f64 {
+        self.window_secs
+    }
+
+    /// The formula the last pass used, with the measured window.
+    pub fn formula(&self) -> CpuFormula {
+        CpuFormula {
+            clock_ticks_per_second: clock_ticks_per_second(),
+            window_secs: self.window_secs,
+        }
+    }
+
+    /// One sampling pass. CPU % is the `(utime + stime)` delta since the
+    /// previous pass, divided by `CLK_TCK` and by the measured window, so every
+    /// process in a pass is compared over the same interval.
     pub fn sample(&mut self) -> io::Result<Vec<ProcessRow>> {
         let now = Instant::now();
-        let hz = ticks_per_second();
+        let window_secs = self
+            .last_pass
+            .map(|at| now.saturating_duration_since(at).as_secs_f64())
+            .unwrap_or(0.0);
+        let formula = CpuFormula {
+            clock_ticks_per_second: clock_ticks_per_second(),
+            window_secs,
+        };
+        let cgroup_root = self.fs.cgroup_root();
+        self.freeze_cache.clear();
         let mut rows = Vec::new();
         let mut seen = HashSet::new();
+
 
         let entries = fs::read_dir(&self.fs.proc_root)?;
         for entry in entries.flatten() {
@@ -177,33 +246,26 @@ impl ProcessSampler {
                 continue;
             };
             let total_ticks = utime + stime;
-            let cpu_percent = self
-                .previous
-                .get(&pid)
-                .map(|(old_ticks, old_at)| {
-                    let elapsed = now.saturating_duration_since(*old_at).as_secs_f64();
-                    if elapsed <= 0.0 {
-                        0.0
-                    } else {
-                        ((total_ticks.saturating_sub(*old_ticks)) as f64 / hz / elapsed * 100.0)
-                            as f32
-                    }
-                })
-                .unwrap_or(0.0);
-            self.previous.insert(pid, (total_ticks, now));
+            let cpu_percent = match self.previous.get(&pid) {
+                Some(old) => formula.percent(total_ticks.saturating_sub(*old), window_secs),
+                None => 0.0,
+            };
+            self.previous.insert(pid, total_ticks);
             seen.insert(pid);
 
             let status = fs::read_to_string(dir.join("status")).unwrap_or_default();
             let (uid, rss, wakeups) = parse_status(&status);
-            let memory_bytes = if self.detailed {
+            let rss = rss.unwrap_or(0);
+            let pss = if self.detailed {
                 fs::read_to_string(dir.join("smaps_rollup"))
                     .ok()
                     .and_then(|text| parse_smaps_pss(&text))
-                    .or(rss)
-                    .unwrap_or(0)
             } else {
-                rss.unwrap_or(0)
+                None
             };
+            // The charged value: unique memory (PSS) where the kernel reports
+            // it, otherwise resident memory. Both raw figures are kept too.
+            let memory_bytes = pss.unwrap_or(rss);
             let (disk_read_bytes, disk_write_bytes) = fs::read_to_string(dir.join("io"))
                 .map(|text| parse_io(&text))
                 .unwrap_or((0, 0));
@@ -221,6 +283,9 @@ impl ProcessSampler {
             let cgroup = fs::read_to_string(dir.join("cgroup"))
                 .ok()
                 .and_then(|text| cgroup_path(&text));
+            let cgroup_frozen = cgroup
+                .as_deref()
+                .and_then(|path| lookup_freeze(&cgroup_root, path, &mut self.freeze_cache));
 
             rows.push(ProcessRow {
                 pid,
@@ -232,6 +297,8 @@ impl ProcessSampler {
                 open_files,
                 state,
                 cpu_percent,
+                memory_rss_bytes: rss,
+                memory_pss_bytes: pss,
                 memory_bytes,
                 disk_read_bytes,
                 disk_write_bytes,
@@ -244,10 +311,13 @@ impl ProcessSampler {
                 app_state: None,
                 band: None,
                 cgroup,
+                cgroup_frozen,
             });
         }
 
         self.previous.retain(|pid, _| seen.contains(pid));
+        self.last_pass = Some(now);
+        self.window_secs = window_secs;
         Ok(rows)
     }
 }
@@ -305,6 +375,9 @@ impl SystemSampler {
                 .unwrap_or(0);
             sample.swap_free_bytes = values.get("SwapFree").copied().unwrap_or(0);
         }
+
+        // The container/desktop memory ceiling sits in cgroup v2, not meminfo.
+        sample.cgroup_memory = read_cgroup_memory(&fs.cgroup_root());
 
         if let Ok(uptime) = fs::read_to_string(fs.proc_root.join("uptime")) {
             sample.uptime_secs = uptime
@@ -728,6 +801,108 @@ mod tests {
         assert_eq!(values["MemTotal"], 16_384_000 * 1024);
         assert_eq!(values["MemAvailable"], 8_192_000 * 1024);
         assert_eq!(values["Cached"], 2_048_000 * 1024);
+    }
+
+    #[test]
+    fn pss_is_preferred_for_the_charged_memory_and_rss_is_kept() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "proc/1234/stat",
+            "1234 (app) S 1 1234 1234 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0\n",
+        );
+        fixture.write("proc/1234/status", "Uid:\t1000\t1000\t1000\t1000\nVmRSS:\t  4096 kB\n");
+        fixture.write(
+            "proc/1234/smaps_rollup",
+            "00400000-7ffd0000 ---p 00000000 00:00 0\nRss:  4096 kB\nPss:  2048 kB\nPss_Anon: 2048 kB\n",
+        );
+        let mut sampler = ProcessSampler::new(ProcFs::at(fixture.proc_root()));
+        let rows = sampler.sample().unwrap();
+        assert_eq!(rows[0].memory_rss_bytes, 4 * 1024 * 1024);
+        assert_eq!(rows[0].memory_pss_bytes, Some(2 * 1024 * 1024));
+        assert_eq!(rows[0].memory_bytes, 2 * 1024 * 1024);
+        assert_eq!(rows[0].memory_label(), "2.0 MB / 4.0 MB");
+
+        // Without smaps_rollup (or without permission) the row falls back to RSS
+        // and never invents a PSS.
+        fs::remove_file(fixture.dir.join("proc/1234/smaps_rollup")).unwrap();
+        let rows = sampler.sample().unwrap();
+        assert_eq!(rows[0].memory_pss_bytes, None);
+        assert_eq!(rows[0].memory_bytes, 4 * 1024 * 1024);
+        assert_eq!(rows[0].memory_label(), "4.0 MB");
+    }
+
+    #[test]
+    fn cpu_share_is_measured_over_the_pass_window() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "proc/1234/stat",
+            "1234 (busy) R 1 1234 1234 0 -1 0 0 0 0 0 100 0 0 0 20 0 1 0 0 0\n",
+        );
+        fixture.write("proc/1234/status", "VmRSS:\t1024 kB\n");
+        let mut sampler = ProcessSampler::new(ProcFs::at(fixture.proc_root()));
+        let first = sampler.sample().unwrap();
+        assert_eq!(first[0].cpu_percent, 0.0, "the first pass has no window");
+        assert_eq!(sampler.window_secs(), 0.0);
+
+        std::thread::sleep(std::time::Duration::from_millis(120));
+        // 25 more ticks (utime 100 -> 125) on top of the same window.
+        fixture.write(
+            "proc/1234/stat",
+            "1234 (busy) R 1 1234 1234 0 -1 0 0 0 0 0 125 0 0 0 20 0 1 0 0 0\n",
+        );
+        let second = sampler.sample().unwrap();
+        let window = sampler.window_secs();
+        assert!(window > 0.1, "measured window: {window}");
+        // The row is exactly the published formula applied to the delta over
+        // the measured window, not a per-process stopwatch.
+        let expected = sampler.formula().percent(25, window);
+        assert_eq!(second[0].cpu_percent, expected);
+        assert!(second[0].cpu_percent > 0.0);
+    }
+
+    #[test]
+    fn frozen_cgroups_and_cgroup_memory_are_read_from_sysfs() {
+        let fixture = Fixture::new();
+        fixture.write(
+            "proc/1234/stat",
+            "1234 (app) S 1 1234 1234 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0\n",
+        );
+        fixture.write("proc/1234/status", "VmRSS:\t1024 kB\n");
+        fixture.write("proc/1234/cgroup", "0::/aether.slice/aether-apps.slice/aether-app-x.scope\n");
+        fixture.write("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze", "1\n");
+        fixture.write("sys/fs/cgroup/memory.current", "1048576\n");
+        fixture.write("sys/fs/cgroup/memory.max", "max\n");
+
+        let fs_view = ProcFs::at(fixture.proc_root()).with_sys(fixture.sys_root());
+        let mut sampler = ProcessSampler::new(fs_view.clone());
+        let rows = sampler.sample().unwrap();
+        assert_eq!(rows[0].cgroup_frozen, Some(true));
+        assert!(rows[0].frozen());
+        assert_eq!(
+            rows[0].cgroup.as_deref(),
+            Some("/aether.slice/aether-apps.slice/aether-app-x.scope")
+        );
+
+        // A thawed app, and one whose cgroup has no freeze file at all.
+        fixture.write("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze", "0\n");
+        assert_eq!(sampler.sample().unwrap()[0].cgroup_frozen, Some(false));
+        fs::remove_file(
+            fixture
+                .dir
+                .join("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze"),
+        )
+        .unwrap();
+        assert_eq!(sampler.sample().unwrap()[0].cgroup_frozen, None);
+
+        let mut system = SystemSampler::default();
+        let sample = system.sample(&fs_view);
+        let cgroup = sample.cgroup_memory.expect("memory.current is present");
+        assert_eq!(cgroup.current_bytes, 1_048_576);
+        assert_eq!(cgroup.max_bytes, None, "\"max\" means no limit, not zero");
+
+        fixture.write("sys/fs/cgroup/memory.max", "268435456\n");
+        let limited = system.sample(&fs_view).cgroup_memory.unwrap();
+        assert_eq!(limited.max_bytes, Some(268_435_456));
     }
 
     #[test]

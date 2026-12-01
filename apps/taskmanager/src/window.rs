@@ -145,7 +145,16 @@ impl ActivityManagerWindow {
         self.ui.set_energy_sort(self.contract.default_sort.clone().into());
         self.ui
             .set_status(format!("{count} of {} processes", rows.len()).into());
+        self.bind_accuracy(&crate::accuracy::CpuFormula::current());
         count
+    }
+
+    /// Bind the accuracy caption (sampling interval + formula + memory sources).
+    /// The text comes from [`crate::accuracy::footer_note`], so the window and
+    /// the CLI print the same sentence.
+    pub fn bind_accuracy(&self, formula: &crate::accuracy::CpuFormula) {
+        self.ui
+            .set_metrics_note(crate::accuracy::footer_note(formula).into());
     }
 
     /// One live refresh of the Processes tab: sample through `manager`, apply
@@ -169,6 +178,8 @@ impl ActivityManagerWindow {
             manager.apply_energy_impact(&mut rows, analytics);
         }
         let visible = self.bind(&rows, Some(&system), "");
+        // The live timer measured this window; state it rather than the default.
+        self.bind_accuracy(&manager.cpu_formula());
         ProcessRefresh {
             visible,
             rows,
@@ -188,7 +199,8 @@ impl ActivityManagerWindow {
             name: row.name.clone().into(),
             state: row.state.to_string().into(),
             cpu: format!("{:.1}%", row.cpu_percent).into(),
-            memory: human_bytes(row.memory_bytes).into(),
+            memory: row.memory_label().into(),
+            frozen: row.frozen(),
             band: row
                 .band
                 .map(band_label)
@@ -618,6 +630,8 @@ pub fn demo_pack_d() -> (crate::pack_d::AppCpuTime, crate::pack_d::AppNetworkHis
                 open_files: 16,
                 state: 'S',
                 cpu_percent: *cpu_percent,
+                memory_rss_bytes: 64 * 1024 * 1024,
+                memory_pss_bytes: None,
                 memory_bytes: 64 * 1024 * 1024,
                 disk_read_bytes: 0,
                 disk_write_bytes: 0,
@@ -632,6 +646,7 @@ pub fn demo_pack_d() -> (crate::pack_d::AppCpuTime, crate::pack_d::AppNetworkHis
                 cgroup: Some(format!(
                     "/aether.slice/aether-apps.slice/aether-app-{app}-1a2b3c4d.scope"
                 )),
+                cgroup_frozen: None,
             })
             .collect();
         cpu.observe(&rows, at);
@@ -722,6 +737,8 @@ fn demo_row(
         open_files: 32,
         state,
         cpu_percent,
+        memory_rss_bytes: memory_bytes,
+        memory_pss_bytes: None,
         memory_bytes,
         disk_read_bytes: 0,
         disk_write_bytes: 0,
@@ -734,5 +751,6 @@ fn demo_row(
         app_state: None,
         band,
         cgroup: Some(cgroup),
+        cgroup_frozen: None,
     }
 }

@@ -203,8 +203,8 @@ fn table_tabs_render_their_rows_and_actions() {
     assert_eq!(ui.get_table_title().to_string(), "DETAILS");
     assert_eq!(ui.get_table_rows().row_count(), 5);
     let row = ui.get_table_rows().row_data(0).unwrap();
-    assert_eq!(row.cells.row_count(), 7);
-    assert_eq!(row.cells.row_data(6).unwrap().to_string(), "App scope");
+    assert_eq!(row.cells.row_count(), 10);
+    assert_eq!(row.cells.row_data(9).unwrap().to_string(), "App scope");
     assert!(row.hint.to_string().starts_with("/usr/bin/"));
 
     // --- services ---------------------------------------------------------

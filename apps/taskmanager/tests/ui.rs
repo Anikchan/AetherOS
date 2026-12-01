@@ -64,6 +64,31 @@ fn energy_column_is_bound_to_the_contract() {
         "an app without measured energy shows the contract null label"
     );
 
+    // The accuracy caption is the published footer sentence, not a Slint string.
+    let note = ui.get_metrics_note().to_string();
+    assert!(
+        note.contains("cpu% = ") && note.contains("utime+stime"),
+        "the footer states the CPU formula: {note}"
+    );
+    assert!(
+        note.contains(aether_taskmanager::CPU_CONVENTION),
+        "the footer states the one-core convention: {note}"
+    );
+    assert!(
+        note.contains("smaps_rollup"),
+        "the footer names the memory source: {note}"
+    );
+
+    // A row with a measured PSS and a frozen cgroup renders both.
+    let mut measured = demo_rows();
+    measured[0].memory_pss_bytes = Some(300 * 1024 * 1024);
+    measured[0].memory_rss_bytes = 400 * 1024 * 1024;
+    measured[0].cgroup_frozen = Some(true);
+    window.bind(&measured, None, "");
+    let row = window.ui().get_rows().row_data(0).unwrap();
+    assert_eq!(row.memory.to_string(), "300.0 MB / 400.0 MB");
+    assert!(row.frozen, "cgroup.freeze = 1 reaches the row");
+
     // A changed contract changes the window without Slint edits.
     let mut custom = contract.clone();
     custom.header = "Power".into();

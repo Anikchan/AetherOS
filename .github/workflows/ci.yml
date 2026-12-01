@@ -103,6 +103,25 @@ jobs:
           bash os-build/test/support-selftest.sh
           bash os-build/test/safe-mode-selftest.sh
 
+      - name: Desktop regression checklist (docs/REGRESSION.md)
+        # The owner's bug list as a checklist: every row names an automated guard
+        # or an exact device command. This step proves the document is still
+        # consistent (no dropped row, no guard path that no longer exists) and
+        # runs the host-testable rows by name, so a red item is attributable
+        # instead of buried in the workspace log. Rows marked DEVICE need the
+        # Dell; their guards still run here.
+        run: |
+          bash os-build/scripts/check-regression-doc.sh
+          bash os-build/scripts/check-regression-doc.sh --self-test
+          bash os-build/test/taskmanager-accuracy-selftest.sh
+          cargo test -q -p aether-shell --test pointer_click --test menubar_actions \
+            --test interaction --test keyboard_wire
+          cargo test -q -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+            --test chrome_layer_damage --test p3_t05_t06_effects_frames
+          # R15 lives in the taskmanager crate: the live cases need /proc, which
+          # this runner has, so the accuracy asserts run for real here.
+          cargo test -q -p aether-taskmanager --test accuracy -- --nocapture
+
       - name: Kernel feature probe (Landlock / seccomp)
         # If the sandbox tests skip, this says why: the tests gate on the kernel
         # actually having the ABI, and a silent skip is indistinguishable from a

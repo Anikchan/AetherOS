@@ -268,6 +268,25 @@ pub fn performance_view(system: &SystemSample, history: &PerformanceHistory) -> 
             ),
         },
         MetricLine {
+            label: "Cgroup used".into(),
+            value: system
+                .cgroup_memory
+                .map(|cgroup| crate::manager::human_bytes(cgroup.current_bytes))
+                .unwrap_or_else(|| NOT_REPORTED.into()),
+        },
+        MetricLine {
+            label: "Cgroup limit".into(),
+            value: system
+                .cgroup_memory
+                .map(|cgroup| {
+                    cgroup
+                        .max_bytes
+                        .map(crate::manager::human_bytes)
+                        .unwrap_or_else(|| "No limit".into())
+                })
+                .unwrap_or_else(|| NOT_REPORTED.into()),
+        },
+        MetricLine {
             label: "Pressure".into(),
             value: pressure_label(system.pressure_level).into(),
         },
@@ -931,9 +950,12 @@ pub fn details_view(rows: &[crate::model::ProcessRow]) -> TableView {
             "User".into(),
             "Threads".into(),
             "Files".into(),
+            "RSS".into(),
+            "PSS".into(),
+            "Frozen".into(),
             "Sandbox".into(),
         ],
-        note: "Private memory uses PSS where the sampler read smaps_rollup. The sandbox column is derived from the cgroup: aether-app-* scopes are sandboxed app scopes, system services are not.".into(),
+        note: "RSS is VmRSS from /proc/<pid>/status; PSS is the unique-memory figure from smaps_rollup (the Memory column charges PSS when it is readable and says RSS otherwise). Frozen comes from cgroup.freeze of the process's own cgroup. The sandbox column is derived from the cgroup: aether-app-* scopes are sandboxed app scopes, system services are not.".into(),
         empty_text: "No processes reported yet.".into(),
         ..Default::default()
     };
@@ -957,9 +979,24 @@ pub fn details_view(rows: &[crate::model::ProcessRow]) -> TableView {
                     .unwrap_or_else(|| "—".into()),
                 row.threads.to_string(),
                 row.open_files.to_string(),
+                crate::manager::human_bytes(row.memory_rss_bytes),
+                row.memory_pss_bytes
+                    .map(crate::manager::human_bytes)
+                    .unwrap_or_else(|| NOT_REPORTED.into()),
+                match row.cgroup_frozen {
+                    Some(true) => "Frozen".to_string(),
+                    Some(false) => "Running".to_string(),
+                    None => NOT_REPORTED.to_string(),
+                },
                 level.into(),
             ])
-            .with_tone(if level == "App scope" { "accent" } else { "text_muted" })
+            .with_tone(if row.frozen() {
+                "accent"
+            } else if level == "App scope" {
+                "accent"
+            } else {
+                "text_muted"
+            })
             .with_hint(&row.command)
         })
         .collect();
@@ -1390,6 +1427,8 @@ mod tests {
             open_files: 8,
             state: 'R',
             cpu_percent: 50.0,
+            memory_rss_bytes: 1024,
+            memory_pss_bytes: None,
             memory_bytes: 1024,
             disk_read_bytes: 0,
             disk_write_bytes: 0,
@@ -1402,6 +1441,7 @@ mod tests {
             app_state: None,
             band: None,
             cgroup: Some(cgroup.into()),
+            cgroup_frozen: None,
         };
         let mut cpu = AppCpuTime::default();
         // Prime, then one hour at 50% = 1800 CPU-seconds.
@@ -1478,6 +1518,8 @@ mod tests {
             open_files: 2,
             state: 'S',
             cpu_percent: 0.0,
+            memory_rss_bytes: 1024,
+            memory_pss_bytes: None,
             memory_bytes: 1024,
             disk_read_bytes: 0,
             disk_write_bytes: 0,
@@ -1490,6 +1532,7 @@ mod tests {
             app_state: None,
             band: None,
             cgroup: None,
+            cgroup_frozen: None,
         }
     }
 
@@ -1562,6 +1605,8 @@ mod tests {
             open_files: 12,
             state: 'S',
             cpu_percent: cpu,
+            memory_rss_bytes: 1024,
+            memory_pss_bytes: None,
             memory_bytes: 1024,
             disk_read_bytes: 0,
             disk_write_bytes: 0,
@@ -1574,6 +1619,7 @@ mod tests {
             app_state: None,
             band: None,
             cgroup: cgroup.map(str::to_string),
+            cgroup_frozen: None,
         };
         let rows = vec![
             row(10, "idle", 0.5, None),
@@ -1582,12 +1628,17 @@ mod tests {
         ];
         let view = details_view(&rows);
         assert_eq!(view.rows[0].cells[0], "browser");
-        assert_eq!(view.rows[0].cells[6], "App scope");
+        // Name, PID, PPID, User, Threads, Files, RSS, PSS, Frozen, Sandbox.
+        assert_eq!(view.rows[0].cells.len(), 10);
+        assert_eq!(view.rows[0].cells[6], "1.0 KB");
+        assert_eq!(view.rows[0].cells[7], "Not reported");
+        assert_eq!(view.rows[0].cells[8], "Not reported");
+        assert_eq!(view.rows[0].cells[9], "App scope");
         assert_eq!(view.rows[0].tone, "accent");
         assert_eq!(view.rows[0].hint, "/usr/bin/browser --flag");
         assert_eq!(view.rows[1].cells[0], "sshd");
-        assert_eq!(view.rows[1].cells[6], "System");
-        assert_eq!(view.rows[2].cells[6], "Unknown");
+        assert_eq!(view.rows[1].cells[9], "System");
+        assert_eq!(view.rows[2].cells[9], "Unknown");
         assert_eq!(view.rows[2].cells[3], "1000");
     }
 

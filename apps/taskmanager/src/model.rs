@@ -21,7 +21,15 @@ pub struct ProcessRow {
     pub open_files: u32,
     pub state: char,
     /// Share of one core, from the delta between samples.
+    ///
+    /// `Δ(utime+stime) / CLK_TCK / window × 100`: one process keeping one core
+    /// busy reads 100 %. See [`crate::accuracy`] for the published formula.
     pub cpu_percent: f32,
+    /// `VmRSS` from `/proc/<pid>/status` (resident memory, bytes).
+    pub memory_rss_bytes: u64,
+    /// `Pss` from `/proc/<pid>/smaps_rollup`; `None` when the kernel or the
+    /// permissions do not provide it, in which case the row falls back to RSS.
+    pub memory_pss_bytes: Option<u64>,
     /// Private memory (PSS where available, else VmRSS).
     pub memory_bytes: u64,
     pub disk_read_bytes: u64,
@@ -35,9 +43,32 @@ pub struct ProcessRow {
     pub app_state: Option<AppState>,
     pub band: Option<Band>,
     pub cgroup: Option<String>,
+    /// `cgroup.freeze` for the row's own cgroup: `Some(true)` means the app is
+    /// frozen (the freezer writes 1 there), `None` means the host has no such
+    /// cgroup or the read was refused.
+    pub cgroup_frozen: Option<bool>,
 }
 
 impl ProcessRow {
+    /// True when the freezer has this process's cgroup frozen.
+    pub fn frozen(&self) -> bool {
+        self.cgroup_frozen == Some(true)
+    }
+
+    /// The memory cell: `PSS / RSS` when both are knowable, the single value
+    /// otherwise.
+    pub fn memory_label(&self) -> String {
+        use crate::manager::human_bytes;
+        match self.memory_pss_bytes {
+            Some(pss) if pss != self.memory_rss_bytes => format!(
+                "{} / {}",
+                human_bytes(pss),
+                human_bytes(self.memory_rss_bytes)
+            ),
+            _ => human_bytes(self.memory_bytes),
+        }
+    }
+
     /// Column key used for sorting by any column (TM-01).
     pub fn sort_key(&self, column: Column) -> f64 {
         match column {
@@ -331,6 +362,16 @@ impl Tab {
     }
 }
 
+/// cgroup v2 memory counters for the system (`/sys/fs/cgroup/memory.current`,
+/// `/sys/fs/cgroup/memory.max`). D10 sources, F13 TM-04.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
+pub struct CgroupMemory {
+    /// `memory.current`: bytes charged to the cgroup.
+    pub current_bytes: u64,
+    /// `memory.max`: `None` when the file reads `max` (no limit).
+    pub max_bytes: Option<u64>,
+}
+
 /// System-wide values for the Performance tab (TM-04..TM-08).
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct SystemSample {
@@ -343,6 +384,8 @@ pub struct SystemSample {
     pub mem_total_bytes: u64,
     pub mem_available_bytes: u64,
     pub mem_cached_bytes: u64,
+    /// cgroup v2 memory counters (`/sys/fs/cgroup/memory.current` / `memory.max`).
+    pub cgroup_memory: Option<CgroupMemory>,
     pub swap_total_bytes: u64,
     pub swap_free_bytes: u64,
     pub zram_used_bytes: Option<u64>,
@@ -488,6 +531,8 @@ mod tests {
             open_files: 40,
             state: 'S',
             cpu_percent: 12.5,
+            memory_rss_bytes: 1_400_000_000,
+            memory_pss_bytes: None,
             memory_bytes: 1_400_000_000,
             disk_read_bytes: 2_000_000,
             disk_write_bytes: 1_000_000,
@@ -500,6 +545,7 @@ mod tests {
             app_state: Some(AppState::Foreground),
             band: Some(Band::Foreground),
             cgroup: Some("/aether.slice/apps.slice/browser.scope".into()),
+            cgroup_frozen: None,
         }
     }
 

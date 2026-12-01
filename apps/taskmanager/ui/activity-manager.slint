@@ -25,6 +25,8 @@ export struct ProcessRowView {
     state: string,
     cpu: string,
     memory: string,
+    // cgroup.freeze = 1 for this row's own cgroup (the freezer froze the app).
+    frozen: bool,
     band: string,
     energy_label: string,
     // Design token name from the energy contract ("danger", "accent", ...).
@@ -375,6 +377,9 @@ export component ActivityManagerApp inherits Window {
     in property <string> cpu_summary: "";
     in property <string> memory_summary: "";
     in property <string> status: "Ready";
+    // Accuracy caption: sampling interval plus the CPU/memory formula, bound
+    // from `accuracy::footer_note` so the window states what "accurate" means.
+    in property <string> metrics_note: "";
     in-out property <string> query: "";
 
     // Performance tab
@@ -599,13 +604,15 @@ export component ActivityManagerApp inherits Window {
                                     vertical-alignment: center;
                                 }
                                 Text {
-                                    text: "Memory";
-                                    width: 84px;
+                                    text: "Memory PSS/RSS";
+                                    width: 116px;
                                     color: Tokens.text-faint;
                                     font-size: Tokens.font-small;
                                     font-weight: 600;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
+                                    accessible-role: text;
+                                    accessible-label: "Memory PSS and RSS";
                                 }
                                 Text {
                                     text: root.energy_header
@@ -688,6 +695,15 @@ export component ActivityManagerApp inherits Window {
                                             vertical-alignment: center;
                                         }
                                         Text {
+                                            text: row.frozen ? "frozen" : "";
+                                            width: 48px;
+                                            color: Tokens.accent-strong;
+                                            font-size: Tokens.font-small;
+                                            vertical-alignment: center;
+                                            accessible-role: text;
+                                            accessible-label: row.frozen ? "cgroup frozen" : "";
+                                        }
+                                        Text {
                                             text: row.pid;
                                             width: 64px;
                                             color: Tokens.text-muted;
@@ -705,7 +721,7 @@ export component ActivityManagerApp inherits Window {
                                         }
                                         Text {
                                             text: row.memory;
-                                            width: 84px;
+                                            width: 116px;
                                             color: Tokens.text-muted;
                                             font-size: Tokens.font-small;
                                             horizontal-alignment: right;
@@ -736,7 +752,16 @@ export component ActivityManagerApp inherits Window {
                                     color: Tokens.text-muted;
                                     font-size: Tokens.font-small;
                                     vertical-alignment: center;
+                                }
+                                Text {
+                                    text: root.metrics_note;
                                     horizontal-stretch: 1;
+                                    color: Tokens.text-faint;
+                                    font-size: Tokens.font-small;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                    accessible-role: text;
+                                    accessible-label: root.metrics_note;
                                 }
                                 Text {
                                     text: root.energy_tooltip;

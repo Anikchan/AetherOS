@@ -64,7 +64,8 @@ fn tabs_shortcut_and_dialog_are_bound_to_the_core() {
     assert_eq!(cpu_card.values.row_count(), 1);
     assert_eq!(ui.get_cpu_lines().row_count(), 6);
     assert_eq!(ui.get_core_bars().row_count(), 2);
-    assert_eq!(ui.get_memory_lines().row_count(), 6);
+    // Used, Available, Cached, Compressed, Swap, Cgroup used, Cgroup limit, Pressure.
+    assert_eq!(ui.get_memory_lines().row_count(), 8);
 
     // --- battery tab ------------------------------------------------------
     let battery = BatteryTabView {
