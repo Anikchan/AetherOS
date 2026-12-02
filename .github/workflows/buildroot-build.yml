@@ -110,7 +110,19 @@ jobs:
       - name: Configure
         run: |
           cd os-build/buildroot/buildroot
+          # The cache is restored by prefix, so a defconfig change reuses the
+          # previous output tree. Buildroot does not remove files a package left
+          # in output/target when the new config disables it — that is how a
+          # stale libLLVM ended up in a softpipe-only image (207 MB, over the
+          # 150 MB budget, 2026-12-02). Wipe the tree when the config moved.
+          sha=$(sha256sum ../aetheros_defconfig | cut -c1-16)
+          stamp=output/.aetheros-config-sha
+          if [ -f "$stamp" ] && [ "$(cat "$stamp")" != "$sha" ]; then
+            echo "defconfig changed since the cached tree ($(cat "$stamp") -> $sha): make clean"
+            make clean
+          fi
           make BR2_DEFCONFIG=../aetheros_defconfig defconfig
+          echo "$sha" > "$stamp"
           # Sanity check: required kernel options resolve.
           make linux-menuconfig >/dev/null 2>&1 || true
           grep -q "^CONFIG_PSI=y" output/build/linux-*/.config 2>/dev/null || \
