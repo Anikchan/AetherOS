@@ -86,6 +86,9 @@ BR2_PACKAGE_UPOWER=y
 # --- P2 additions (hardware bring-up) — merged 2026-11-23 (P1 green) ---
 # Graphics (P2-T02): Mesa + Vulkan (ANV, RADV) for Intel/AMD
 BR2_PACKAGE_MESA3D=y
+# 2026-12-02: hardware GL enabled for the Dell's Iris Xe. The owner
+# reported the software renderer as unusably slow (100+ ms per panel repaint);
+# iris gives the compositor real GLES. Softpipe stays as the fallback.
 # 2025.11: iris/radeonsi/ANV/RADV all depend on BR2_PACKAGE_MESA3D_LLVM (the
 # target LLVM build). They stay listed for reference but are inactive until the
 # owner accepts the cost: LLVM adds roughly half an hour to the image build and
@@ -95,7 +98,8 @@ BR2_PACKAGE_MESA3D=y
 # Disabled until BR2_PACKAGE_MESA3D_LLVM=y is enabled (build time + image
 # size decision, see docs/2026/11/28/results/defconfig-drops.md). Without LLVM kconfig drops all four and
 # the image renders with softpipe, which is what the first UI boot uses.
-# BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS is not set
+BR2_PACKAGE_MESA3D_LLVM=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y
 # BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_RADEONSI is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_INTEL is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_AMD is not set
