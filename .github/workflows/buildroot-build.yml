@@ -91,6 +91,11 @@ jobs:
         id: cachekey
         run: |
           {
+            # Bump this token when the *image content* must be rebuilt from
+            # scratch: the restored tree keeps files a package installed even
+            # after the config disables it (a stale libLLVM from the hardware-GL
+            # attempt sat in a softpipe-only image at 207 MB, 2026-12-02).
+            echo "cache-v2"
             sha256sum os-build/buildroot/aetheros_defconfig \
                       os-build/kernel/aether.fragment \
                       os-build/post-build.sh 2>/dev/null
@@ -117,7 +122,10 @@ jobs:
           # 150 MB budget, 2026-12-02). Wipe the tree when the config moved.
           sha=$(sha256sum ../aetheros_defconfig | cut -c1-16)
           stamp=output/.aetheros-config-sha
-          if [ -f "$stamp" ] && [ "$(cat "$stamp")" != "$sha" ]; then
+          if [ -d output/target ] && [ ! -f "$stamp" ]; then
+            echo "restored tree has no config stamp: make clean"
+            make clean
+          elif [ -f "$stamp" ] && [ "$(cat "$stamp")" != "$sha" ]; then
             echo "defconfig changed since the cached tree ($(cat "$stamp") -> $sha): make clean"
             make clean
           fi
