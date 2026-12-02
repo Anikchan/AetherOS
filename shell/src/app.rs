@@ -1093,7 +1093,14 @@ impl ShellController {
     /// Close an open dropdown from any handler and log it (a click outside the
     /// menu, a dock launch or a panel request).
     fn close_menu(&self) {
-        if let Some(title) = self.state.borrow().menu_title() {
+        // The `Ref` from `borrow()` lives for the whole `if let` body, so a
+        // `borrow_mut()` inside it panics with "RefCell already borrowed" — and
+        // that is exactly what happened on the device: any click that closed an
+        // open dropdown killed the shell (systemd restarted it 5 s later, the
+        // owner saw "a flash at the bottom, then the mouse stuck", 2026-12-02).
+        // Bind the value first so the borrow ends with the statement.
+        let title = self.state.borrow().menu_title();
+        if let Some(title) = title {
             self.state.borrow_mut().close_menu();
             self.log
                 .borrow_mut()
