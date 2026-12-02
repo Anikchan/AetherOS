@@ -190,6 +190,12 @@ regression_host_guards() {
 }
 gate "regression host guards (R02 R03 R05 R06 R08 R09 R11 R12)" regression_host_guards || true
 
+# The on-device half: aether-agent drives the live desktop. CI cannot, but the
+# runner itself is exercised end to end against a fake device (FIFO compositor,
+# fake journalctl, sysfs backlight and a real temp cgroup tree).
+gate "aether-agent self-check (fixture device)" \
+    bash os-build/scripts/aether-agent-selfcheck.sh || true
+
 ROOTFS="$ROOT_DIR/os-build/buildroot/buildroot/output/images/rootfs.squashfs"
 if [ -r "$ROOTFS" ] && command -v unsquashfs >/dev/null 2>&1; then
     UNPACK="$LOG_DIR/rootfs"

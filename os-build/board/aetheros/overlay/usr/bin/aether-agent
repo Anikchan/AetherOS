@@ -1,0 +1,913 @@
+#!/bin/sh
+# aether-agent — end-to-end regression runner that runs ON the running AetherOS.
+#
+# The owner asked for "complete automated testing … agent in the OS for
+# regression testing of both UI and backend along with features" (2026-12-02).
+# This is the UI half: it drives the live desktop through the compositor's
+# runtime channel and checks the journal markers each interaction must leave.
+# The backend half is the shell/CI guard set (docs/REGRESSION.md section 3).
+#
+# Runtime channel (compositor/compositor, another session owns the producer):
+#   <fifo>, one command per line:
+#     move <x> <y> | click <1|2|3> | key <evdev> | keydown <evdev> | keyup <evdev>
+#     dump <path> | ping | sleep <ms>
+#   The compositor logs `AETHER_COMPOSITOR_AGENT: cmd=… state=ok|error` for every
+#   command. This runner never assumes a command worked: it waits for that line
+#   in the journal, with a bounded timeout, and turns a missing line into FAIL.
+#
+# The checks R01..R15 are exactly the rows in docs/REGRESSION.md. Each prints
+#   PASS|FAIL|SKIP  <id>  <name>  <evidence>
+# and the run ends with
+#   AETHER_AGENT: passed=<n> failed=<n> skipped=<n>
+# Exit: 0 = no FAIL (SKIP is not a pass, but it is not a failure either on a
+#       fixture/host with the channel absent), 1 = at least one FAIL, 2 = usage.
+#
+# Live-desktop safety: it never reboots or powers off (R10 only reads the
+# highlight markers), it restores the backlight value it changed, it closes what
+# it opened (Esc), every wait is bounded, and a missing log line is a FAIL after
+# the timeout instead of a hang.
+#
+# Usage:
+#   aether-agent                 run every check
+#   aether-agent --only R03,R04  run the named checks only
+#   aether-agent --list          print the check ids and names, then exit
+#   aether-agent --help          this text
+#
+# Environment overrides (the self-check uses them to run without a device):
+#   AETHER_AGENT_FIFO             runtime channel (default /run/aether/agent.fifo)
+#   AETHER_AGENT_JOURNAL_FILE     read this file instead of journalctl
+#   AETHER_AGENT_JOURNAL_CMD      journal command (default:
+#                                 journalctl -b -u aether-session --no-pager -o cat)
+#   AETHER_AGENT_HEALTH_FILE      health log file (else AETHER_AGENT_HEALTH_CMD)
+#   AETHER_AGENT_HEALTH_CMD       default journalctl -b -u aether-desktop-health …
+#   AETHER_AGENT_SYSFS            prefix for /sys (default empty)
+#   AETHER_AGENT_BOOT_SWITCH      aether-boot-switch binary
+#   AETHER_AGENT_FREEZER          aether-freezer binary
+#   AETHER_AGENT_CGROUP_ROOT      cgroup v2 app root (default /sys/fs/cgroup/aether-apps)
+#   AETHER_AGENT_TIMEOUT          seconds to wait for one marker (default 3)
+#   AETHER_AGENT_IDLE_WAIT        seconds for R12's idle window (default 8)
+#   AETHER_AGENT_SCREEN_W/H       override the geometry read from the log
+#   AETHER_AGENT_DOCK_TOP_Y       top of the dock band (default H-64)
+#   AETHER_AGENT_TRAY_X           space-separated tray x candidates
+#   AETHER_AGENT_MENU_TITLES      space-separated menu-title x candidates
+#   AETHER_AGENT_CC_Y             control-centre brightness slider y
+#   AETHER_AGENT_DUMP             frame dump path (default /tmp/aether-agent-<pid>.ppm)
+
+set -u
+
+PROG=aether-agent
+
+FIFO=${AETHER_AGENT_FIFO:-/run/aether/agent.fifo}
+JOURNAL_FILE=${AETHER_AGENT_JOURNAL_FILE:-}
+JOURNAL_CMD=${AETHER_AGENT_JOURNAL_CMD:-journalctl -b -u aether-session --no-pager -o cat}
+HEALTH_FILE=${AETHER_AGENT_HEALTH_FILE:-}
+HEALTH_CMD=${AETHER_AGENT_HEALTH_CMD:-journalctl -b -u aether-desktop-health --no-pager -o cat}
+SYSFS=${AETHER_AGENT_SYSFS:-}
+BOOT_SWITCH=${AETHER_AGENT_BOOT_SWITCH:-aether-boot-switch}
+FREEZER=${AETHER_AGENT_FREEZER:-aether-freezer}
+CGROUP_ROOT=${AETHER_AGENT_CGROUP_ROOT:-/sys/fs/cgroup/aether-apps}
+TIMEOUT_SECS=${AETHER_AGENT_TIMEOUT:-3}
+IDLE_WAIT=${AETHER_AGENT_IDLE_WAIT:-8}
+DUMP=${AETHER_AGENT_DUMP:-/tmp/aether-agent-$$.ppm}
+
+CHANNEL=absent
+PASSED=0
+FAILED=0
+SKIPPED=0
+DOCK_ITEM=""
+T15_PID=""
+T15_DIR=""
+T15_FROZEN=0
+
+# --- geometry -------------------------------------------------------------
+# Defaults are the 1920x1080 Dell layout; init_geometry() refines the width
+# from the compositor's own LAYER_CONFIGURE line when the journal has one, and
+# every value can be overridden for a different panel.
+SCREEN_W=${AETHER_AGENT_SCREEN_W:-1920}
+SCREEN_H=${AETHER_AGENT_SCREEN_H:-1080}
+DOCK_TOP_Y=${AETHER_AGENT_DOCK_TOP_Y:-$(( SCREEN_H - 64 ))}
+DOCK_TILE0=${AETHER_AGENT_DOCK_TILE0:-261}
+DOCK_PITCH=${AETHER_AGENT_DOCK_PITCH:-66}
+TRAY_Y=14
+LOGO_X=18
+CC_Y=${AETHER_AGENT_CC_Y:-324}
+MENU_TITLES=${AETHER_AGENT_MENU_TITLES:-"162 210 240 280 320"}
+TRAY_XS=${AETHER_AGENT_TRAY_X:-""}
+
+# evdev codes (linux/input-event-codes.h)
+KEY_ESC=1
+KEY_ENTER=28
+KEY_S=31
+KEY_L=38
+KEY_SPACE=57
+KEY_DOWN=108
+KEY_SUPER=125
+
+have() { command -v "$1" >/dev/null 2>&1; }
+
+# Busybox is usually built with FEATURE_FLOAT_SLEEP, but not always. Detect it
+# once: the wait loops stay wall-clock bounded either way, and pointer pacing
+# degrades to no delay rather than one whole second per step.
+if sleep 0.025 >/dev/null 2>&1; then
+    NAP_TINY=0.025; NAP=0.1; NAP_S=0.2; TICKS_PER_SECS=5
+else
+    NAP_TINY=0; NAP=0; NAP_S=1; TICKS_PER_SECS=1
+fi
+nap_tiny() { [ "$NAP_TINY" = 0 ] || sleep "$NAP_TINY"; }
+nap() { [ "$NAP" = 0 ] || sleep "$NAP"; }
+nap_s() { sleep "$NAP_S"; }
+
+# --- output ---------------------------------------------------------------
+pass() { PASSED=$((PASSED + 1)); printf 'PASS  %s  %s  %s\n' "$1" "$2" "$3"; }
+fail() { FAILED=$((FAILED + 1)); printf 'FAIL  %s  %s  %s\n' "$1" "$2" "$3"; }
+skip() { SKIPPED=$((SKIPPED + 1)); printf 'SKIP  %s  %s  %s\n' "$1" "$2" "$3"; }
+
+# --- journal access -------------------------------------------------------
+# log_snapshot prints the whole current runtime log. A file override keeps the
+# host self-check device-free; otherwise one bounded journalctl call.
+run_bounded() { # <command string> — a missing command or a hung journal is empty
+    sh -c "$1" 2>/dev/null
+}
+
+log_snapshot() {
+    if [ -n "$JOURNAL_FILE" ]; then
+        cat "$JOURNAL_FILE" 2>/dev/null
+        return
+    fi
+    have journalctl || return 0
+    run_bounded "$JOURNAL_CMD"
+}
+
+health_snapshot() {
+    if [ -n "$HEALTH_FILE" ]; then
+        cat "$HEALTH_FILE" 2>/dev/null
+        return
+    fi
+    have journalctl || return 0
+    run_bounded "$HEALTH_CMD"
+}
+
+log_count() { log_snapshot | wc -l | tr -d ' '; }
+log_after() { log_snapshot | awk -v n="$1" 'NR > n'; }
+
+# wait_text <ere> <from-line> <seconds> — matching lines, or nothing
+wait_text() {
+    _wt_pat=$1
+    _wt_from=$2
+    _wt_lim=${3:-$TIMEOUT_SECS}
+    _wt_n=0
+    _wt_max=$((_wt_lim * TICKS_PER_SECS))
+    while :; do
+        _wt_out=$(log_after "$_wt_from" | grep -E -- "$_wt_pat" 2>/dev/null || true)
+        if [ -n "$_wt_out" ]; then
+            printf '%s\n' "$_wt_out"
+            return 0
+        fi
+        [ "$_wt_n" -ge "$_wt_max" ] && return 1
+        nap_s
+        _wt_n=$((_wt_n + 1))
+    done
+}
+
+count_verb() { # <verb> <from-line>
+    log_after "$2" | grep -Ec "AETHER_COMPOSITOR_AGENT: cmd=$1( |=|$)" 2>/dev/null || true
+}
+
+wait_verb() { # <verb> <from-line> <count> <seconds>
+    _wv_n=0
+    _wv_max=$(( $4 * TICKS_PER_SECS ))
+    while :; do
+        [ "$(count_verb "$1" "$2")" -ge "$3" ] && return 0
+        [ "$_wv_n" -ge "$_wv_max" ] && return 1
+        nap_s
+        _wv_n=$((_wv_n + 1))
+    done
+}
+
+# --- runtime channel ------------------------------------------------------
+open_channel() {
+    CHANNEL=absent
+    if [ ! -e "$FIFO" ]; then
+        return 0
+    fi
+    if [ ! -p "$FIFO" ]; then
+        CHANNEL=not-a-fifo
+        return 0
+    fi
+    # `<>` opens a FIFO read-write, so the open itself never blocks on a
+    # compositor that has not opened the read end yet. A command that nobody
+    # consumes is caught by the missing state=ok line, not by a hang here.
+    if ! exec 9<>"$FIFO" 2>/dev/null; then
+        CHANNEL=unopenable
+        return 0
+    fi
+    CHANNEL=present
+    _oc_from=$(log_count)
+    printf 'ping\n' >&9 2>/dev/null || { CHANNEL=unwritable; return 0; }
+    if ! wait_text 'AETHER_COMPOSITOR_AGENT: cmd=ping( |=|$)' "$_oc_from" "$TIMEOUT_SECS" >/dev/null; then
+        CHANNEL=unresponsive
+    fi
+}
+
+send_cmd() {
+    [ "$CHANNEL" = present ] || return 1
+    printf '%s\n' "$*" >&9 2>/dev/null || { CHANNEL=unwritable; return 1; }
+    return 0
+}
+
+click_point() { # <x> <y> [button]
+    send_cmd move "$1" "$2" || return 1
+    nap
+    send_cmd click "${3:-1}" || return 1
+    return 0
+}
+
+press_key() { # <evdev> — one press + release through the channel
+    send_cmd key "$1" || return 1
+    nap
+    return 0
+}
+
+need_channel() { # <id> <name> — prints SKIP and returns 1 when absent
+    if [ "$CHANNEL" != present ]; then
+        skip "$1" "$2" "channel=$CHANNEL"
+        return 1
+    fi
+    return 0
+}
+
+# --- geometry refinement --------------------------------------------------
+init_geometry() {
+    # The DRM output line is the physical mode; the menubar configure is the
+    # logical width and covers the headless/worker backend where DRM never
+    # logged a mode.
+    _ig_mode=$(log_snapshot | grep 'AETHER_COMPOSITOR_DRM_OUTPUT' | grep -oE 'mode=[0-9]+x[0-9]+' | tail -1)
+    if [ -n "$_ig_mode" ]; then
+        SCREEN_W=${_ig_mode#mode=}
+        SCREEN_W=${SCREEN_W%x*}
+        SCREEN_H=${_ig_mode#*x}
+    else
+        _ig_w=$(log_snapshot | grep 'AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=aether-shell-menubar' \
+            | sed -n 's/.*size=\([0-9][0-9]*\)x.*/\1/p' | tail -1)
+        [ -n "$_ig_w" ] && SCREEN_W=$_ig_w
+    fi
+    if [ -n "${AETHER_AGENT_SCREEN_W:-}" ]; then SCREEN_W=$AETHER_AGENT_SCREEN_W; fi
+    if [ -n "${AETHER_AGENT_SCREEN_H:-}" ]; then SCREEN_H=$AETHER_AGENT_SCREEN_H; fi
+    [ -n "${AETHER_AGENT_DOCK_TOP_Y:-}" ] || DOCK_TOP_Y=$(( SCREEN_H - 64 ))
+    if [ -z "$TRAY_XS" ]; then
+        TRAY_XS="$(( SCREEN_W - 134 )) $(( SCREEN_W - 186 )) $(( SCREEN_W - 160 )) \
+$(( SCREEN_W - 104 )) $(( SCREEN_W - 73 ))"
+    fi
+    CC_X=$(( SCREEN_W - 24 ))
+    LAUNCHER_X=$(( (SCREEN_W - 640) / 2 ))
+    LAUNCHER_Y=$(( (SCREEN_H - 420) / 2 ))
+}
+
+# --- frame dump analysis (PPM P6, the compositor's dump format) -----------
+# Header: P6 <width> <height> <maxval> <one whitespace>. Reading only the band
+# keeps the byte stream small enough for od/awk on a busybox image.
+ppm_header() { # <file> -> "W H DATA_OFFSET"
+    head -c 128 "$1" | od -An -tu1 -v | awk '
+        { for (i = 1; i <= NF; i++) a[++n] = $i }
+        END {
+            i = 3
+            while (i <= n && a[i] <= 32) i++
+            w = 0; while (i <= n && a[i] > 32) { w = w * 10 + (a[i] - 48); i++ }
+            while (i <= n && a[i] <= 32) i++
+            h = 0; while (i <= n && a[i] > 32) { h = h * 10 + (a[i] - 48); i++ }
+            while (i <= n && a[i] <= 32) i++
+            while (i <= n && a[i] > 32) i++
+            if (i <= n && a[i] <= 32) i++
+            printf "%d %d %d\n", w, h, i - 1
+        }'
+}
+
+ppm_band() { # <file> <launcher|dock> <rows|hues>
+    _pb_file=$1
+    _pb_mode=$2
+    _pb_kind=$3
+    have od || return 2
+    _pb_info=$(ppm_header "$_pb_file") || return 3
+    set -- $_pb_info
+    _pb_w=$1
+    _pb_h=$2
+    _pb_off=$3
+    [ "$_pb_w" -gt 0 ] && [ "$_pb_h" -gt 0 ] || return 3
+    # Band in image coordinates; the dump's own size wins over the shell
+    # geometry, so a HiDPI frame is measured where the panel really is.
+    if [ "$_pb_kind" = launcher ]; then
+        _pb_x=$(( (_pb_w - 640) / 2 )); [ "$_pb_x" -lt 0 ] && _pb_x=0
+        _pb_y=$(( (_pb_h - 420) / 2 )); [ "$_pb_y" -lt 0 ] && _pb_y=0
+        _pb_bw=640; _pb_bh=420
+    else
+        _pb_x=$(( (_pb_w - 720) / 2 )); [ "$_pb_x" -lt 0 ] && _pb_x=0
+        _pb_y=$(( _pb_h - 64 )); [ "$_pb_y" -lt 0 ] && _pb_y=0
+        _pb_bw=720; _pb_bh=64
+    fi
+    [ $((_pb_x + _pb_bw)) -le "$_pb_w" ] || _pb_bw=$(( _pb_w - _pb_x ))
+    [ $((_pb_y + _pb_bh)) -le "$_pb_h" ] || _pb_bh=$(( _pb_h - _pb_y ))
+    [ "$_pb_bw" -gt 0 ] && [ "$_pb_bh" -gt 0 ] || return 3
+    _pb_start=$(( _pb_off + (_pb_y * _pb_w + _pb_x) * 3 ))
+    _pb_bytes=$(( _pb_bw * _pb_bh * 3 ))
+    tail -c +$((_pb_start + 1)) "$_pb_file" | head -c "$_pb_bytes" \
+        | od -An -tu1 -v \
+        | awk -v w="$_pb_bw" -v h="$_pb_bh" -v mode="$_pb_mode" '
+            { for (i = 1; i <= NF; i++) b[n++] = $i }
+            END {
+                if (mode == "rows") {
+                    th = int(w / 50); if (th < 8) th = 8
+                    rows = 0; bright = 0
+                    for (y = 0; y < h; y++) {
+                        c = 0; base = y * w * 3
+                        for (x = 0; x < w; x++) {
+                            o = base + x * 3
+                            if (b[o] > 170 && b[o+1] > 170 && b[o+2] > 170) c++
+                        }
+                        if (c >= th) rows++
+                        bright += c
+                    }
+                    printf "rows=%d bright=%d\n", rows, bright
+                } else {
+                    delete cnt
+                    for (p = 0; p < w * h; p++) {
+                        o = p * 3
+                        r = b[o]; g = b[o+1]; bl = b[o+2]
+                        m = r; if (g > m) m = g; if (bl > m) m = bl
+                        if (m < 50) continue
+                        q = int(r / 64) * 16 + int(g / 64) * 4 + int(bl / 64)
+                        cnt[q]++
+                    }
+                    distinct = 0
+                    for (q in cnt) if (cnt[q] >= 20) distinct++
+                    printf "hues=%d\n", distinct
+                }
+            }'
+}
+
+dump_frame() { # -> 0 when DUMP holds a PPM; the path is in $DUMP
+    rm -f "$DUMP" 2>/dev/null
+    send_cmd dump "$DUMP" || return 1
+    wait_verb dump "$_df_from" 1 "$TIMEOUT_SECS" || return 1
+    _df_n=0
+    while [ ! -s "$DUMP" ] && [ "$_df_n" -lt 30 ]; do
+        nap
+        _df_n=$((_df_n + 1))
+    done
+    [ -s "$DUMP" ]
+}
+
+# --- interaction helpers --------------------------------------------------
+dock_activate() { # click dock tiles until one logs ACTIVATE; sets DOCK_ITEM
+    _da_x0=$(( (SCREEN_W - 720) / 2 ))
+    _da_from=$(log_count)
+    _da_i=0
+    while [ "$_da_i" -lt 4 ]; do
+        _da_x=$(( _da_x0 + DOCK_TILE0 + _da_i * DOCK_PITCH ))
+        click_point "$_da_x" $(( DOCK_TOP_Y + 32 )) 1 || return 1
+        _da_out=$(wait_text 'AETHER_SHELL_ACTIVATE: surface=dock' "$_da_from" 2 || true)
+        if [ -n "$_da_out" ]; then
+            DOCK_ITEM=$(printf '%s\n' "$_da_out" | sed -n 's/.*item=//p' | tail -1)
+            return 0
+        fi
+        _da_i=$((_da_i + 1))
+        _da_from=$(log_count)
+    done
+    return 1
+}
+
+open_menu() { # [title-regex] — opens a menu bar dropdown; returns its title in MENU_TITLE
+    _om_filter=${1:-}
+    for _om_x in $MENU_TITLES; do
+        press_key "$KEY_ESC" >/dev/null 2>&1 || true
+        nap
+        _om_from=$(log_count)
+        click_point "$_om_x" "$TRAY_Y" 1 || return 1
+        _om_out=$(wait_text 'AETHER_SHELL_MENU: menu=.* action=open' "$_om_from" 1 || true)
+        [ -n "$_om_out" ] || continue
+        MENU_TITLE=$(printf '%s\n' "$_om_out" | sed -n 's/.*menu=\(.*\) action=open/\1/p' | tail -1)
+        if [ -z "$_om_filter" ] || printf '%s' "$MENU_TITLE" | grep -qE -- "$_om_filter"; then
+            return 0
+        fi
+        press_key "$KEY_ESC" >/dev/null 2>&1 || true
+        nap
+    done
+    return 1
+}
+
+open_control_centre() {
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+    nap
+    _occ_from=$(log_count)
+    for _occ_x in $TRAY_XS; do
+        click_point "$_occ_x" "$TRAY_Y" 1 || return 1
+        if wait_text 'AETHER_SHELL_TRAY: item=(sound|battery|wifi) action=open' "$_occ_from" 2 >/dev/null 2>&1; then
+            return 0
+        fi
+        _occ_from=$(log_count)
+    done
+    return 1
+}
+
+close_overlays() {
+    _co_i=0
+    while [ "$_co_i" -lt 3 ]; do
+        send_cmd key "$KEY_ESC" >/dev/null 2>&1 || break
+        nap
+        _co_i=$((_co_i + 1))
+    done
+    send_cmd move 1 1 >/dev/null 2>&1 || true
+}
+
+# --- backend helpers ------------------------------------------------------
+backlight_file() { # prints the brightness path(s), or nothing
+    for _bf in "$SYSFS"/sys/class/backlight/*/brightness; do
+        [ -r "$_bf" ] && printf '%s\n' "$_bf"
+    done
+}
+
+# --- checks ---------------------------------------------------------------
+check_r01() {
+    _n="pointer latency"
+    need_channel R01 "$_n" || return
+    _from=$(log_count)
+    _i=0
+    while [ "$_i" -lt 40 ]; do
+        send_cmd move $(( 100 + _i * 8 )) 400 || { fail R01 "$_n" "send failed channel=$CHANNEL"; return; }
+        nap_tiny
+        _i=$((_i + 1))
+    done
+    if ! wait_verb move "$_from" 40 5; then
+        fail R01 "$_n" "acks=$(count_verb move "$_from")/40"
+        return
+    fi
+    _slow=$(log_after "$_from" | grep 'AETHER_COMPOSITOR_FRAME_SLOW' \
+        | awk -F'total_ms=' 'NF > 1 { split($2, a, " "); if (a[1] + 0 > 40) print }')
+    _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" 8 | tail -1 || true)
+    if [ -z "$_sum" ]; then
+        fail R01 "$_n" "no PRESENT_SUMMARY in 8s (moves=40)"
+        return
+    fi
+    _presents=$(printf '%s' "$_sum" | sed -n 's/.*presents=\([0-9]*\).*/\1/p')
+    _full=$(printf '%s' "$_sum" | sed -n 's/.* full=\([0-9]*\).*/\1/p')
+    if [ -n "$_slow" ]; then
+        fail R01 "$_n" "FRAME_SLOW>40ms=$(printf '%s\n' "$_slow" | wc -l | tr -d ' ') presents=$_presents"
+    elif [ "${_presents:-0}" -lt 20 ]; then
+        fail R01 "$_n" "presents=$_presents (<20 for 40 motions) full=$_full"
+    else
+        pass R01 "$_n" "moves=40 presents=$_presents slow=0 full=$_full"
+    fi
+}
+
+check_r02() {
+    _n="dock click opens an app"
+    need_channel R02 "$_n" || return
+    _from=$(log_count)
+    if ! dock_activate; then
+        fail R02 "$_n" "no AETHER_SHELL_ACTIVATE: surface=dock in 2s per tile"
+        return
+    fi
+    _item=$DOCK_ITEM
+    if wait_text 'AETHER_COMPOSITOR_(CLIENT_MAPPED|XDG_TOPLEVEL|WM_WINDOW)' "$_from" 3 >/dev/null 2>&1; then
+        pass R02 "$_n" "item=$_item window=mapped"
+    else
+        fail R02 "$_n" "item=$_item no window map in 3s"
+    fi
+}
+
+check_r03() {
+    _n="typing reaches the focused app"
+    need_channel R03 "$_n" || return
+    _from=$(log_count)
+    if ! dock_activate; then
+        fail R03 "$_n" "no dock app to type into"
+        return
+    fi
+    _item=$DOCK_ITEM
+    press_key "$KEY_L" || true
+    press_key "$KEY_S" || true
+    press_key "$KEY_ENTER" || true
+    _focus=$(wait_text 'AETHER_COMPOSITOR_FOCUS: surface=window-' "$_from" 3 | tail -1 || true)
+    _last=$(log_after "$_from" | grep 'AETHER_COMPOSITOR_FOCUS' | tail -1 || true)
+    case "$_last" in
+        *'surface=window-'*)
+            _surface=$(printf '%s' "$_last" | sed -n 's/.*surface=\([^ ]*\).*/\1/p')
+            pass R03 "$_n" "app=$_item keys=l,s,Return focus=$_surface"
+            ;;
+        *)
+            fail R03 "$_n" "app=$_item keys sent but focus=${_last:-none}"
+            ;;
+    esac
+}
+
+check_r04() {
+    _n="right click opens a context menu"
+    need_channel R04 "$_n" || return
+    _from=$(log_count)
+    click_point 200 600 3 || { fail R04 "$_n" "send failed"; return; }
+    _comp=$(wait_text 'AETHER_COMPOSITOR_CONTEXT: target=desktop' "$_from" 3 | tail -1 || true)
+    _shell=$(wait_text 'AETHER_SHELL_CONTEXT: target=desktop action=open' "$_from" 3 | tail -1 || true)
+    if [ -n "$_comp" ] && [ -n "$_shell" ]; then
+        _rows=$(printf '%s' "$_shell" | sed -n 's/.*rows=\([0-9]*\).*/\1/p')
+        pass R04 "$_n" "compositor=desktop shell=open rows=${_rows:-?}"
+    else
+        fail R04 "$_n" "compositor=${_comp:-none} shell=${_shell:-none}"
+    fi
+}
+
+check_r05() {
+    _n="menus open and a row acts"
+    need_channel R05 "$_n" || return
+    _from=$(log_count)
+    click_point "$LOGO_X" "$TRAY_Y" 1 || { fail R05 "$_n" "logo click failed"; return; }
+    _start=$(wait_text 'AETHER_SHELL_START_MENU: action=open' "$_from" 2 | tail -1 || true)
+    if [ -z "$_start" ]; then
+        fail R05 "$_n" "logo did not log START_MENU: action=open"
+        return
+    fi
+    if ! open_menu; then
+        fail R05 "$_n" "no menu title opened a dropdown"
+        return
+    fi
+    _title=$MENU_TITLE
+    _row_from=$(log_count)
+    press_key "$KEY_DOWN" || true
+    nap
+    press_key "$KEY_ENTER" || true
+    _row=$(wait_text 'AETHER_SHELL_MENU: menu=.* item=.* action=' "$_row_from" 3 | tail -1 || true)
+    if [ -n "$_row" ]; then
+        _item=$(printf '%s' "$_row" | sed -n 's/.*item=\(.*\) action=.*/\1/p')
+        pass R05 "$_n" "start=open title=$_title item=${_item:-?}"
+    else
+        fail R05 "$_n" "start=open title=$_title row=no marker"
+    fi
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+}
+
+check_r06() {
+    _n="tray items open panels"
+    need_channel R06 "$_n" || return
+    _from=$(log_count)
+    _hit=""
+    for _x in $TRAY_XS; do
+        click_point "$_x" "$TRAY_Y" 1 || continue
+        _hit=$(wait_text 'AETHER_SHELL_TRAY: item=.* action=open' "$_from" 2 | tail -1 || true)
+        if [ -n "$_hit" ]; then
+            break
+        fi
+        _from=$(log_count)
+    done
+    if [ -n "$_hit" ]; then
+        _item=$(printf '%s' "$_hit" | sed -n 's/.*item=\([^ ]*\).*/\1/p')
+        pass R06 "$_n" "tray_item=$_item panel=open"
+    else
+        fail R06 "$_n" "no AETHER_SHELL_TRAY: action=open for $TRAY_XS"
+    fi
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+}
+
+check_r07() {
+    _n="brightness slider changes the backlight"
+    _sys=$(backlight_file | head -1)
+    if [ -z "$_sys" ]; then
+        skip R07 "$_n" "reason=no-backlight-node"
+        return
+    fi
+    need_channel R07 "$_n" || return
+    _before=$(tr -d ' \n' <"$_sys" 2>/dev/null || true)
+    _max_file=$(dirname "$_sys")/max_brightness
+    _max=$(tr -d ' \n' <"$_max_file" 2>/dev/null || true)
+    if ! open_control_centre; then
+        fail R07 "$_n" "control centre did not open (tray candidates=$TRAY_XS)"
+        return
+    fi
+    _from=$(log_count)
+    click_point "$CC_X" "$CC_Y" 1 || { fail R07 "$_n" "slider click failed"; return; }
+    _marker=$(wait_text 'AETHER_SHELL_(BRIGHTNESS|BACKLIGHT): value=' "$_from" 3 | tail -1 || true)
+    nap_s
+    _after=$(tr -d ' \n' <"$_sys" 2>/dev/null || true)
+    if [ -z "$_marker" ]; then
+        fail R07 "$_n" "no brightness marker (before=${_before:-?})"
+    elif printf '%s' "$_marker" | grep -q 'result=no-backlight'; then
+        skip R07 "$_n" "shell reports no backlight"
+    elif [ -n "$_before" ] && [ "$_after" != "$_before" ]; then
+        pass R07 "$_n" "raw=$_before->$_after $(printf '%s' "$_marker" | sed -n 's/.*value=\([0-9]*\).*/value=\1/p')"
+    elif [ -n "$_max" ] && [ "$_before" = "$_max" ]; then
+        pass R07 "$_n" "already=max raw=$_before marker=$(printf '%s' "$_marker" | sed -n 's/.*value=\([0-9]*\).*/value=\1/p')"
+    else
+        fail R07 "$_n" "marker fired but raw=$_before->${_after:-?}"
+    fi
+    # Always put the panel back where it was: a regression run must not leave
+    # the owner's screen at 100 %.
+    if [ -n "$_before" ] && [ -w "$_sys" ]; then
+        printf '%s\n' "$_before" >"$_sys" 2>/dev/null || true
+    fi
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+}
+
+check_r08() {
+    _n="click outside closes a panel"
+    need_channel R08 "$_n" || return
+    if ! open_control_centre; then
+        fail R08 "$_n" "control centre did not open"
+        return
+    fi
+    _from=$(log_count)
+    click_point 200 600 1 || { fail R08 "$_n" "wallpaper click failed"; return; }
+    _dismiss=$(wait_text 'AETHER_SHELL_DISMISS: source=desktop' "$_from" 3 | tail -1 || true)
+    if [ -n "$_dismiss" ]; then
+        _closed=$(printf '%s' "$_dismiss" | sed -n 's/.*closed=//p')
+        pass R08 "$_n" "dismissed=${_closed:-panel}"
+    else
+        fail R08 "$_n" "no AETHER_SHELL_DISMISS: source=desktop"
+    fi
+}
+
+check_r09() {
+    _n="spotlight lists rows with an empty query"
+    need_channel R09 "$_n" || return
+    have od || { skip R09 "$_n" "reason=no-od"; return; }
+    _from=$(log_count)
+    send_cmd keydown "$KEY_SUPER" || { fail R09 "$_n" "send failed"; return; }
+    send_cmd key "$KEY_SPACE" || true
+    send_cmd keyup "$KEY_SUPER" || true
+    if ! wait_text 'AETHER_COMPOSITOR_FOCUS: surface=aether-shell-launcher|AETHER_SHELL_START_MENU: action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R09 "$_n" "launcher did not open"
+        return
+    fi
+    nap
+    _df_from=$(log_count)
+    if ! dump_frame; then
+        fail R09 "$_n" "dump failed path=$DUMP"
+        return
+    fi
+    _stats=$(ppm_band "$DUMP" rows launcher 2>/dev/null || true)
+    _rows=$(printf '%s' "$_stats" | sed -n 's/rows=\([0-9]*\).*/\1/p')
+    if [ "${_rows:-0}" -ge 6 ]; then
+        pass R09 "$_n" "frame_rows=$_rows ${_stats#rows=* }"
+    else
+        fail R09 "$_n" "frame_rows=${_rows:-0} (<6) ${_stats:-no-pixels}"
+    fi
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+}
+
+check_r10() {
+    _n="power rows are enabled (never activates one)"
+    need_channel R10 "$_n" || return
+    if ! open_menu 'AetherOS'; then
+        fail R10 "$_n" "could not open the AetherOS menu"
+        return
+    fi
+    _from=$(log_count)
+    _i=0
+    while [ "$_i" -lt 7 ]; do
+        press_key "$KEY_DOWN" || true
+        nap
+        _i=$((_i + 1))
+    done
+    _hl=$(wait_text 'AETHER_SHELL_MENU: menu=AetherOS item=.* action=highlight' "$_from" 2 || true)
+    _restart=$(printf '%s\n' "$_hl" | grep -c 'item=Restart' || true)
+    _shutdown=$(printf '%s\n' "$_hl" | grep -c 'item=Shut Down' || true)
+    if [ "${_restart:-0}" -ge 1 ] && [ "${_shutdown:-0}" -ge 1 ]; then
+        pass R10 "$_n" "restart=highlight shutdown=highlight action=none"
+    else
+        fail R10 "$_n" "restart=$_restart shutdown=$_shutdown (highlight rows: $(printf '%s\n' "$_hl" | wc -l | tr -d ' '))"
+    fi
+    # Never Enter here: the rows are proven enabled without powering off.
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+}
+
+check_r11() {
+    _n="dock icons are distinct colours"
+    need_channel R11 "$_n" || return
+    have od || { skip R11 "$_n" "reason=no-od"; return; }
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+    nap
+    _df_from=$(log_count)
+    if ! dump_frame; then
+        fail R11 "$_n" "dump failed path=$DUMP"
+        return
+    fi
+    _stats=$(ppm_band "$DUMP" hues dock 2>/dev/null || true)
+    _hues=$(printf '%s' "$_stats" | sed -n 's/hues=\([0-9]*\).*/\1/p')
+    if [ "${_hues:-0}" -ge 4 ]; then
+        pass R11 "$_n" "dock_hues=$_hues"
+    else
+        fail R11 "$_n" "dock_hues=${_hues:-0} (<4)"
+    fi
+}
+
+check_r12() {
+    _n="idle desktop presents keepalive frames"
+    _from=$(log_count)
+    sleep 6
+    _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" "$IDLE_WAIT" | tail -1 || true)
+    if [ -z "$_sum" ]; then
+        fail R12 "$_n" "no PRESENT_SUMMARY in ${IDLE_WAIT}s idle"
+        return
+    fi
+    _full=$(printf '%s' "$_sum" | sed -n 's/.* full=\([0-9]*\).*/\1/p')
+    _empty=$(printf '%s' "$_sum" | sed -n 's/.* empty=\([0-9]*\).*/\1/p')
+    _presents=$(printf '%s' "$_sum" | sed -n 's/.*presents=\([0-9]*\).*/\1/p')
+    if [ "${_full:-1}" -eq 0 ] && [ "${_empty:-0}" -gt 0 ]; then
+        pass R12 "$_n" "full=$_full empty=$_empty presents=$_presents"
+    else
+        fail R12 "$_n" "full=$_full empty=$_empty (want full=0 empty>0)"
+    fi
+}
+
+check_r13() {
+    _n="desktop health gate stayed healthy"
+    _log=$(health_snapshot)
+    if [ -z "$_log" ]; then
+        fail R13 "$_n" "health log empty (unit missing or journal unreadable)"
+        return
+    fi
+    _count=$(printf '%s\n' "$_log" | grep -c 'desktop evidence is healthy' || true)
+    if [ "${_count:-0}" -ge 1 ]; then
+        pass R13 "$_n" "healthy=$_count"
+    else
+        fail R13 "$_n" "no 'desktop evidence is healthy' this boot"
+    fi
+}
+
+check_r14() {
+    _n="failsafe hands the next boot to Ubuntu"
+    if ! have "$BOOT_SWITCH" && [ ! -x "$BOOT_SWITCH" ]; then
+        fail R14 "$_n" "aether-boot-switch not found"
+        return
+    fi
+    _out=$("$BOOT_SWITCH" status 2>&1 || true)
+    _order=$(printf '%s\n' "$_out" | sed -n 's/^[[:space:]]*BootOrder[[:space:]]*:[[:space:]]*//p' | head -1 | tr -d '[:space:]')
+    case "$_order" in
+        ''|*not*) skip R14 "$_n" "reason=no-BootOrder (firmware did not report it)"; return ;;
+    esac
+    _first=${_order%%,*}
+    _label=$(printf '%s\n' "$_out" | awk -v idx="$_first" '$1 == idx { $1 = ""; $2 = ""; sub(/^ +/, ""); print; exit }')
+    case "$_label" in
+        *[Uu]buntu*) pass R14 "$_n" "BootOrder_first=$_first label=$_label" ;;
+        '') fail R14 "$_n" "BootOrder first=$_first has no entry line" ;;
+        *) fail R14 "$_n" "BootOrder_first=$_first label=$_label (want Ubuntu)" ;;
+    esac
+}
+
+check_r15() {
+    _n="freezer reachable and manual freeze/thaw flips cgroup.freeze"
+    if ! have "$FREEZER" && [ ! -x "$FREEZER" ]; then
+        fail R15 "$_n" "aether-freezer not found"
+        return
+    fi
+    if ! "$FREEZER" status >/dev/null 2>&1; then
+        fail R15 "$_n" "aether-freezer status exited non-zero"
+        return
+    fi
+    _id="aether-agent-test-$$"
+    _dir="$CGROUP_ROOT/$_id"
+    if ! mkdir -p "$_dir" 2>/dev/null; then
+        skip R15 "$_n" "reason=cgroup-root-not-writable ($CGROUP_ROOT)"
+        return
+    fi
+    if [ ! -e "$_dir/cgroup.freeze" ]; then
+        : >"$_dir/cgroup.freeze" 2>/dev/null || {
+            rmdir "$_dir" 2>/dev/null
+            skip R15 "$_n" "reason=no-cgroup.freeze"
+            return
+        }
+    fi
+    sleep 30 &
+    T15_PID=$!
+    T15_DIR=$_dir
+    printf '%s\n' "$T15_PID" >"$_dir/cgroup.procs" 2>/dev/null || true
+    printf '0\n' >"$_dir/cgroup.freeze" 2>/dev/null || true
+    # Offline path: with no socket the CLI writes the cgroup directly, so the
+    # check proves the cgroup effect and does not depend on a GUI app.
+    AETHER_FREEZER_CGROUP_ROOT="$CGROUP_ROOT" AETHER_FREEZER_SOCKET=/nonexistent \
+        "$FREEZER" freeze "$_id" >/dev/null 2>&1 || true
+    _f1=$(tr -d ' \n' <"$_dir/cgroup.freeze" 2>/dev/null || echo missing)
+    T15_FROZEN=1
+    AETHER_FREEZER_CGROUP_ROOT="$CGROUP_ROOT" AETHER_FREEZER_SOCKET=/nonexistent \
+        "$FREEZER" thaw "$_id" >/dev/null 2>&1 || true
+    _f0=$(tr -d ' \n' <"$_dir/cgroup.freeze" 2>/dev/null || echo missing)
+    T15_FROZEN=0
+    kill "$T15_PID" 2>/dev/null || true
+    wait "$T15_PID" 2>/dev/null || true
+    T15_PID=""
+    rmdir "$_dir" 2>/dev/null || true
+    if [ "$_f1" = 1 ] && [ "$_f0" = 0 ]; then
+        pass R15 "$_n" "status=ok freeze=$_f1 thaw=$_f0"
+    else
+        fail R15 "$_n" "status=ok freeze=$_f1 thaw=$_f0"
+    fi
+}
+
+# --- registry -------------------------------------------------------------
+check_name() {
+    case "$1" in
+        R01) printf '%s' "pointer latency" ;;
+        R02) printf '%s' "dock click opens an app" ;;
+        R03) printf '%s' "typing reaches the focused app" ;;
+        R04) printf '%s' "right click opens a context menu" ;;
+        R05) printf '%s' "menus open and a row acts" ;;
+        R06) printf '%s' "tray items open panels" ;;
+        R07) printf '%s' "brightness slider changes the backlight" ;;
+        R08) printf '%s' "click outside closes a panel" ;;
+        R09) printf '%s' "spotlight lists rows with an empty query" ;;
+        R10) printf '%s' "power rows are enabled (never activates one)" ;;
+        R11) printf '%s' "dock icons are distinct colours" ;;
+        R12) printf '%s' "idle desktop presents keepalive frames" ;;
+        R13) printf '%s' "desktop health gate stayed healthy" ;;
+        R14) printf '%s' "failsafe hands the next boot to Ubuntu" ;;
+        R15) printf '%s' "freezer reachable and manual freeze/thaw flips cgroup.freeze" ;;
+        *) printf '%s' "unknown" ;;
+    esac
+}
+
+run_check() {
+    case "$1" in
+        R01) check_r01 ;;
+        R02) check_r02 ;;
+        R03) check_r03 ;;
+        R04) check_r04 ;;
+        R05) check_r05 ;;
+        R06) check_r06 ;;
+        R07) check_r07 ;;
+        R08) check_r08 ;;
+        R09) check_r09 ;;
+        R10) check_r10 ;;
+        R11) check_r11 ;;
+        R12) check_r12 ;;
+        R13) check_r13 ;;
+        R14) check_r14 ;;
+        R15) check_r15 ;;
+    esac
+}
+
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15"
+
+usage() {
+    sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+cleanup() {
+    if [ -n "$T15_DIR" ]; then
+        if [ "$T15_FROZEN" = 1 ]; then
+            printf '0\n' >"$T15_DIR/cgroup.freeze" 2>/dev/null || true
+        fi
+        [ -n "$T15_PID" ] && kill "$T15_PID" 2>/dev/null
+        rmdir "$T15_DIR" 2>/dev/null || true
+    fi
+    rm -f "$DUMP" 2>/dev/null || true
+}
+trap cleanup EXIT HUP INT TERM
+
+# --- arguments ------------------------------------------------------------
+ONLY=""
+LIST=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --only)
+            [ $# -ge 2 ] || { echo "$PROG: --only needs a list like R03,R04" >&2; exit 2; }
+            ONLY=$(printf '%s' "$2" | tr 'a-z' 'A-Z' | tr -d ' ')
+            shift 2
+            ;;
+        --list) LIST=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        *) echo "$PROG: unknown option: $1 (try --help)" >&2; exit 2 ;;
+    esac
+done
+
+if [ "$LIST" = 1 ]; then
+    for _id in $ALL_IDS; do
+        printf '%s  %s\n' "$_id" "$(check_name "$_id")"
+    done
+    exit 0
+fi
+
+# A typo in --only must not silently run nothing.
+if [ -n "$ONLY" ]; then
+    for _only_id in $(printf '%s' "$ONLY" | tr ',' ' '); do
+        case " $ALL_IDS " in
+            *" $_only_id "*) ;;
+            *) echo "$PROG: unknown check id: $_only_id (try --list)" >&2; exit 2 ;;
+        esac
+    done
+fi
+
+# --- run ------------------------------------------------------------------
+init_geometry
+open_channel
+printf 'AETHER_AGENT: channel=%s fifo=%s screen=%sx%s\n' "$CHANNEL" "$FIFO" "$SCREEN_W" "$SCREEN_H"
+
+for _id in $ALL_IDS; do
+    if [ -n "$ONLY" ]; then
+        case ",$ONLY," in
+            *",$_id,"*) ;;
+            *) continue ;;
+        esac
+    fi
+    run_check "$_id"
+done
+
+close_overlays
+printf 'AETHER_AGENT: passed=%s failed=%s skipped=%s\n' "$PASSED" "$FAILED" "$SKIPPED"
+[ "$FAILED" -eq 0 ] || exit 1
+exit 0

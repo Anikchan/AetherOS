@@ -122,6 +122,16 @@ jobs:
           # this runner has, so the accuracy asserts run for real here.
           cargo test -q -p aether-taskmanager --test accuracy -- --nocapture
 
+      - name: aether-agent self-check (on-device regression runner)
+        # The runner lives on the image and drives the live desktop over
+        # /run/aether/agent.fifo. This step proves the script parses, lists
+        # R01..R15, honours --only, and finishes passed=15 failed=0 against a
+        # fake device (FIFO compositor, fake journalctl, sysfs backlight, temp
+        # cgroup tree), so a merged change cannot ship a broken runner.
+        run: |
+          sh -n os-build/board/aetheros/overlay/usr/bin/aether-agent
+          bash os-build/scripts/aether-agent-selfcheck.sh
+
       - name: Kernel feature probe (Landlock / seccomp)
         # If the sandbox tests skip, this says why: the tests gate on the kernel
         # actually having the ABI, and a silent skip is indistinguishable from a
