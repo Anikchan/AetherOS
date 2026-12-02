@@ -73,7 +73,7 @@ jobs:
     runs-on: ubuntu-22.04
     # Mesa with LLVM (hardware GL, 2026-12-02) is a long build: LLVM alone is
     # tens of minutes on a fresh cache.
-    timeout-minutes: 240
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
@@ -126,7 +126,7 @@ jobs:
             os-build/buildroot/aetheros_defconfig
       - name: Build
         id: build
-        timeout-minutes: 180
+        timeout-minutes: 300
         run: |
           cd os-build/buildroot/buildroot
           make -j"$(nproc)"
