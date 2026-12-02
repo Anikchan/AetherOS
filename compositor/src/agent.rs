@@ -260,7 +260,7 @@ impl AgentState {
     /// Queue the release half of a click (applied by [`Self::take_release`]).
     pub fn queue_click_release(&mut self, button: u32) {
         self.releases
-            .push((Instant::now() + Duration::from_millis(30), button));
+            .push((Instant::now() + Duration::from_millis(20), button));
     }
 
     /// The button whose release is due now, if any.
@@ -509,6 +509,14 @@ impl AetherCompositor {
                 self.damage_pointer();
             }
             Command::Click { button } => {
+                // A release still queued from the previous click must land
+                // before this press, or the client pairs a right press with a
+                // left release and no `clicked` fires (2026-12-02).
+                let now = Instant::now();
+                while let Some(pending) = self.agent.take_release(now) {
+                    let release_time = self.started.elapsed().as_millis() as u32;
+                    self.pointer_button_at(pending, false, release_time);
+                }
                 self.pointer_button_at(button, true, time);
                 // The release is queued for the next tick: sent in the same
                 // call as the press, the client saw the press and never the

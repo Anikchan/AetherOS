@@ -271,8 +271,8 @@ init_geometry() {
     if [ -n "${AETHER_AGENT_SCREEN_H:-}" ]; then SCREEN_H=$AETHER_AGENT_SCREEN_H; fi
     [ -n "${AETHER_AGENT_DOCK_TOP_Y:-}" ] || DOCK_TOP_Y=$(( SCREEN_H - 64 ))
     if [ -z "$TRAY_XS" ]; then
-        TRAY_XS="$(( SCREEN_W - 134 )) $(( SCREEN_W - 186 )) $(( SCREEN_W - 160 )) \
-$(( SCREEN_W - 104 )) $(( SCREEN_W - 73 ))"
+        TRAY_XS="$(( SCREEN_W - 193 )) $(( SCREEN_W - 167 )) $(( SCREEN_W - 143 )) \
+$(( SCREEN_W - 115 )) $(( SCREEN_W - 83 ))"
     fi
     CC_X=$(( SCREEN_W - 24 ))
     LAUNCHER_X=$(( (SCREEN_W - 640) / 2 ))
@@ -360,7 +360,11 @@ ppm_band() { # <file> <launcher|dock> <rows|hues>
             }'
 }
 
-dump_frame() { # -> 0 when DUMP holds a PPM; the path is in $DUMP
+dump_frame() {
+    # A dump is written on the next *presented* frame; an idle desktop presents
+    # nothing, so nudge the pointer first (the move damages the cursor box).
+    send_cmd move 1 1 >/dev/null 2>&1 || true
+    sleep 0.05 2>/dev/null || nap # -> 0 when DUMP holds a PPM; the path is in $DUMP
     rm -f "$DUMP" 2>/dev/null
     send_cmd dump "$DUMP" || return 1
     wait_verb dump "$_df_from" 1 "$TIMEOUT_SECS" || return 1
@@ -533,6 +537,11 @@ check_r04() {
 check_r05() {
     _n="menus open and a row acts"
     need_channel R05 "$_n" || return
+    # Close whatever a previous check left open: the logo toggles the start
+    # menu, so a click while it is already open logs action=close and the check
+    # reads that as a failure (2026-12-02).
+    press_key "$KEY_ESC" >/dev/null 2>&1 || true
+    nap
     _from=$(log_count)
     click_point "$LOGO_X" "$TRAY_Y" 1 || { fail R05 "$_n" "logo click failed"; return; }
     _start=$(wait_text 'AETHER_SHELL_START_MENU: action=open' "$_from" 2 | tail -1 || true)
