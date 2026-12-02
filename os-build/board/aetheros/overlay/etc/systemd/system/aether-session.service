@@ -52,6 +52,10 @@ Type=simple
 #   [Service]
 #   Environment=AETHER_COMPOSITOR_EFFECT_TIER=full
 Environment=AETHER_COMPOSITOR_EFFECT_TIER=minimal
+# Runtime control channel for the on-image regression agent (aether-agent):
+# /run/aether/agent.fifo accepts move/click/key/dump/ping/sleep, one per line.
+# Nothing is created and no work is done unless an agent writes to it.
+Environment=AETHER_COMPOSITOR_AGENT=1
 # systemd opens StandardOutput= below before any ExecStart runs (an
 # ExecStartPre=mkdir is too late — that was the 2026-11-28 first-boot failure),
 # so the directory comes from /etc/tmpfiles.d/aether.conf, which runs before
