@@ -248,8 +248,11 @@ export FIXTURE="$T"
 # A FIFO reader sees EOF when the agent closes its end, so reopen it for the
 # next run instead of letting the fixture die after one invocation.
 (
+    trap 'kill "$child" 2>/dev/null; exit 0' TERM INT
     while :; do
-        "$BIN/fixture-compositor" <"$FIFO"
+        "$BIN/fixture-compositor" <"$FIFO" &
+        child=$!
+        wait "$child"
         sleep 0.1
     done
 ) &
