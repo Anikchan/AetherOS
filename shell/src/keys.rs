@@ -481,15 +481,19 @@ pub struct KeyEvent {
     pub surface: Option<&'static str>,
     /// The shell's own focus ring after the event, so the log shows the move.
     pub ring: Surface,
+    /// Where the key went: `shell` (consumed here), `app` (left for the focused
+    /// toplevel) or `none` (the shell holds the keyboard but has no use for it).
+    pub target: &'static str,
 }
 
 impl KeyEvent {
     /// `AETHER_SHELL_KEY: …` marker line. `focus=` is the surface that received
     /// the key (it matches the compositor's `SEAT_FOCUS … layer=`); `ring=` is
-    /// the shell's focus ring after the event.
+    /// the shell's focus ring after the event; `target=` is the routing
+    /// decision (`shell` / `app` / `none`).
     pub fn line(&self) -> String {
         format!(
-            "AETHER_SHELL_KEY: evdev={} keysym={} binding={} handled={} focus={} ring={}",
+            "AETHER_SHELL_KEY: evdev={} keysym={} binding={} handled={} focus={} ring={} target={}",
             self.evdev,
             self.keysym
                 .map(|keysym| format!("0x{keysym:04x}"))
@@ -497,7 +501,8 @@ impl KeyEvent {
             self.binding.as_deref().unwrap_or("none"),
             self.handled,
             self.surface.unwrap_or("none"),
-            self.ring.as_str()
+            self.ring.as_str(),
+            self.target
         )
     }
 }
@@ -535,17 +540,32 @@ pub fn dispatch_with(
 ) -> KeyEvent {
     let keysym = keymap.keysym(input.evdev, input.shift);
     let name = keymap.binding(input.evdev, input.shift);
+    // Where does this key belong? A shell panel/menu that is open owns the
+    // keyboard: its search/password fields and its navigation consume the key.
+    // With no shell surface open the key belongs to the focused toplevel, so
+    // the shell must not eat it (2026-12-02 owner report: "not able to type in
+    // terminal" — Space, Enter, Tab and the arrows were swallowed here). Super
+    // shortcuts stay global either way.
+    let shell_owns_keyboard = controller.shell_owns_keyboard();
     let (binding, handled) = match name {
         Some(name) if input.super_key && !matches!(name.as_str(), "tab" | "shift+tab") => {
             let shortcut = format!("super+{name}");
             let handled = controller.handle_shortcut(&shortcut);
             (Some(shortcut), handled)
         }
-        Some(name) => {
+        Some(name) if shell_owns_keyboard => {
             let handled = controller.handle_key(&name);
             (Some(name), handled)
         }
+        Some(name) => (Some(name), false),
         None => (None, false),
+    };
+    let target = if handled {
+        "shell"
+    } else if shell_owns_keyboard {
+        "none"
+    } else {
+        "app"
     };
     KeyEvent {
         evdev: input.evdev,
@@ -554,6 +574,7 @@ pub fn dispatch_with(
         handled,
         surface,
         ring: controller.focus().surface,
+        target,
     }
 }
 
@@ -786,11 +807,12 @@ mod tests {
             handled: true,
             surface: Some("aether-shell-launcher"),
             ring: Surface::ControlCenter,
+            target: "shell",
         };
         assert_eq!(
             event.line(),
             "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-             focus=aether-shell-launcher ring=control-center"
+             focus=aether-shell-launcher ring=control-center target=shell"
         );
         let unowned = KeyEvent {
             evdev: 113,
@@ -799,6 +821,7 @@ mod tests {
             handled: false,
             surface: None,
             ring: Surface::Menubar,
+            target: "app",
         };
         assert!(unowned
             .line()

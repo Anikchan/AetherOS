@@ -12,6 +12,7 @@
 //! variables are process-wide.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 
@@ -190,6 +191,21 @@ fn last_marker(controller: &ShellController, prefix: &str) -> String {
         .unwrap_or_default()
 }
 
+/// Network scans and pair attempts now run on a worker; pump the controller's
+/// polling exactly like the host's one-second tick until they land.
+fn pump(controller: &ShellController) {
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !controller.network_idle() && Instant::now() < deadline {
+        controller.poll_network();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    controller.poll_network();
+    assert!(
+        controller.network_idle(),
+        "background network work did not finish within 5 s"
+    );
+}
+
 #[test]
 fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
     aether_ui::render::init().expect("software renderer platform");
@@ -315,6 +331,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
     );
     assert_eq!(controller.state().overlay, Overlay::ControlCenter);
     assert_eq!(controller.state().network_panel, NetworkPanel::Wifi);
+    pump(&controller);
     assert_eq!(
         controller.state().wifi_networks.len(),
         3,
@@ -389,6 +406,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
         "AETHER_SHELL_NET: ssid=Cafe Guest action=connect backend=wpa_supplicant password=1"
     ));
     assert!(controller.state().password_for.is_none(), "the prompt closes");
+    pump(&controller);
     // The passphrase is never in a marker.
     assert!(
         !controller
@@ -425,6 +443,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
         scans + 1,
         "the refresh action rescans"
     );
+    pump(&controller);
 
     // --- Bluetooth: same shape, discovered devices listed ----------------
     controller.open(Overlay::None);
@@ -438,6 +457,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
     );
     assert_eq!(controller.state().overlay, Overlay::ControlCenter);
     assert_eq!(controller.state().network_panel, NetworkPanel::Bluetooth);
+    pump(&controller);
     assert_eq!(controller.state().bt_devices.len(), 2);
     assert!(logged(&controller, "AETHER_SHELL_BT: action=list devices=2"));
     let _ = painter.paint(controller.ui());
@@ -448,6 +468,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
         panel_placement,
         "WH-1000XM4",
     );
+    pump(&controller);
     // No BlueZ on the test host: the pair attempt is reported, not pretended.
     assert!(
         last_marker(&controller, "AETHER_SHELL_BT: device=00:11:22:33:44:55 action=pair")
@@ -466,6 +487,7 @@ fn the_control_centre_lists_networks_and_moves_the_panel_backlight() {
         menubar_placement,
         "Bluetooth on",
     );
+    pump(&controller);
     assert!(
         controller.state().network_note.contains("No Bluetooth backend"),
         "no backend is stated honestly: {:?}",

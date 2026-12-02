@@ -102,7 +102,12 @@ pub mod render {
             &self,
         ) -> Result<Rc<dyn WindowAdapter>, slint::PlatformError> {
             let window = MinimalSoftwareWindow::new(
-                slint::platform::software_renderer::RepaintBufferType::NewBuffer,
+                // The layer host paints into a canvas it keeps between frames,
+                // so Slint may report only the rectangles it actually changed.
+                // With `NewBuffer` every draw was a full 1920x1080 repaint — the
+                // root cause of the whole-panel/tile damage and the ~130 ms
+                // hover frames (2026-12-02 owner report).
+                slint::platform::software_renderer::RepaintBufferType::ReusedBuffer,
             );
             self.windows.borrow_mut().push(window.clone());
             Ok(window)
@@ -163,6 +168,10 @@ pub mod render {
             let window = renderer.platform.window_for(ui)?;
             slint::platform::update_timers_and_animations();
             window.set_size(PhysicalSize::new(width, height));
+            // `render_rgb` returns a fresh buffer, so the whole frame must be
+            // drawn even though the window reuses its repaint buffer between
+            // frames (partial updates are what the layer host wants).
+            window.request_redraw();
             slint::platform::update_timers_and_animations();
 
             let mut buffer = vec![Rgb8Pixel::new(0, 0, 0); (width * height) as usize];

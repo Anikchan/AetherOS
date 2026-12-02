@@ -31,6 +31,14 @@ pub const ROW_HEIGHT: i32 = 28;
 /// Panel padding around the rows.
 pub const PANEL_PADDING: i32 = 4;
 
+/// Esc is the dismiss key for the context menu. The host handles it before
+/// `keys::dispatch` so it cannot close an overlay instead (the owner's "esc
+/// does not close pop up/modals"); kept pure so the routing rule has a test
+/// without booting a compositor.
+pub fn escape_dismisses_context(evdev: u32, context_open: bool) -> bool {
+    evdev == 1 && context_open
+}
+
 /// What the right click was over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ContextTarget {
@@ -422,6 +430,15 @@ mod tests {
         assert!(!menu.hover((30.0, 12.0)));
         assert!(menu.hover((20.0, 40.0)));
         assert_eq!(menu.selected(), 1);
+    }
+
+    #[test]
+    fn escape_dismisses_an_open_context_menu_before_any_overlay() {
+        // The host checks this before `keys::dispatch`; Esc must close the
+        // context menu, not an overlay underneath it (2026-12-02).
+        assert!(escape_dismisses_context(1, true));
+        assert!(!escape_dismisses_context(1, false), "nothing to dismiss");
+        assert!(!escape_dismisses_context(15, true), "Tab is not Esc");
     }
 
     #[test]

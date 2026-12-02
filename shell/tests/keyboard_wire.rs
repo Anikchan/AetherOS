@@ -17,8 +17,7 @@ use std::path::PathBuf;
 use slint::ComponentHandle;
 
 use aether_shell::config::SettingsStore;
-use aether_shell::kbdnav::Surface;
-use aether_shell::keys::{self, KeyEvent, MOD_MOD4, MOD_SHIFT};
+use aether_shell::keys::{self, KeyEvent, MOD_MOD4};
 use aether_shell::model::Overlay;
 use aether_shell::services::{Battery, Services};
 use aether_shell::{PowerMode, ShellController, ShellRoot};
@@ -75,7 +74,7 @@ fn press(controller: &ShellController, evdev: u32, modifiers: u32) -> KeyEvent {
 }
 
 #[test]
-fn keys_reach_the_shell_through_the_wire_path() {
+fn keys_reach_the_right_target_through_the_wire_path() {
     i_slint_backend_testing::init_integration_test_with_system_time();
     slint::spawn_local(async move {
         let root = temp_config_root();
@@ -91,120 +90,107 @@ fn keys_reach_the_shell_through_the_wire_path() {
             .window()
             .set_size(slint::PhysicalSize::new(1440, 900));
 
-        // Nothing typed yet: no focus ring, focus parked on the menu bar.
-        assert!(!controller.focus().visible);
-        assert_eq!(controller.focus().surface, Surface::Menubar);
-
-        // --- Tab: KEY_TAB (evdev 15) moves focus to the dock ---------------
-        let event = press(&controller, 15, 0);
-        assert_eq!(event.keysym, Some(keys::XKB_TAB));
-        assert_eq!(event.binding.as_deref(), Some("tab"));
-        assert!(event.handled, "Tab is a shell key");
-        assert_eq!(controller.focus().surface, Surface::Dock);
+        // --- no shell surface open: typing is the focused app's -------------
+        // The owner's "not able to type in terminal": Space, Enter, Tab, Esc
+        // and the arrows used to be swallowed here even with no panel open.
+        assert!(!controller.shell_owns_keyboard());
+        for (evdev, name) in [(57, "space"), (28, "enter"), (15, "tab"), (1, "escape")] {
+            let event = press(&controller, evdev, 0);
+            assert_eq!(event.binding.as_deref(), Some(name));
+            assert!(!event.handled, "{name} belongs to the focused app");
+            assert_eq!(event.target, "app", "{name} is routed to the app");
+        }
+        let event = press(&controller, 30, 0); // KEY_A
+        assert_eq!(event.binding.as_deref(), Some("a"));
+        assert!(!event.handled);
+        assert_eq!(event.target, "app");
+        assert!(event.line().contains("target=app"));
+        assert_eq!(
+            controller.state().search_query,
+            "",
+            "nothing typed into the shell"
+        );
         assert!(
-            controller.focus().visible,
-            "the focus ring is drawn after the first key"
+            !controller.focus().visible,
+            "no shell ring without a shell surface"
         );
-        assert_eq!(
-            event.ring,
-            Surface::Dock,
-            "the marker reports the new focus ring"
-        );
-        assert_eq!(
-            event.surface, None,
-            "no layer surface in this in-process path"
-        );
-        assert!(event.line().starts_with(
-            "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true focus=none ring=dock"
-        ));
 
-        // --- Right: KEY_RIGHT (evdev 106) moves inside the dock -------------
-        let items = controller.keyboard_counts()[1].1;
-        assert!(items >= 2, "the demo dock has more than one app");
-        let index = controller.focus().index;
-        let event = press(&controller, 106, 0);
-        assert!(event.handled);
-        assert_eq!(controller.focus().index, (index + 1) % items);
-
-        // --- Enter: KEY_ENTER (evdev 28) activates the focused dock app -----
-        let focused_app = {
-            let state = controller.state();
-            state.dock_apps()[controller.focus().index].clone()
-        };
-        let before = controller.state().active_app.clone();
-        let event = press(&controller, 28, 0);
-        assert_eq!(event.binding.as_deref(), Some("enter"));
-        assert!(event.handled);
-        let state = controller.state();
-        assert_eq!(
-            state.active_app, focused_app.name,
-            "Enter launches the focused app"
-        );
-        assert_ne!(state.active_app, before);
-        assert!(
-            state
-                .apps
-                .iter()
-                .any(|app| app.id == focused_app.id && app.running),
-            "activation goes through the same handler the dock click uses"
-        );
-        drop(state);
-
-        // --- Shift+Tab (evdev 15 + Shift) goes back to the menu bar ---------
-        let event = press(&controller, 15, MOD_SHIFT);
-        assert_eq!(event.keysym, Some(keys::XKB_ISO_LEFT_TAB));
-        assert_eq!(event.binding.as_deref(), Some("shift+tab"));
-        assert_eq!(controller.focus().surface, Surface::Menubar);
-
-        // --- Super+Space (evdev 57 + Mod4) opens the launcher ---------------
-        let event = press(&controller, 57, MOD_MOD4);
+        // --- the launcher owns the keyboard: text reaches its query ---------
+        let event = press(&controller, 57, MOD_MOD4); // Super+Space
         assert_eq!(event.binding.as_deref(), Some("super+space"));
         assert!(event.handled);
         assert_eq!(controller.state().overlay, Overlay::Launcher);
-        assert_eq!(
-            controller.focus().surface,
-            Surface::Launcher,
-            "opening the launcher puts the focus ring on it"
-        );
-        assert_eq!(controller.focus().index, 0);
+        assert!(controller.shell_owns_keyboard());
 
-        // --- Down/Up inside the launcher drive its selection ----------------
-        let event = press(&controller, 108, 0);
-        assert!(event.handled);
-        let selected = controller.state().search_selected;
-        assert_eq!(controller.focus().surface, Surface::Launcher);
-        assert_eq!(controller.focus().index, selected);
-        let event = press(&controller, 103, 0);
-        assert!(event.handled);
-        assert_eq!(controller.focus().index, controller.state().search_selected);
-
-        // --- Escape (evdev 1) closes the overlay ---------------------------
+        for (evdev, expected) in [(30, "a"), (48, "ab"), (57, "ab "), (14, "ab")] {
+            let event = press(&controller, evdev, 0);
+            assert!(event.handled, "the launcher field takes the key");
+            assert_eq!(event.target, "shell");
+            assert_eq!(controller.state().search_query, expected);
+        }
+        // Esc closes the launcher even though the search field has focus.
         let event = press(&controller, 1, 0);
-        assert_eq!(event.keysym, Some(keys::XKB_ESCAPE));
         assert!(event.handled);
         assert_eq!(controller.state().overlay, Overlay::None);
 
-        // --- A key the shell does not own is left to the app ----------------
-        let focus_before = controller.focus();
+        // --- the Wi-Fi password field gets the characters, not the app ------
+        press(&controller, 46, MOD_MOD4); // Super+C opens the control centre
+        assert_eq!(controller.state().overlay, Overlay::ControlCenter);
+        controller.prompt_password("Cafe Guest");
+        for letter in ["h", "u", "n", "t"] {
+            let evdev = match letter {
+                "h" => 35,
+                "u" => 22,
+                "n" => 49,
+                _ => 20, // t
+            };
+            let event = press(&controller, evdev, 0);
+            assert!(event.handled, "{letter} goes to the passphrase field");
+            assert_eq!(event.target, "shell");
+        }
+        assert_eq!(controller.state().password, "hunt");
+        // Esc closes the prompt *and* the panel; the field never eats it.
+        let event = press(&controller, 1, 0);
+        assert!(event.handled);
+        assert!(controller.state().password_for.is_none());
+        assert_eq!(controller.state().overlay, Overlay::None);
+
+        // A panel with no text field also closes on Esc.
+        press(&controller, 46, MOD_MOD4);
+        assert_eq!(controller.state().overlay, Overlay::ControlCenter);
+        let event = press(&controller, 1, 0);
+        assert!(event.handled);
+        assert_eq!(controller.state().overlay, Overlay::None);
+
+        // --- an open menu dropdown also closes on Esc -----------------------
+        controller.ui().invoke_menu_toggled(0);
+        assert!(controller.state().menu_open.is_some());
+        let event = press(&controller, 1, 0);
+        assert!(event.handled);
+        assert!(
+            controller.state().menu_open.is_none(),
+            "Esc closes the menu"
+        );
+        assert_eq!(event.target, "shell");
+
+        // --- a shell panel with no text field keeps its navigation ----------
+        controller.open(Overlay::Notifications);
+        let event = press(&controller, 15, 0);
+        assert!(event.handled, "Tab navigates inside an open panel");
+        assert_eq!(event.target, "shell");
+
+        // --- with the panel closed, the same key is the app's again ---------
+        controller.open(Overlay::None);
+        let event = press(&controller, 15, 0);
+        assert!(!event.handled);
+        assert_eq!(event.target, "app");
+
+        // --- a key the shell does not own is always forwarded --------------
         let event = press(&controller, 113, 0); // KEY_MUTE
         assert_eq!(event.keysym, None);
         assert_eq!(event.binding, None);
-        assert!(
-            !event.handled,
-            "the compositor passes unowned keys to the focused window"
-        );
-        assert_eq!(controller.focus(), focus_before);
+        assert!(!event.handled);
         assert!(event.line().contains("handled=false"));
-
-        // --- Shift+A is a modifier, not a shell action ---------------------
-        let event = press(&controller, 30, MOD_SHIFT);
-        assert_eq!(
-            event.keysym,
-            Some(0x0041),
-            "Shift+A produces the 'A' keysym"
-        );
-        assert_eq!(event.binding.as_deref(), Some("a"));
-        assert!(!event.handled, "plain typing never reaches the shell");
 
         let _ = std::fs::remove_dir_all(root);
         slint::quit_event_loop().unwrap();

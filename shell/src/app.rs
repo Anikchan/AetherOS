@@ -8,6 +8,7 @@
 use chrono::Timelike;
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::mpsc;
 use std::time::Instant;
 
 use crate::IconKind;
@@ -21,16 +22,20 @@ use crate::desktop;
 use crate::effects::{self, EffectSettings};
 use crate::features::FeaturesPage;
 use crate::kbdnav::{self, Focus, Surface, Tray};
-use crate::model::{self, NetworkPanel, Notification, Overlay, PowerMode, SearchKind, ShellState, Window};
+use crate::model::{
+    self, NetworkPanel, Notification, Overlay, PowerMode, SearchKind, ShellState, Window,
+};
 use crate::network;
-use crate::nohang::{self, DialogAction, DialogEvent, HangEvent, NoHangDialog, StartLedger, StartOutcome};
+use crate::nohang::{
+    self, DialogAction, DialogEvent, HangEvent, NoHangDialog, StartLedger, StartOutcome,
+};
 use crate::services::{Battery, Services};
 use crate::spawn;
-use aether_ui::theme::Tier;
 use crate::{
-    AppEntry, MenuEntry, MenuGroup, NetworkEntry, NotificationEntry, SearchResultEntry,
-    SettingsCategoryEntry, SettingsRowEntry, ShellRoot, WindowEntry,
+    AppEntry, FeatureRowEntry, MenuEntry, MenuGroup, NetworkEntry, NotificationEntry,
+    SearchResultEntry, SettingsCategoryEntry, SettingsRowEntry, ShellRoot, WindowEntry,
 };
+use aether_ui::theme::Tier;
 
 /// Menu bar menus: the AetherOS menu plus the app menus (F1 SHL-01).
 ///
@@ -155,7 +160,68 @@ pub struct ShellController {
     nohang: RefCell<NoHangDialog>,
     /// G-NH2: consecutive starts / safe mode, persisted across restarts.
     startup: RefCell<StartLedger>,
+    /// Last model pushes, so `sync` does not replace an unchanged `VecModel`:
+    /// a fresh model makes every repeat/view bound to it repaint, which turned
+    /// a one-character edit into a whole-panel frame (2026-12-02).
+    models: RefCell<SyncModels>,
+    /// Wi-Fi/Bluetooth work runs on worker threads; the results arrive here and
+    /// are applied by `tick`/`poll_network`, never inside a paint.
+    net: RefCell<NetworkJobs>,
+    /// Launcher starts run on a worker thread; the completion line arrives here.
+    spawn_reports: RefCell<mpsc::Receiver<String>>,
+    spawn_report_tx: mpsc::Sender<String>,
     pub log: RefCell<Vec<String>>,
+}
+
+/// One completed background network operation.
+enum NetworkJob {
+    Wifi(network::WifiSnapshot),
+    Bluetooth(network::BtSnapshot),
+    /// `ip link set <iface> up|down` (the image has no NetworkManager).
+    Radio(bool, Result<String, String>),
+    /// `bluetoothctl pair <mac>`.
+    Pair(String, Result<(), String>),
+}
+
+struct NetworkJobs {
+    tx: mpsc::Sender<NetworkJob>,
+    rx: mpsc::Receiver<NetworkJob>,
+    /// A Wi-Fi/Bluetooth list scan is running (one at a time).
+    scan_in_flight: bool,
+    /// Radio/pair operations still running.
+    pending: usize,
+}
+
+/// The last `Vec` pushed for each model property of [`ShellRoot`].
+#[derive(Debug, Default)]
+struct SyncModels {
+    /// Source menu table, not the generated one: its `ModelRc` fields compare
+    /// by identity, so the generated value never compares equal.
+    menus: Vec<model::Menu>,
+    apps: Vec<AppEntry>,
+    notifications: Vec<NotificationEntry>,
+    windows: Vec<WindowEntry>,
+    results: Vec<SearchResultEntry>,
+    networks: Vec<NetworkEntry>,
+    settings_categories: Vec<SettingsCategoryEntry>,
+    settings_rows: Vec<SettingsRowEntry>,
+    feature_rows: Vec<FeatureRowEntry>,
+}
+
+/// Push a model only when its data changed: Slint repaints every view bound to
+/// a `VecModel` when the model object is replaced, even when the contents are
+/// identical, and `sync` runs after every key and click.
+fn set_model<T: Clone + PartialEq + 'static>(
+    cache: &mut Vec<T>,
+    next: Vec<T>,
+    set: impl FnOnce(ModelRc<T>),
+) {
+    if *cache == next {
+        return;
+    }
+    *cache = next.clone();
+    let model: ModelRc<T> = ModelRc::new(VecModel::from(next));
+    set(model);
 }
 
 impl ShellController {
@@ -179,6 +245,8 @@ impl ShellController {
         // G-NH2: read-only here; `--start-begin` owns the counting so a render
         // or `--status` never looks like a shell start.
         let startup = StartLedger::load(&StartLedger::path(&store));
+        let (net_tx, net_rx) = mpsc::channel();
+        let (spawn_report_tx, spawn_rx) = mpsc::channel();
         let controller = Rc::new(ShellController {
             state: RefCell::new(state),
             ui,
@@ -194,6 +262,15 @@ impl ShellController {
             focus_return: RefCell::new(kbdnav::FocusReturn::new()),
             nohang: RefCell::new(NoHangDialog::with_default_grace()),
             startup: RefCell::new(startup),
+            models: RefCell::new(SyncModels::default()),
+            net: RefCell::new(NetworkJobs {
+                tx: net_tx,
+                rx: net_rx,
+                scan_in_flight: false,
+                pending: 0,
+            }),
+            spawn_reports: RefCell::new(spawn_rx),
+            spawn_report_tx,
             log: RefCell::new(Vec::new()),
         });
         controller.load_settings();
@@ -217,8 +294,11 @@ impl ShellController {
             let mut state = controller.state.borrow_mut();
             state.notifications = demo_notifications();
             state.windows = demo_windows();
-            let open_apps: Vec<String> =
-                state.windows.iter().map(|window| window.app.clone()).collect();
+            let open_apps: Vec<String> = state
+                .windows
+                .iter()
+                .map(|window| window.app.clone())
+                .collect();
             for app in state.apps.iter_mut() {
                 if open_apps.contains(&app.id) {
                     app.running = true;
@@ -465,7 +545,8 @@ impl ShellController {
                 }
             });
         }
-        self.ui.on_notification_dismissed(on(Self::dismiss_notification));
+        self.ui
+            .on_notification_dismissed(on(Self::dismiss_notification));
         {
             let weak = Rc::downgrade(self);
             self.ui.on_notifications_cleared(move || {
@@ -628,8 +709,7 @@ impl ShellController {
             let effects = self.effects.borrow();
             let effective = nohang::resolve_tier(self.safe_mode(), effects.effective());
             self.ui.set_tier(effects::to_slint(effective));
-            self.ui
-                .set_effects_tier(effective.as_str().into());
+            self.ui.set_effects_tier(effective.as_str().into());
             self.ui.set_effects_note(effects.subtitle().into());
         }
         // F1 SHL-18: text scaling and reduce motion reach every widget through
@@ -698,8 +778,14 @@ impl ShellController {
         self.ui.set_lock_error(state.lock_error.clone().into());
         self.ui.set_unlocking(state.unlocking);
 
-        self.ui
-            .set_menus(ModelRc::new(VecModel::from(menus_for())));
+        {
+            let menus = model::menus();
+            let mut models = self.models.borrow_mut();
+            if models.menus != menus {
+                models.menus = menus;
+                self.ui.set_menus(ModelRc::new(VecModel::from(menus_for())));
+            }
+        }
 
         let apps: Vec<AppEntry> = state
             .dock_apps()
@@ -714,7 +800,10 @@ impl ShellController {
                 badge: app.badge as i32,
             })
             .collect();
-        self.ui.set_apps(ModelRc::new(VecModel::from(apps)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.apps, apps, |model| self.ui.set_apps(model));
+        }
 
         let notifications: Vec<NotificationEntry> = state
             .visible_notifications()
@@ -729,8 +818,12 @@ impl ShellController {
                 unread: notification.unread,
             })
             .collect();
-        self.ui
-            .set_notifications(ModelRc::new(VecModel::from(notifications)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.notifications, notifications, |model| {
+                self.ui.set_notifications(model)
+            });
+        }
 
         let windows: Vec<WindowEntry> = state
             .windows
@@ -743,7 +836,12 @@ impl ShellController {
                 workspace: window.workspace as i32,
             })
             .collect();
-        self.ui.set_windows(ModelRc::new(VecModel::from(windows)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.windows, windows, |model| {
+                self.ui.set_windows(model)
+            });
+        }
 
         let results: Vec<SearchResultEntry> = state
             .search_results
@@ -756,7 +854,12 @@ impl ShellController {
                 kind: hit.kind.label().into(),
             })
             .collect();
-        self.ui.set_results(ModelRc::new(VecModel::from(results)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.results, results, |model| {
+                self.ui.set_results(model)
+            });
+        }
 
         // Control centre network list (2026-12-01 owner report): the SSIDs or
         // devices of the section the tray item opened, plus the honest state
@@ -789,9 +892,13 @@ impl ShellController {
                     .collect(),
                 NetworkPanel::None => Vec::new(),
             };
-            self.ui.set_networks(ModelRc::new(VecModel::from(entries)));
-            self.ui
-                .set_network_kind(state.network_panel.label().into());
+            {
+                let mut models = self.models.borrow_mut();
+                set_model(&mut models.networks, entries, |model| {
+                    self.ui.set_networks(model)
+                });
+            }
+            self.ui.set_network_kind(state.network_panel.label().into());
             self.ui.set_network_title(
                 match state.network_panel {
                     NetworkPanel::Wifi => "Wi-Fi networks",
@@ -800,14 +907,11 @@ impl ShellController {
                 }
                 .into(),
             );
-            self.ui
-                .set_network_state(state.wifi_state.clone().into());
-            self.ui
-                .set_network_note(state.network_note.clone().into());
+            self.ui.set_network_state(state.wifi_state.clone().into());
+            self.ui.set_network_note(state.network_note.clone().into());
             self.ui
                 .set_password_for(state.password_for.clone().unwrap_or_default().into());
-            self.ui
-                .set_network_password(state.password.clone().into());
+            self.ui.set_network_password(state.password.clone().into());
         }
 
         let categories: Vec<SettingsCategoryEntry> = Category::ALL
@@ -818,8 +922,12 @@ impl ShellController {
                 icon: category.icon(),
             })
             .collect();
-        self.ui
-            .set_settings_categories(ModelRc::new(VecModel::from(categories)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.settings_categories, categories, |model| {
+                self.ui.set_settings_categories(model)
+            });
+        }
 
         let rows: Vec<SettingsRowEntry> = state
             .settings_rows
@@ -833,8 +941,12 @@ impl ShellController {
                 on: row.on,
             })
             .collect();
-        self.ui
-            .set_settings_rows(ModelRc::new(VecModel::from(rows)));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.settings_rows, rows, |model| {
+                self.ui.set_settings_rows(model)
+            });
+        }
         self.sync_features();
     }
 
@@ -876,6 +988,31 @@ impl ShellController {
         let Some(exec) = exec else {
             return;
         };
+        // The real process spawner forks/execs and talks to the freezer socket;
+        // both belong off the paint thread. Tests record synchronously.
+        let deferred = self.spawner.borrow().defers();
+        if deferred {
+            let id = id.to_string();
+            let argv = spawn::launch_argv(&id, &exec).0;
+            self.log.borrow_mut().push(format!(
+                "AETHER_SHELL_SPAWN: id={id} state=started argv={}",
+                argv.join(" ")
+            ));
+            let tx = self.spawn_report_tx.clone();
+            std::thread::spawn(move || {
+                let (argv, source, outcome) = spawn::launch(&id, &exec, &spawn::ProcessSpawner);
+                let line = match outcome {
+                    Ok(()) => format!(
+                        "spawned {id} source={} argv={}",
+                        source.as_str(),
+                        argv.join(" ")
+                    ),
+                    Err(error) => format!("spawn {id} failed: {error}"),
+                };
+                let _ = tx.send(line);
+            });
+            return;
+        }
         // P4 launch path: registry ids start with `<exec> --launch <id>`, which
         // every app's `handle_launch_arg` handshake expects; anything the
         // registry does not own keeps its `.desktop` Exec line.
@@ -890,6 +1027,15 @@ impl ShellController {
                 argv.join(" ")
             )),
             Err(error) => log.push(format!("spawn {id} failed: {error}")),
+        }
+    }
+
+    /// Push launcher-start completions logged by the worker thread.
+    fn poll_spawn_reports(&self) {
+        loop {
+            let line = self.spawn_reports.borrow().try_recv().ok();
+            let Some(line) = line else { break };
+            self.log.borrow_mut().push(line);
         }
     }
 
@@ -979,7 +1125,9 @@ impl ShellController {
     fn menu_chosen(&self, menu: usize, index: usize) {
         let menus = model::menus();
         let Some(group) = menus.get(menu) else { return };
-        let Some(item) = group.items.get(index) else { return };
+        let Some(item) = group.items.get(index) else {
+            return;
+        };
         if item.label.is_empty() || !item.enabled {
             return;
         }
@@ -1065,8 +1213,12 @@ impl ShellController {
             // Copy/Paste/Undo and the window geometry rows are app-side or
             // compositor-side: the shell publishes the request and closes the
             // menu (the owner report asked for a visible response, not a lie).
-            MenuAction::Copy | MenuAction::Paste | MenuAction::Undo
-            | MenuAction::ToggleFullscreen | MenuAction::Minimize | MenuAction::Maximize
+            MenuAction::Copy
+            | MenuAction::Paste
+            | MenuAction::Undo
+            | MenuAction::ToggleFullscreen
+            | MenuAction::Minimize
+            | MenuAction::Maximize
             | MenuAction::Log => {}
         }
     }
@@ -1105,7 +1257,9 @@ impl ShellController {
                 }
             }
             SearchKind::Calculation => {
-                self.log.borrow_mut().push(format!("calculation {}", hit.title));
+                self.log
+                    .borrow_mut()
+                    .push(format!("calculation {}", hit.title));
             }
             SearchKind::File => {}
         }
@@ -1116,10 +1270,9 @@ impl ShellController {
         if id == "focus" {
             // Focus is a real setting: persist the toggle and keep the parsed
             // schedule (the shell falls back to "until 18:00" without one).
-            let _ = self.store.save(
-                "notifications.focus-enabled",
-                toml::Value::Boolean(value),
-            );
+            let _ = self
+                .store
+                .save("notifications.focus-enabled", toml::Value::Boolean(value));
             let start = self
                 .store
                 .load("notifications.focus-start")
@@ -1162,16 +1315,15 @@ impl ShellController {
                 // No NetworkManager on this image: `nmcli radio wifi` cannot
                 // work, so the actual radio switch is `ip link`.
                 if service_id == "wifi" {
-                    let line = match network::set_radio(value) {
-                        Ok(iface) => format!(
-                            "AETHER_SHELL_NET: action=radio iface={iface} enabled={}",
-                            value as u8
-                        ),
-                        Err(error) => format!(
-                            "AETHER_SHELL_NET: action=radio result=unavailable reason={error}"
-                        ),
-                    };
-                    self.log.borrow_mut().push(line);
+                    // `ip link` can block for its `LIST_TIMEOUT`; run it off the
+                    // paint thread and log the result when it lands.
+                    self.log.borrow_mut().push(format!(
+                        "AETHER_SHELL_NET: action=radio state=started enabled={}",
+                        value as u8
+                    ));
+                    self.spawn_network_job(move || {
+                        NetworkJob::Radio(value, network::set_radio(value))
+                    });
                 }
             }
         }
@@ -1182,10 +1334,9 @@ impl ShellController {
         self.state.borrow_mut().set_volume(value);
         let volume = self.state.borrow().volume;
         let _ = self.services.borrow_mut().set_volume(volume);
-        let _ = self.store.save(
-            "sound.output-volume",
-            toml::Value::Float(volume as f64),
-        );
+        let _ = self
+            .store
+            .save("sound.output-volume", toml::Value::Float(volume as f64));
         self.sync();
     }
 
@@ -1205,7 +1356,10 @@ impl ShellController {
                     // slider disabled instead of pretending it moved.
                     self.state.borrow_mut().brightness_available = false;
                     self.state.borrow_mut().brightness = value;
-                    line = format!("AETHER_SHELL_BRIGHTNESS: value={} result=failed", (value * 100.0) as u32);
+                    line = format!(
+                        "AETHER_SHELL_BRIGHTNESS: value={} result=failed",
+                        (value * 100.0) as u32
+                    );
                     self.log.borrow_mut().push(format!("brightness: {error}"));
                 }
             }
@@ -1222,10 +1376,9 @@ impl ShellController {
             };
         }
         let brightness = self.state.borrow().brightness;
-        let _ = self.store.save(
-            "display.brightness",
-            toml::Value::Float(brightness as f64),
-        );
+        let _ = self
+            .store
+            .save("display.brightness", toml::Value::Float(brightness as f64));
         self.log.borrow_mut().push(std::mem::take(&mut line));
         self.sync();
     }
@@ -1264,42 +1417,157 @@ impl ShellController {
     // ------------------------------------------------------------- networks ---
 
     /// Re-scan the section the panel is showing and publish its honest state.
+    ///
+    /// The scan runs on a worker thread: `wifi_snapshot` can block in
+    /// `iw dev <iface> scan` for up to `SCAN_TIMEOUT` (2.5 s), which used to run
+    /// on the UI thread and freeze the shell on the click (2026-12-02 owner
+    /// report: "clicking any icon … makes the system stuck for a second").
     fn refresh_network(&self) {
         let panel = self.state.borrow().network_panel;
-        match panel {
-            NetworkPanel::None => return,
-            NetworkPanel::Wifi => {
-                let snapshot = network::wifi_snapshot();
-                {
-                    let mut state = self.state.borrow_mut();
-                    state.wifi_state = snapshot.state.clone();
-                    state.wifi_connected = snapshot.connected.clone();
-                    state.wifi_networks = snapshot.networks.clone();
-                    state.network_note = snapshot.note.clone();
-                }
-                self.log.borrow_mut().push(format!(
-                    "AETHER_SHELL_NET: action=scan section=wifi networks={} state={:?} backend={} note={:?}",
-                    snapshot.networks.len(),
-                    snapshot.state,
-                    snapshot.backend.name(),
-                    snapshot.note
-                ));
+        if panel == NetworkPanel::None {
+            return;
+        }
+        {
+            let mut net = self.net.borrow_mut();
+            if net.scan_in_flight {
+                return;
             }
-            NetworkPanel::Bluetooth => {
-                let snapshot = network::bluetooth_snapshot();
-                {
-                    let mut state = self.state.borrow_mut();
-                    state.bt_devices = snapshot.devices.clone();
-                    state.network_note = snapshot.note.clone();
+            net.scan_in_flight = true;
+        }
+        let section = match panel {
+            NetworkPanel::Wifi => "wifi",
+            NetworkPanel::Bluetooth => "bluetooth",
+            NetworkPanel::None => return,
+        };
+        // Never leave the panel blank while the worker runs.
+        self.state.borrow_mut().network_note = "Scanning…".to_string();
+        self.log.borrow_mut().push(format!(
+            "AETHER_SHELL_NET: action=scan state=started section={section}"
+        ));
+        self.sync();
+        self.spawn_network_job(move || match panel {
+            NetworkPanel::Wifi => NetworkJob::Wifi(network::wifi_snapshot()),
+            NetworkPanel::Bluetooth => NetworkJob::Bluetooth(network::bluetooth_snapshot()),
+            NetworkPanel::None => NetworkJob::Wifi(network::wifi_snapshot()),
+        });
+    }
+
+    /// Run `job` on a worker and deliver its result to [`Self::poll_network`].
+    fn spawn_network_job(&self, job: impl FnOnce() -> NetworkJob + Send + 'static) {
+        let tx = self.net.borrow().tx.clone();
+        self.net.borrow_mut().pending += 1;
+        std::thread::spawn(move || {
+            let _ = tx.send(job());
+        });
+    }
+
+    /// Apply finished background network work. Called from `tick` (the host's
+    /// one-second timer) and directly by tests through [`Self::poll_network`].
+    pub fn poll_network(&self) {
+        let mut applied = false;
+        let mut rescan = false;
+        loop {
+            let job = self.net.borrow().rx.try_recv().ok();
+            let Some(job) = job else { break };
+            applied = true;
+            {
+                let mut net = self.net.borrow_mut();
+                net.pending = net.pending.saturating_sub(1);
+            }
+            match job {
+                NetworkJob::Wifi(snapshot) => {
+                    self.net.borrow_mut().scan_in_flight = false;
+                    if self.state.borrow().network_panel == NetworkPanel::Wifi {
+                        {
+                            let mut state = self.state.borrow_mut();
+                            state.wifi_state = snapshot.state.clone();
+                            state.wifi_connected = snapshot.connected.clone();
+                            state.wifi_networks = snapshot.networks.clone();
+                            state.network_note = snapshot.note.clone();
+                        }
+                        self.log.borrow_mut().push(format!(
+                            "AETHER_SHELL_NET: action=scan section=wifi networks={} state={:?} backend={} note={:?}",
+                            snapshot.networks.len(),
+                            snapshot.state,
+                            snapshot.backend.name(),
+                            snapshot.note
+                        ));
+                    } else {
+                        // The panel switched while the worker ran: the list is
+                        // still useful, but do not overwrite the other section.
+                        rescan = true;
+                    }
                 }
-                self.log.borrow_mut().push(format!(
-                    "AETHER_SHELL_BT: action=list devices={} backend={} note={:?}",
-                    snapshot.devices.len(),
-                    if snapshot.available { "bluetoothctl" } else { "none" },
-                    snapshot.note
-                ));
+                NetworkJob::Bluetooth(snapshot) => {
+                    self.net.borrow_mut().scan_in_flight = false;
+                    if self.state.borrow().network_panel == NetworkPanel::Bluetooth {
+                        {
+                            let mut state = self.state.borrow_mut();
+                            state.bt_devices = snapshot.devices.clone();
+                            state.network_note = snapshot.note.clone();
+                        }
+                        self.log.borrow_mut().push(format!(
+                            "AETHER_SHELL_BT: action=list devices={} backend={} note={:?}",
+                            snapshot.devices.len(),
+                            if snapshot.available {
+                                "bluetoothctl"
+                            } else {
+                                "none"
+                            },
+                            snapshot.note
+                        ));
+                    } else {
+                        rescan = true;
+                    }
+                }
+                NetworkJob::Radio(enabled, result) => {
+                    let line = match result {
+                        Ok(iface) => format!(
+                            "AETHER_SHELL_NET: action=radio iface={iface} enabled={}",
+                            enabled as u8
+                        ),
+                        Err(error) => format!(
+                            "AETHER_SHELL_NET: action=radio result=unavailable reason={error}"
+                        ),
+                    };
+                    self.log.borrow_mut().push(line);
+                }
+                NetworkJob::Pair(id, result) => {
+                    let line = match result {
+                        Ok(()) => format!("AETHER_SHELL_BT: device={id} action=pair result=ok"),
+                        Err(error) => format!(
+                            "AETHER_SHELL_BT: device={id} action=pair result=failed reason={error}"
+                        ),
+                    };
+                    self.log.borrow_mut().push(line);
+                }
             }
         }
+        if applied {
+            self.sync();
+        }
+        if rescan {
+            self.refresh_network();
+        }
+    }
+
+    /// True when no background network work is running (test pump).
+    pub fn network_idle(&self) -> bool {
+        let net = self.net.borrow();
+        !net.scan_in_flight && net.pending == 0
+    }
+
+    /// Ask for the passphrase of `ssid` in the control centre (also used by the
+    /// keyboard-routing tests to put the field in the exact live state).
+    pub fn prompt_password(&self, ssid: &str) {
+        {
+            let mut state = self.state.borrow_mut();
+            state.password_for = Some(ssid.to_string());
+            state.password.clear();
+        }
+        self.log
+            .borrow_mut()
+            .push(format!("AETHER_SHELL_NET: ssid={ssid} action=password"));
         self.sync();
     }
 
@@ -1326,30 +1594,19 @@ impl ShellController {
                     .map(|network| network.secure)
                     .unwrap_or(false);
                 if secure && network::wifi_backend().can_connect() {
-                    let mut state = self.state.borrow_mut();
-                    state.password_for = Some(id.to_string());
-                    state.password.clear();
-                    self.log
-                        .borrow_mut()
-                        .push(format!("AETHER_SHELL_NET: ssid={id} action=password"));
-                    drop(state);
-                    self.sync();
+                    self.prompt_password(id);
                     return;
                 }
                 self.connect_network(id, None);
             }
             NetworkPanel::Bluetooth => {
-                let result = network::pair_device(id);
-                match result {
-                    Ok(()) => self
-                        .log
-                        .borrow_mut()
-                        .push(format!("AETHER_SHELL_BT: device={id} action=pair result=ok")),
-                    Err(error) => self
-                        .log
-                        .borrow_mut()
-                        .push(format!("AETHER_SHELL_BT: device={id} action=pair result=failed reason={error}")),
-                }
+                let mac = id.to_string();
+                self.log.borrow_mut().push(format!(
+                    "AETHER_SHELL_BT: device={mac} action=pair state=started"
+                ));
+                self.spawn_network_job(move || {
+                    NetworkJob::Pair(mac.clone(), network::pair_device(&mac))
+                });
                 self.sync();
             }
             NetworkPanel::None => {}
@@ -1371,11 +1628,7 @@ impl ShellController {
 
     fn connect_network(&self, ssid: &str, password: Option<&str>) {
         let backend = network::wifi_backend();
-        let result = network::connect(
-            self.store.root(),
-            ssid,
-            password.unwrap_or(""),
-        );
+        let result = network::connect(self.store.root(), ssid, password.unwrap_or(""));
         let line = match result {
             Ok(backend) => format!(
                 "AETHER_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=started",
@@ -1489,7 +1742,9 @@ impl ShellController {
             // Spotlight lists the registry before anything is typed, and Enter
             // opens the first row (2026-12-01 owner report: "When spotlight
             // opens, all available apps also to be shown at least a few rows.").
-            self.state.borrow_mut().set_search_query("", config::SETTINGS);
+            self.state
+                .borrow_mut()
+                .set_search_query("", config::SETTINGS);
         }
         if after == Overlay::ControlCenter && after != before {
             // The slider must show the panel's real level the moment the panel
@@ -1606,8 +1861,12 @@ impl ShellController {
 
     fn sync_features(&self) {
         let page = self.features.borrow();
-        self.ui
-            .set_feature_rows(ModelRc::new(VecModel::from(page.rows())));
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.feature_rows, page.rows(), |model| {
+                self.ui.set_feature_rows(model)
+            });
+        }
         self.ui.set_feature_budget(page.budget_label().into());
         self.ui.set_feature_usage(page.usage_label().into());
         self.ui.set_feature_message(page.message().into());
@@ -1649,11 +1908,7 @@ impl ShellController {
 
     /// `AETHER_COMPOSITOR_EFFECT_TIER=<tier>` for the session environment.
     pub fn effect_env_line(&self) -> String {
-        format!(
-            "{}={}",
-            effects::ENV_TIER,
-            self.effect_tier().as_str()
-        )
+        format!("{}={}", effects::ENV_TIER, self.effect_tier().as_str())
     }
 
     // ---------------------------------------------------------------- nohang ---
@@ -1769,9 +2024,7 @@ impl ShellController {
     fn persist_startup(&self) {
         let ledger = self.startup.borrow();
         if let Err(error) = ledger.save(&StartLedger::path(&self.store)) {
-            self.log
-                .borrow_mut()
-                .push(format!("nohang: {error}"));
+            self.log.borrow_mut().push(format!("nohang: {error}"));
         }
     }
 
@@ -1847,10 +2100,9 @@ impl ShellController {
                     .and_then(|text| values.iter().position(|value| *value == text))
                     .map(|index| (index + 1) % values.len())
                     .unwrap_or(0);
-                let _ = self.store.save(
-                    key,
-                    toml::Value::String(values[index].to_string()),
-                );
+                let _ = self
+                    .store
+                    .save(key, toml::Value::String(values[index].to_string()));
                 if key == "power.power-mode" {
                     self.apply_power_mode(values[index]);
                 }
@@ -1913,6 +2165,10 @@ impl ShellController {
 
     /// Update the clock and date (called on a one-minute timer by the binary).
     pub fn tick(&self, now: &chrono::DateTime<chrono::Local>) {
+        // Background work lands here, never on the paint path: network scans
+        // (2.5 s `iw scan`) and launcher starts.
+        self.poll_network();
+        self.poll_spawn_reports();
         let minute = (now.hour() * 60 + now.minute()) as u16;
         let focus_changed = {
             let mut state = self.state.borrow_mut();
@@ -2087,9 +2343,15 @@ impl ShellController {
                     true
                 }
                 "escape" | "esc" => {
-                    let mut state = self.state.borrow_mut();
-                    state.password_for = None;
-                    state.password.clear();
+                    // Esc closes the passphrase prompt *and* the panel: the
+                    // field must never eat the dismiss key (2026-12-02 owner
+                    // report: "esc does not close pop up/modals").
+                    {
+                        let mut state = self.state.borrow_mut();
+                        state.password_for = None;
+                        state.password.clear();
+                    }
+                    self.request_overlay(Overlay::None);
                     true
                 }
                 "space" => {
@@ -2110,9 +2372,7 @@ impl ShellController {
         // Typing in the start menu's search field filters the registry.
         if self.state.borrow().overlay == Overlay::Launcher {
             if key == "backspace" {
-                self.state
-                    .borrow_mut()
-                    .backspace_search(config::SETTINGS);
+                self.state.borrow_mut().backspace_search(config::SETTINGS);
                 self.sync();
                 return true;
             }
@@ -2122,9 +2382,7 @@ impl ShellController {
                 } else {
                     key.clone()
                 };
-                self.state
-                    .borrow_mut()
-                    .type_search(&text, config::SETTINGS);
+                self.state.borrow_mut().type_search(&text, config::SETTINGS);
                 self.sync();
                 return true;
             }
@@ -2208,6 +2466,17 @@ impl ShellController {
     /// The current keyboard focus (tests and the host log).
     pub fn focus(&self) -> Focus {
         *self.keyboard.borrow()
+    }
+
+    /// True while a shell surface owns the keyboard (a panel, the launcher, the
+    /// lock screen or an open dropdown). `keys::dispatch` uses this to decide
+    /// whether a key is the shell's or the focused toplevel's: with no shell
+    /// surface open, Space/Enter/Tab/Esc belong to the app (2026-12-02 owner
+    /// report: typing in the terminal did not work because the shell swallowed
+    /// those keys).
+    pub fn shell_owns_keyboard(&self) -> bool {
+        let state = self.state.borrow();
+        state.overlay != Overlay::None || state.menu_open.is_some()
     }
 
     /// `--a11y-status` keyboard section: one line per surface.
@@ -2436,7 +2705,9 @@ mod tests {
         assert_eq!(menus[0].title, "AetherOS");
         assert_eq!(menus[0].items.row_data(0).unwrap().label, "About AetherOS");
         let edit = menus.iter().find(|group| group.title == "Edit").unwrap();
-        assert!((0..edit.items.row_count()).any(|i| edit.items.row_data(i).unwrap().label == "Copy"));
+        assert!(
+            (0..edit.items.row_count()).any(|i| edit.items.row_data(i).unwrap().label == "Copy")
+        );
         assert!(menus.len() >= 5);
     }
 

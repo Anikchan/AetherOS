@@ -500,6 +500,9 @@ export component SearchField inherits Rectangle {
     in property <string> placeholder: "Search";
     callback edited(string);
     callback accepted();
+    // Esc is the dismiss key, never the field's: reject it so the panel that
+    // owns the field sees it too (2026-12-02 owner report).
+    callback escaped();
 
     // The shell focuses the field when an overlay opens (`Launcher.init`); the
     // shell routes the typed characters into the query through its controller.
@@ -531,6 +534,13 @@ export component SearchField inherits Rectangle {
             single-line: true;
             edited => { root.edited(self.text); }
             accepted => { root.accepted(); }
+            key-pressed(event) => {
+                if (event.text == "\u{1b}") {
+                    root.escaped();
+                    return reject;
+                }
+                return accept;
+            }
         }
     }
 }

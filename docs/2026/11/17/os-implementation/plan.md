@@ -662,3 +662,36 @@ Terminal opened but no typing happened."* · *"Right click does not work."*
 - **Needs the Dell**: physical keyboard typing after the launcher closes, and
   two-finger-tap right clicks on the desktop/dock/window with the menu at the
   pointer. Evidence: `docs/2026/12/01/results/typing-and-right-click.md`.
+
+### Typing routing, Esc, panel damage, launch freeze, async scans (2026-12-02, developer session)
+
+Owner reports: *"UI lags, mouse lags, … a flash comes up at the bottom and then
+the mouse gets stuck for a minute."* · *"not able to type in terminal"* ·
+*"Clicking any icon … make the system stuck for a second."* · *"wifi passwords
+are not typing"* · *"esc key does not close pop up/ modals."*
+
+- **Typing**: `keys::dispatch` now routes on `shell_owns_keyboard()` (an overlay
+  or dropdown is open). With no shell surface, Space/Enter/Tab/Esc/arrows and
+  letters are `handled=false, target=app`; with a panel/field open they reach the
+  launcher query or the Wi-Fi passphrase. `AETHER_SHELL_KEY` gained `target=`.
+- **Esc**: closes launcher, control centre (with or without the passphrase
+  prompt), menu dropdown, context menu, notifications/overview/settings; the
+  lock screen stays locked. `SearchField` rejects Esc and bubbles `escaped`.
+- **Damage**: `RepaintBufferType::ReusedBuffer` (was `NewBuffer`, which made
+  every frame 2,073,600 px) + a model cache in `sync` (unchanged `VecModel`s are
+  no longer replaced). A quick-tile hover now damages 9,600 px (150×64), not the
+  357,680-px control-centre surface; a redundant sync paints 0 px.
+- **Flash at the bottom**: the dock was rebuilt/repaited on every sync (new
+  `apps` model + full-canvas frames); no dock unmap/remap and no wallpaper
+  repaint after boot. The dock is now untouched by typing/hover.
+- **Launch freeze**: only `ProcessSpawner` defers; `Command::spawn` + freezer
+  socket run on a worker, `AETHER_SHELL_SPAWN: id=… state=started` precedes it.
+- **Network scans**: `wifi_snapshot`/`bluetooth_snapshot`, `ip link` radio and
+  `bluetoothctl pair` run on workers; `tick` applies results. Markers carry
+  `state=started` before the existing completion line.
+- **Evidence**: `docs/2026/12/02/results/typing-esc-and-panel-damage.md`.
+  `cargo test -p aether-shell` all suites green (lib 184, new `damage`,
+  updated `keyboard_wire`/`control_center`/`handshake`/`layer_pixels`),
+  `cargo build -p aether-shell`, `cargo test -p aether-ui`,
+  `cargo check --workspace` green. Device confirmation (real keys, launch timing,
+  dock damage greps) still needs the Dell.

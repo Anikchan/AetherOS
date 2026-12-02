@@ -284,6 +284,14 @@ impl LayerPainter {
     }
 }
 
+/// `AETHER_SHELL_DAMAGE: surface=<name> rects=<n> px=<area>` — the region one
+/// surface commit repainted, for the device journal. The host emits it at most
+/// once per second per surface (a 60 Hz hover would otherwise flood the log)
+/// and always on the first paint.
+pub fn damage_line(name: &str, rects: u32, px: i64) -> String {
+    format!("AETHER_SHELL_DAMAGE: surface={name} rects={rects} px={px}")
+}
+
 /// One wallpaper pixel (RGB) at `(x, y)` of a `width × height` frame.
 ///
 /// Mirrors `Wallpaper` in `shell/ui/surfaces.slint`: the 155° base gradient plus
@@ -390,6 +398,18 @@ mod tests {
         assert_ne!(
             wallpaper_pixel(0, 0, w, h),
             wallpaper_pixel(w - 1, h - 1, w, h)
+        );
+    }
+
+    #[test]
+    fn the_damage_marker_is_the_journal_contract() {
+        assert_eq!(
+            damage_line("control-center", 1, 9600),
+            "AETHER_SHELL_DAMAGE: surface=control-center rects=1 px=9600"
+        );
+        assert_eq!(
+            damage_line("launcher", 2, 32776),
+            "AETHER_SHELL_DAMAGE: surface=launcher rects=2 px=32776"
         );
     }
 

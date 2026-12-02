@@ -99,6 +99,8 @@ struct Slot {
     paints: u64,
     /// Milliseconds of the last paint of this surface.
     last_paint_ms: f64,
+    /// Last time this surface published `AETHER_SHELL_DAMAGE` (rate limit).
+    last_damage_log: Option<Instant>,
 }
 
 /// One of a surface's two buffers, plus whether the compositor has finished
@@ -782,6 +784,7 @@ impl LayerHost {
             mapped: false,
             paints: 0,
             last_paint_ms: 0.0,
+            last_damage_log: None,
         });
         Ok(())
     }
@@ -1042,6 +1045,8 @@ impl LayerHost {
             // menu is painted by Rust, not Slint, so it damages its rectangle.
             let (place_x, place_y) = request.placement(self.output.0);
             let mut damaged = false;
+            let mut damage_rects = 0u32;
+            let mut damage_px = 0i64;
             if !is_context {
                 if let Some(painter) = self.painter.as_ref() {
                     for dirty in painter.dirty_rects() {
@@ -1059,12 +1064,30 @@ impl LayerHost {
                             (y1 - y0) * scale,
                         );
                         damaged = true;
+                        damage_rects += 1;
+                        damage_px += ((x1 - x0) as i64) * ((y1 - y0) as i64);
                     }
                 }
             }
             if !damaged {
                 slot.wl_surface
                     .damage_buffer(0, 0, width as i32, height as i32);
+                damage_rects = 1;
+                damage_px = (width as i64) * (height as i64);
+            }
+            // One line per surface per second: enough to see a hover/typing
+            // frame's real cost without flooding the journal at 60 Hz.
+            let now = Instant::now();
+            let log_damage = slot
+                .last_damage_log
+                .map(|last| now.duration_since(last) >= Duration::from_secs(1))
+                .unwrap_or(true);
+            if log_damage {
+                slot.last_damage_log = Some(now);
+                println!(
+                    "{}",
+                    crate::paint::damage_line(&request.name, damage_rects, damage_px)
+                );
             }
         }
         // Ask for the frame callback before the commit that describes it: the
@@ -1210,7 +1233,7 @@ impl LayerHost {
             for input in self.take_keys() {
                 // Escape dismisses the context menu before the controller sees
                 // it (which would close an overlay instead).
-                if input.evdev == 1 && self.context.is_some() {
+                if context::escape_dismisses_context(input.evdev, self.context.is_some()) {
                     if let Some(line) = self.dismiss_context() {
                         on_log(&line);
                     }

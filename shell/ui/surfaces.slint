@@ -617,6 +617,7 @@ export component Launcher inherits Rectangle {
             text: root.query;
             edited(text) => { root.edited(text); }
             accepted => { root.accepted(root.selected); }
+            escaped => { root.dismissed(); }
         }
 
         Flickable {
@@ -723,7 +724,12 @@ component QuickTile inherits Rectangle {
 
     height: 64px * Tokens.text-scale;
     border-radius: Tokens.radius-button;
-    background: root.active ? Tokens.accent : Tokens.surface-high;
+    // Explicit hover: only this tile is dirty when the pointer enters it, so a
+    // 150x64 tile repaints instead of the 340x~1000 control-centre panel
+    // (2026-12-02 owner report: the desktop lagged on every pointer move).
+    background: root.active
+        ? (ta.has-hover ? Tokens.accent-strong : Tokens.accent)
+        : (ta.has-hover ? Tokens.hover : Tokens.surface-high);
     border-width: root.focused ? Tokens.focus-ring : 1px;
     border-color: root.focused ? Tokens.focus-ring-color : (root.active ? transparent : Tokens.divider);
     accessible-role: switch;
@@ -774,6 +780,7 @@ component NetworkSection inherits Rectangle {
     callback connect();
     callback refresh();
     callback password-edited(string);
+    callback dismissed();
 
     height: self.preferred-height;
 
@@ -876,6 +883,7 @@ component NetworkSection inherits Rectangle {
                 text: root.password;
                 edited(text) => { root.password-edited(text); }
                 accepted => { root.connect(); }
+                escaped => { root.dismissed(); }
             }
             HorizontalLayout {
                 spacing: 6px;
@@ -933,6 +941,7 @@ export component ControlCenter inherits Rectangle {
     callback network-connect();
     callback network-refresh();
     callback password-edited(string);
+    callback dismissed();
 
     width: Tokens.controlcenter-width + (Tokens.text-scale - 1) * 140px;
     // The Wi-Fi/Bluetooth list takes the place of the battery/power/effects
@@ -1098,6 +1107,7 @@ export component ControlCenter inherits Rectangle {
             connect => { root.network-connect(); }
             refresh => { root.network-refresh(); }
             password-edited(text) => { root.password-edited(text); }
+            dismissed => { root.dismissed(); }
         }
 
         Divider {}
@@ -2070,6 +2080,7 @@ export component ShellRoot inherits Window {
         network-connect => { root.network-connect(); }
         network-refresh => { root.network-refresh(); }
         password-edited(text) => { root.network-password-edited(text); }
+        dismissed => { root.overlay-requested(0); }
     }
 
     if root.overlay == 3 : NotificationCenter {

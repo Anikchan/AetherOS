@@ -839,17 +839,17 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
     assert_eq!(
         keys[0],
         "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-         focus=aether-shell-launcher ring=control-center"
+         focus=aether-shell-launcher ring=control-center target=shell"
     );
     assert_eq!(
         keys[1],
         "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-         focus=aether-shell-launcher ring=notifications"
+         focus=aether-shell-launcher ring=notifications target=shell"
     );
     assert_eq!(
         keys[2],
         "AETHER_SHELL_KEY: evdev=28 keysym=0xff0d binding=enter handled=true \
-         focus=aether-shell-launcher ring=notifications"
+         focus=aether-shell-launcher ring=notifications target=shell"
     );
     // The ring moved on both Tabs, then Enter activated the focused item.
     assert!(

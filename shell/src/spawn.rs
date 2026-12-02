@@ -57,6 +57,13 @@ pub trait Spawner {
     fn spawn_for(&self, _id: &str, argv: &[String]) -> Result<(), String> {
         self.spawn(argv)
     }
+
+    /// True when a start may block (fork/exec, freezer socket) and must run on
+    /// a worker instead of the paint thread. Tests and recording spawners keep
+    /// the synchronous default so assertions stay deterministic.
+    fn defers(&self) -> bool {
+        false
+    }
 }
 
 /// Runs the argv as a child process of the shell.
@@ -76,6 +83,13 @@ impl ProcessSpawner {
 impl Spawner for ProcessSpawner {
     fn spawn(&self, argv: &[String]) -> Result<(), String> {
         self.start(argv).map(|_| ())
+    }
+
+    fn defers(&self) -> bool {
+        // `Command::spawn` and the freezer socket may wait; the launcher must
+        // not hold the paint loop (2026-12-02 owner report: a dock click froze
+        // the desktop for about a second).
+        true
     }
 
     fn spawn_for(&self, id: &str, argv: &[String]) -> Result<(), String> {
@@ -210,6 +224,24 @@ mod tests {
         assert_eq!(source, Source::Exec);
         assert_eq!(source.as_str(), "exec");
         assert_eq!(Source::Registry.as_str(), "registry");
+    }
+
+    #[test]
+    fn only_the_real_process_spawner_defers_to_a_worker() {
+        // The controller runs a start on a worker only when the spawner says it
+        // may block; a recording spawner stays synchronous for deterministic
+        // assertions (2026-12-02 app-launch freeze).
+        assert!(ProcessSpawner.defers());
+        use std::cell::RefCell;
+        #[derive(Default)]
+        struct Recording(RefCell<Vec<Vec<String>>>);
+        impl Spawner for Recording {
+            fn spawn(&self, argv: &[String]) -> Result<(), String> {
+                self.0.borrow_mut().push(argv.to_vec());
+                Ok(())
+            }
+        }
+        assert!(!Recording::default().defers());
     }
 
     #[test]
