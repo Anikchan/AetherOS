@@ -71,7 +71,9 @@ jobs:
     # host-m4 (gnulib) fails to compile on the runner's newest gcc (C23
     # _Generic conflict); 22.04 has a compatible toolchain.
     runs-on: ubuntu-22.04
-    timeout-minutes: 150
+    # Mesa with LLVM (hardware GL, 2026-12-02) is a long build: LLVM alone is
+    # tens of minutes on a fresh cache.
+    timeout-minutes: 240
     steps:
       - uses: actions/checkout@v4
       - name: Install build dependencies
@@ -124,7 +126,7 @@ jobs:
             os-build/buildroot/aetheros_defconfig
       - name: Build
         id: build
-        timeout-minutes: 90
+        timeout-minutes: 180
         run: |
           cd os-build/buildroot/buildroot
           make -j"$(nproc)"
