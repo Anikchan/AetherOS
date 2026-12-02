@@ -1032,7 +1032,7 @@ impl AetherCompositor {
     /// covering the whole window, or the buffer format has no alpha channel
     /// (XRGB/RGB). DMA-BUF formats that we cannot inspect fall back to the
     /// opaque-region check.
-    fn toplevel_is_opaque(&self, index: usize, rect: Rect) -> bool {
+    pub(crate) fn toplevel_is_opaque(&self, index: usize, rect: Rect) -> bool {
         let Some(toplevel) = self.toplevels.get(index) else {
             return false;
         };

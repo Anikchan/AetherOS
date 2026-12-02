@@ -1148,7 +1148,7 @@ fn collect_elements(
     }
 
     // 2. Managed windows of the active workspace, frosted underneath.
-    let windows: Vec<(WlSurface, String, Rect)> = state
+    let windows: Vec<(usize, WlSurface, String, Rect)> = state
         .toplevels
         .iter()
         .enumerate()
@@ -1161,14 +1161,22 @@ fn collect_elements(
                 return None;
             }
             Some((
+                index,
                 toplevel.wl_surface().clone(),
                 format!("window-{index}"),
                 window.rect,
             ))
         })
         .collect();
-    for (surface, label, rect) in windows {
-        if let Some(glass) = glass.as_mut() {
+    // The frost pass for windows only runs when the tier actually blurs. At
+    // Minimal it is a solid fill composited pixel by pixel through the glass
+    // shader over the **whole window** — a 1200x800 app costs ~1M px per repaint,
+    // which is why opening any app made the desktop stop responding
+    // (2026-12-02: panels 130-400 ms, windows larger). The window content is
+    // opaque and already painted by the client.
+    let window_frost = crate::glass_shader::tier_blurs(state.effects.tier());
+    for (index, surface, label, rect) in windows {
+        if let Some(glass) = glass.as_mut().filter(|_| window_frost) {
             push_frost(
                 renderer,
                 glass,
@@ -1182,6 +1190,11 @@ fn collect_elements(
                 &mut elements,
             );
         }
+        // Smithay 0.7 has no `Kind::Opaque`: opacity comes from the element's
+        // opaque regions (the client's `wl_surface.set_opaque_region`), which
+        // `surface_element` already forwards. `toplevel_is_opaque` still decides
+        // direct scan-out.
+        let _ = index;
         if let Some(element) = surface_element(
             renderer,
             &surface,
