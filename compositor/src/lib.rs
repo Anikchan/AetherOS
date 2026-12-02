@@ -3625,7 +3625,12 @@ fn run_headless() -> Result<(), String> {
             // Agent channel: due `sleep` acknowledgements, then the one-shot
             // PPM a `dump <path>` asked for (headless composes on the CPU, the
             // same diagnostic image the boot-time dump writes).
-            state.agent.tick(Instant::now());
+            let agent_now = Instant::now();
+            state.agent.tick(agent_now);
+            if let Some(button) = state.agent.take_release(agent_now) {
+                let time = state.started.elapsed().as_millis() as u32;
+                state.pointer_button_at(button, false, time);
+            }
             if let Some(mut agent_dump) = state.agent.take_dump() {
                 let size = state
                     .outputs

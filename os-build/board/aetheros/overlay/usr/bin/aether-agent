@@ -62,6 +62,9 @@ JOURNAL_FILE=${AETHER_AGENT_JOURNAL_FILE:-}
 JOURNAL_CMD=${AETHER_AGENT_JOURNAL_CMD:-journalctl -b -u aether-session --no-pager -o cat}
 HEALTH_FILE=${AETHER_AGENT_HEALTH_FILE:-}
 HEALTH_CMD=${AETHER_AGENT_HEALTH_CMD:-journalctl -b -u aether-desktop-health --no-pager -o cat}
+# The compositor's stdout goes to this file (the unit redirects it), so the
+# markers the agent asserts are here, not in the unit journal.
+COMPOSITOR_LOG=${AETHER_AGENT_COMPOSITOR_LOG:-/var/log/aether/compositor.log}
 SYSFS=${AETHER_AGENT_SYSFS:-}
 BOOT_SWITCH=${AETHER_AGENT_BOOT_SWITCH:-aether-boot-switch}
 FREEZER=${AETHER_AGENT_FREEZER:-aether-freezer}
@@ -134,8 +137,21 @@ log_snapshot() {
         cat "$JOURNAL_FILE" 2>/dev/null
         return
     fi
-    have journalctl || return 0
-    run_bounded "$JOURNAL_CMD"
+    # Two sources, because the compositor writes its own file while the shell
+    # logs through journald: `StandardOutput=append:/var/log/aether/compositor.log`
+    # means the unit journal has no compositor markers at all (2026-12-02, the
+    # agent reported channel=unresponsive against a working channel).
+    # Order matters: the shell journal comes first and the compositor file last,
+    # because the agent tracks new lines by an offset into this concatenation.
+    # A growing first source would push the file's new lines *below* the saved
+    # offset and every wait would time out (`channel=unresponsive` against a
+    # channel that answers, 2026-12-02).
+    if have journalctl; then
+        run_bounded "journalctl -b -u aether-shell --no-pager -o cat"
+    fi
+    if [ -f "$COMPOSITOR_LOG" ]; then
+        cat "$COMPOSITOR_LOG" 2>/dev/null
+    fi
 }
 
 health_snapshot() {

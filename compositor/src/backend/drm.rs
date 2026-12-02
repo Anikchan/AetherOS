@@ -458,7 +458,12 @@ pub fn run() -> Result<(), String> {
         // DRM click was logged and never delivered (2026-12-01).
         state.inject_tick();
         // The agent channel's queued `sleep` acknowledgements are due now.
-        state.agent.tick(Instant::now());
+        let agent_now = Instant::now();
+        state.agent.tick(agent_now);
+        if let Some(button) = state.agent.take_release(agent_now) {
+            let time = state.started.elapsed().as_millis() as u32;
+            state.pointer_button_at(button, false, time);
+        }
 
         // P3-T06/P3-T07: present when the scheduler says a frame is due; an idle
         // desktop submits nothing.

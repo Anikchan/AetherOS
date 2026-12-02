@@ -231,6 +231,13 @@ pub struct AgentState {
     pending_dump: Option<FrameDump>,
     /// `sleep <ms>` acknowledgements, each with the instant it becomes due.
     sleeps: Vec<(Instant, u64)>,
+    /// Button releases owed to a `click`: `(due, evdev button)`.
+    ///
+    /// A press and its release sent in the same call are delivered as one
+    /// burst; the client saw the press and never the release, so no `clicked`
+    /// ever fired (2026-12-02). The release is applied on the next tick, which
+    /// is a separate frame for every client.
+    releases: Vec<(Instant, u32)>,
 }
 
 impl AgentState {
@@ -248,6 +255,20 @@ impl AgentState {
     pub fn queue_sleep(&mut self, ms: u64) {
         self.sleeps
             .push((Instant::now() + Duration::from_millis(ms), ms));
+    }
+
+    /// Queue the release half of a click (applied by [`Self::take_release`]).
+    pub fn queue_click_release(&mut self, button: u32) {
+        self.releases
+            .push((Instant::now() + Duration::from_millis(30), button));
+    }
+
+    /// The button whose release is due now, if any.
+    pub fn take_release(&mut self, now: Instant) -> Option<u32> {
+        if let Some(index) = self.releases.iter().position(|(due, _)| *due <= now) {
+            return Some(self.releases.remove(index).1);
+        }
+        None
     }
 
     /// Emit the acknowledgements that are due. Called once per event-loop tick.
@@ -481,10 +502,18 @@ impl AetherCompositor {
         match command {
             Command::Move { x, y } => {
                 self.pointer_move_to(smithay::utils::Point::from((x as f64, y as f64)), time);
+                // A move without damage never reaches the panel: the pointer
+                // position changed but no frame was due, so the agent's motion
+                // produced no presents and the cursor appeared frozen (R01 read
+                // presents=3 for 40 moves, 2026-12-02).
+                self.damage_pointer();
             }
             Command::Click { button } => {
                 self.pointer_button_at(button, true, time);
-                self.pointer_button_at(button, false, time);
+                // The release is queued for the next tick: sent in the same
+                // call as the press, the client saw the press and never the
+                // release (no `state=release` in the shell, so no `clicked`).
+                self.agent.queue_click_release(button);
             }
             Command::Key { evdev } => {
                 self.send_key(evdev, true);

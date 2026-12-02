@@ -47,7 +47,12 @@ case "$HELP" in
             fi
             sleep 0.5
         done
-        exec /usr/bin/aether-shell --connect --hold-ms "$HOLD_MS" "$@"
+        # --journal is what feeds the shell's right-click context menu: the
+        # compositor publishes `AETHER_COMPOSITOR_CONTEXT` in its own log, which
+        # the unit redirects to this file. Without it a right click reached the
+        # compositor and produced no menu (2026-12-02).
+        exec /usr/bin/aether-shell --connect --hold-ms "$HOLD_MS" \
+            --journal "${AETHER_COMPOSITOR_LOG:-/var/log/aether/compositor.log}" "$@"
         ;;
     *)
         echo "aether-shell-host: this aether-shell has no --connect (surface host not in this build); using --interactive" >&2
