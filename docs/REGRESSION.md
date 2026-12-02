@@ -42,6 +42,10 @@ output); record the image hash and the boot id with the results.
 | R13 | Two consecutive boots keep the health gate healthy (no safe-mode escalation) | `os-build/test/safe-mode-selftest.sh` | `aether-agent --only R13` → `PASS  R13`; After two reboots: `journalctl -b -1 -b 0 -u aether-desktop-health \| grep -c escalate` → **0**, and `systemctl is-active aether-session` → `active` | GUARD + DEVICE |
 | R14 | The failsafe returns to Ubuntu when the desktop is unhealthy | `os-build/test/boot-switch-selftest.sh` | `aether-agent --only R14` → `PASS  R14`; Break the desktop on purpose (`systemctl start aether-desktop-health` with a failing probe) → next boot is Ubuntu: `efibootmgr -v \| grep BootNext` is empty after the hand-back, `journalctl -b -1 \| grep AETHER_BOOT_RETURN` | GUARD + DEVICE |
 | R15 | The Activity Manager's CPU and memory numbers are measurements, not guesses | `apps/taskmanager/tests/accuracy.rs` (a busy child reads 100 % ± 10 points, RSS within 5 % of the child's own figure), `os-build/test/taskmanager-accuracy-selftest.sh` (the shipped binary, live kernel or fixture tree) | `aether-agent --only R15` → `PASS  R15`; `aether-taskmanager --once --json \| grep -A5 '"accuracy"'` → the formula with the measured window; `aether-taskmanager --once --sort memory` orders by RSS/PSS and the footer prints the formula | GUARD + DEVICE |
+| R16 | Opening an app does not stall the desktop (no frame > 200 ms during the open) | `aether-agent --only R16` | DEVICE (live) |
+| R17 | Opening the spotlight does not stall the desktop (no frame > 200 ms) | `aether-agent --only R17` | DEVICE (live) |
+| R18 | The pointer keeps presenting while a panel is open (presents ≥ 5, no frame > 200 ms) | `aether-agent --only R18` | DEVICE (live) |
+
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
 (`run_power`, `AETHER_SHELL_POWER`) and R11's dock colours landed in `38e66cf`

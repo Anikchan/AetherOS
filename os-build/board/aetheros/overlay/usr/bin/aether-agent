@@ -59,6 +59,8 @@ PROG=aether-agent
 
 FIFO=${AETHER_AGENT_FIFO:-/run/aether/agent.fifo}
 JOURNAL_FILE=${AETHER_AGENT_JOURNAL_FILE:-}
+# Host self-check: a synthetic log cannot grow, so the stall checks skip.
+FIXTURE_LOG=${AETHER_AGENT_FIXTURE_LOG:-}
 JOURNAL_CMD=${AETHER_AGENT_JOURNAL_CMD:-journalctl -b -u aether-session --no-pager -o cat}
 HEALTH_FILE=${AETHER_AGENT_HEALTH_FILE:-}
 HEALTH_CMD=${AETHER_AGENT_HEALTH_CMD:-journalctl -b -u aether-desktop-health --no-pager -o cat}
@@ -824,6 +826,100 @@ check_r14() {
     esac
 }
 
+# --- stall checks (owner reports 2026-12-02: "opening any app … the pointer
+# stops responding", "spotlight … stops responding") -----------------------
+# A stall is a presented frame over 200 ms: while it renders, the single-threaded
+# compositor cannot process input, which is exactly what the owner feels.
+worst_frame_ms() { # <journal:file offset>
+    log_after "$1" | grep 'AETHER_COMPOSITOR_FRAME_SLOW' \
+        | sed -n 's/.*total_ms=\([0-9.]*\).*/\1/p' | sort -n | tail -1
+}
+
+check_r16() {
+    # These three assert that *new* markers appear after an action and that no
+    # frame in between took 200 ms; a static fixture log cannot produce new
+    # lines, so they are live-desktop only (the host self-check skips them).
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R16 "opening an app does not stall the desktop" "reason=fixture"
+        return
+    fi
+    _n="opening an app does not stall the desktop"
+    need_channel R16 "$_n" || return
+    reset_ui
+    _from=$(log_count)
+    dock_activate || { fail R16 "$_n" "no dock app launched"; return; }
+    if ! wait_text 'AETHER_COMPOSITOR_(XDG_TOPLEVEL|WM_WINDOW)' "$_from" 4 >/dev/null 2>&1; then
+        fail R16 "$_n" "item=$DOCK_ITEM no window in 4s"
+        return
+    fi
+    _worst=$(worst_frame_ms "$_from")
+    if [ -n "$_worst" ] && [ "$(printf '%s\n%s\n' "$_worst" 200 | sort -n | tail -1)" = "$_worst" ] \
+        && [ "$_worst" != "200" ]; then
+        fail R16 "$_n" "item=$DOCK_ITEM window=mapped worst_frame_ms=$_worst (>200)"
+    else
+        pass R16 "$_n" "item=$DOCK_ITEM window=mapped worst_frame_ms=${_worst:-<40}"
+    fi
+}
+
+check_r17() {
+    # These three assert that *new* markers appear after an action and that no
+    # frame in between took 200 ms; a static fixture log cannot produce new
+    # lines, so they are live-desktop only (the host self-check skips them).
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R17 "opening the spotlight does not stall the desktop" "reason=fixture"
+        return
+    fi
+    _n="opening the spotlight does not stall the desktop"
+    need_channel R17 "$_n" || return
+    reset_ui
+    _from=$(log_count)
+    click_point "$LOGO_X" "$TRAY_Y" 1 || { fail R17 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_START_MENU: action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R17 "$_n" "start menu did not open"
+        return
+    fi
+    _worst=$(worst_frame_ms "$_from")
+    if [ -n "$_worst" ] && [ "$(printf '%s\n%s\n' "$_worst" 200 | sort -n | tail -1)" = "$_worst" ] \
+        && [ "$_worst" != "200" ]; then
+        fail R17 "$_n" "menu=open worst_frame_ms=$_worst (>200)"
+    else
+        pass R17 "$_n" "menu=open worst_frame_ms=${_worst:-<40}"
+    fi
+}
+
+check_r18() {
+    # These three assert that *new* markers appear after an action and that no
+    # frame in between took 200 ms; a static fixture log cannot produce new
+    # lines, so they are live-desktop only (the host self-check skips them).
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R18 "the pointer keeps presenting while a panel is open" "reason=fixture"
+        return
+    fi
+    _n="the pointer keeps presenting while a panel is open"
+    need_channel R18 "$_n" || return
+    reset_ui
+    click_point "$LOGO_X" "$TRAY_Y" 1 || { fail R18 "$_n" "send failed"; return; }
+    wait_text 'AETHER_SHELL_START_MENU: action=open' "$(log_count)" 3 >/dev/null 2>&1 || true
+    _from=$(log_count)
+    _i=0
+    while [ "$_i" -lt 20 ]; do
+        send_cmd move $(( 200 + _i * 20 )) 300 || { fail R18 "$_n" "send failed"; return; }
+        nap_tiny
+        _i=$((_i + 1))
+    done
+    _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" 9 | tail -1 || true)
+    _presents=$(printf '%s' "$_sum" | sed -n 's/.*presents=\([0-9]*\).*/\1/p')
+    _worst=$(worst_frame_ms "$_from")
+    if [ "${_presents:-0}" -lt 5 ]; then
+        fail R18 "$_n" "presents=${_presents:-0} while a panel is open (worst_ms=${_worst:-?})"
+    elif [ -n "$_worst" ] && [ "$(printf '%s\n%s\n' "$_worst" 200 | sort -n | tail -1)" = "$_worst" ] \
+        && [ "$_worst" != "200" ]; then
+        fail R18 "$_n" "presents=$_presents worst_frame_ms=$_worst (>200)"
+    else
+        pass R18 "$_n" "presents=$_presents worst_frame_ms=${_worst:-<40}"
+    fi
+}
+
 check_r15() {
     _n="freezer reachable and manual freeze/thaw flips cgroup.freeze"
     if ! have "$FREEZER" && [ ! -x "$FREEZER" ]; then
@@ -891,6 +987,9 @@ check_name() {
         R13) printf '%s' "desktop health gate stayed healthy" ;;
         R14) printf '%s' "failsafe hands the next boot to Ubuntu" ;;
         R15) printf '%s' "freezer reachable and manual freeze/thaw flips cgroup.freeze" ;;
+        R16) printf '%s' "opening an app does not stall the desktop" ;;
+        R17) printf '%s' "opening the spotlight does not stall the desktop" ;;
+        R18) printf '%s' "the pointer keeps presenting while a panel is open" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -912,10 +1011,13 @@ run_check() {
         R13) check_r13 ;;
         R14) check_r14 ;;
         R15) check_r15 ;;
+        R16) check_r16 ;;
+        R17) check_r17 ;;
+        R18) check_r18 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
