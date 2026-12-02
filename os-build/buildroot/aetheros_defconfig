@@ -98,8 +98,12 @@ BR2_PACKAGE_MESA3D=y
 # Disabled until BR2_PACKAGE_MESA3D_LLVM=y is enabled (build time + image
 # size decision, see docs/2026/11/28/results/defconfig-drops.md). Without LLVM kconfig drops all four and
 # the image renders with softpipe, which is what the first UI boot uses.
-BR2_PACKAGE_MESA3D_LLVM=y
-BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y
+# 2026-12-02: hardware GL (LLVM + iris) builds, but LLVM alone exceeds the CI
+# job's budget on a 2-core runner (the 46820561316 run was killed at the
+# 180-minute step limit). It is re-enabled as a separate job once that build has
+# a warm cache; the softpipe desktop ships in the meantime.
+# BR2_PACKAGE_MESA3D_LLVM=y
+# BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y
 # BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_RADEONSI is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_INTEL is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_AMD is not set
