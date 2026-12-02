@@ -157,6 +157,10 @@ pub struct Frame {
     /// `AETHER_COMPOSITOR_FRAME` markers stay attached to real repaints instead
     /// of being spent on empty frames.
     pub damaged_frames: u64,
+    /// Layer-shell namespaces whose damage this frame carried (filled by the
+    /// compositor once the frame is taken), so a slow frame can name the
+    /// surfaces that made it slow.
+    pub layers: Vec<String>,
 }
 
 /// Vsync-ish frame pacer with damage tracking and idle accounting.
@@ -275,6 +279,7 @@ impl FrameScheduler {
             damage_wait_ms: 0.0,
             time_ms: now.duration_since(self.started).as_millis() as u32,
             damaged_frames: self.damaged_frames,
+            layers: Vec::new(),
         }
     }
 
@@ -316,6 +321,7 @@ impl FrameScheduler {
             damage_wait_ms,
             time_ms: now.duration_since(self.started).as_millis() as u32,
             damaged_frames: self.damaged_frames,
+            layers: Vec::new(),
         })
     }
 

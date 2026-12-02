@@ -88,6 +88,7 @@ dependencies = [
 name = "aether-compositor"
 version = "0.1.0"
 dependencies = [
+ "libc",
  "smithay",
  "wayland-client",
  "wayland-protocols",

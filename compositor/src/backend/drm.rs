@@ -271,6 +271,12 @@ pub fn run() -> Result<(), String> {
         })
         .map_err(|err| format!("insert socket source: {err:?}"))?;
 
+    // Runtime control channel for the on-device test agent
+    // (`/run/aether/agent.fifo`). Inert unless `AETHER_COMPOSITOR_AGENT=1`.
+    if let Err(err) = crate::agent::insert_source(&event_loop.handle()) {
+        println!("AETHER_COMPOSITOR_AGENT: state=error error={err}");
+    }
+
     event_loop
         .handle()
         .insert_source(session_notifier, |event, _, state| match event {
@@ -451,6 +457,8 @@ pub fn run() -> Result<(), String> {
         // `frame_tick`, which only the headless loop used to call — so a queued
         // DRM click was logged and never delivered (2026-12-01).
         state.inject_tick();
+        // The agent channel's queued `sleep` acknowledgements are due now.
+        state.agent.tick(Instant::now());
 
         // P3-T06/P3-T07: present when the scheduler says a frame is due; an idle
         // desktop submits nothing.
@@ -970,6 +978,36 @@ impl DrmBackend {
             }
         }
 
+        // Agent channel: a `dump <path>` command asks for one PPM of the next
+        // presented frame. Same readback as the diagnostic dump above, to the
+        // path the agent named; unused (and zero-cost) unless a command arrived.
+        if let Some(mut dump) = state.agent.take_dump() {
+            let dmabuf = match &rendered.primary_element {
+                PrimaryPlaneElement::Swapchain(element) => element
+                    .buffer()
+                    .export()
+                    .map_err(|err| format!("export scanout buffer: {err}")),
+                PrimaryPlaneElement::Element(_) => {
+                    Err("frame was scanned out directly from the client buffer".to_string())
+                }
+            };
+            let outcome = dmabuf
+                .and_then(|dmabuf| read_scanout(&mut self.renderer, &dmabuf, physical_size))
+                .and_then(|(rgba, flipped)| {
+                    dump.write(physical_size, &rgba, flipped, frame.index)
+                });
+            match outcome {
+                Ok(marker) => println!("{marker}"),
+                Err(err) => {
+                    eprintln!("aether-compositor: agent frame dump: {err}");
+                    println!(
+                        "AETHER_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
+                        dump.path().display()
+                    );
+                }
+            }
+        }
+
         // The result borrows the elements and the swapchain slot; drop it before
         // queueing so the buffer can be submitted.
         drop(rendered);
@@ -989,14 +1027,19 @@ impl DrmBackend {
             // slow `elements` phase is a surface/glass cost, a slow `render` is
             // rasterisation, a slow `queue` is the KMS flip pipeline.
             println!(
-                "AETHER_COMPOSITOR_FRAME_SLOW: n={} elements_ms={:.1} render_ms={:.1} queue_ms={:.1} total_ms={:.1} damage_px={} tier={}",
+                "AETHER_COMPOSITOR_FRAME_SLOW: n={} elements_ms={:.1} render_ms={:.1} queue_ms={:.1} total_ms={:.1} damage_px={} tier={} layers={}",
                 frame.index,
                 elements_ms,
                 render_ms,
                 queue_ms,
                 total_ms,
                 frame.damage_pixels,
-                state.effects.tier().name()
+                state.effects.tier().name(),
+                if frame.layers.is_empty() {
+                    "none".to_string()
+                } else {
+                    frame.layers.join(",")
+                }
             );
         }
         // Measured, not modelled: the tier policy degrades the glass tier from

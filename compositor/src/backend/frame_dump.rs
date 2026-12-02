@@ -94,6 +94,21 @@ impl FrameDump {
         })
     }
 
+    /// A one-shot dump to an explicit path, independent of the environment.
+    ///
+    /// This is the agent channel's `dump <path>`: it must write exactly one PPM
+    /// on the next presented frame and must not inherit the `AFTER`/`EVERY`
+    /// cadence an operator configured for the boot-time dump.
+    pub fn one_shot(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            after: 0,
+            every: 0,
+            remaining: 1,
+            written: 0,
+        }
+    }
+
     /// The one-time marker printed at start-up, so a log says whether a dump
     /// was requested even when the run never reached the frame.
     pub fn enabled_marker(&self) -> String {

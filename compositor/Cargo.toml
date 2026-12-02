@@ -10,6 +10,9 @@ path = "src/main.rs"
 
 [dependencies]
 smithay = { version = "0.7.0", default-features = false, features = ["wayland_frontend"] }
+# The agent control channel creates the FIFO with `mkfifo(3)` and opens it
+# non-blocking; std has no FIFO constructor. Already in the workspace tree.
+libc = "0.2"
 
 # XWayland support is Linux-only: smithay's `xwayland` feature pulls in
 # rustix APIs that are not available on macOS (the dev host). CI (ubuntu-latest)

@@ -92,6 +92,14 @@
 //!          `AETHER_COMPOSITOR_FRAME_GAP: ms=… threshold_ms=…`,
 //!          `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …`,
 //!          `AETHER_COMPOSITOR_NO_HANG_SUMMARY: …`,
+//!          `AETHER_COMPOSITOR_FOCUS: surface=<label|none> reason=<click|new-toplevel|layer|return|focus>`
+//!          (one per keyboard focus change, so a test can assert typing landed),
+//!          `AETHER_COMPOSITOR_AGENT: state=listening path=…` (the runtime
+//!          control FIFO is open), `AETHER_COMPOSITOR_AGENT: state=ready focus=…`
+//!          (reply to `ping`), `AETHER_COMPOSITOR_AGENT: cmd=… args=… state=ok`
+//!          / `… state=error error=…` (one per control command; see [`agent`]),
+//!          `AETHER_COMPOSITOR_FRAME_SLOW: … layers=<namespaces|none>`
+//!          (DRM only: the layer surfaces whose damage the slow frame carried),
 //!          `AETHER_COMPOSITOR_DONE`.
 //!
 //! Env: `AETHER_COMPOSITOR_GRACE_MS` (default 3000) — how long the compositor
@@ -111,6 +119,9 @@
 //! `AETHER_COMPOSITOR_OUTPUT_SCALE` (DRM only, default 1) advertises a fractional
 //! output scale, so a HiDPI panel is configured in logical pixels and clients
 //! draw into device-scale buffers.
+//! `AETHER_COMPOSITOR_AGENT` (`0` | `1`, default `0`) enables the runtime
+//! control channel the on-device test agent drives; `AETHER_COMPOSITOR_AGENT_FIFO`
+//! overrides its path (default `/run/aether/agent.fifo`). See [`agent`].
 //!
 //! The Rust module and the wire protocol share the word "compositor"; see
 //! [`AetherCompositor`] (state) vs. `wayland::compositor` (protocol).
@@ -180,6 +191,10 @@ mod glass;
 /// P3-T05 GLES side of the glass pipeline: plan → shader stages + uniforms.
 pub mod glass_shader;
 mod hang;
+/// Runtime control channel for the on-device test agent
+/// (`AETHER_COMPOSITOR_AGENT`, `/run/aether/agent.fifo`): `move`, `click`,
+/// `key`/`keydown`/`keyup`, `dump`, `ping`, `sleep`.
+pub mod agent;
 /// Test-only headless key injection (`AETHER_COMPOSITOR_INJECT_KEYS`).
 pub mod inject;
 mod scanout;
@@ -389,6 +404,9 @@ pub struct AetherCompositor {
     /// `AETHER_COMPOSITOR_LAYER_DAMAGE`, so the marker is printed once per
     /// placement instead of once per committed frame.
     reported_layer_placement: HashMap<ObjectId, Rect>,
+    /// Layer namespaces whose damage is queued for the next frame, so a slow
+    /// frame can name the surfaces that made it slow (`FRAME_SLOW layers=…`).
+    frame_layers: Vec<String>,
     /// Layer surfaces that currently have a committed buffer, so the keyboard
     /// grant happens on the *map* transition (first commit after a detach) and
     /// not on every frame the client draws.
@@ -404,6 +422,13 @@ pub struct AetherCompositor {
     /// Test-only pacing for injected keys: one key every N ms. Unset keeps the
     /// device cadence (one key per frame interval).
     inject_key_interval: Option<Duration>,
+    /// Runtime control channel state (`/run/aether/agent.fifo`): the pending
+    /// `dump <path>` frame and the queued `sleep <ms>` acknowledgements.
+    pub(crate) agent: agent::AgentState,
+    /// Reason to report with the next `AETHER_COMPOSITOR_FOCUS` marker, set by
+    /// [`Self::focus_surface`] and consumed by [`SeatHandler::focus_changed`],
+    /// which sees every focus change smithay performs.
+    focus_reason: Option<&'static str>,
     /// P3-T04 window-management model: floating/snap/tile + workspaces.
     /// Layer surfaces (shell chrome) are deliberately *not* managed here.
     pub wm: WorkspaceManager,
@@ -578,10 +603,13 @@ impl AetherCompositor {
             surface_scales: HashMap::new(),
             scaled_surfaces: HashSet::new(),
             reported_layer_placement: HashMap::new(),
+            frame_layers: Vec::new(),
             mapped_layer_surfaces: HashSet::new(),
             pending_toplevel_focus: HashSet::new(),
             focus_return: None,
             inject_key_interval: None,
+            agent: agent::AgentState::default(),
+            focus_reason: None,
             // Replaced with the primary output's logical size once outputs are
             // added below.
             wm: WorkspaceManager::new(0, 0),
@@ -776,7 +804,10 @@ impl AetherCompositor {
             }
             return None;
         }
-        self.frames.present(now)
+        let mut frame = self.frames.present(now)?;
+        // Layer namespaces whose damage this frame carries (for FRAME_SLOW).
+        frame.layers = std::mem::take(&mut self.frame_layers);
+        Some(frame)
     }
 
     /// P3-T06: report the presented frame and answer its `wl_surface.frame`
@@ -1492,6 +1523,11 @@ impl AetherCompositor {
         for output in global {
             self.frames.add_damage(output);
         }
+        // Remember which layer this frame's damage came from, so a slow frame
+        // can name the surface that made it slow (`FRAME_SLOW layers=…`).
+        if !self.frame_layers.contains(&namespace) {
+            self.frame_layers.push(namespace);
+        }
     }
 
     /// Give the keyboard to a layer surface that asked for it, when it maps.
@@ -1561,8 +1597,10 @@ impl AetherCompositor {
     /// surface) or `return` (the keyboard handed back when an overlay closed).
     /// A toplevel is remembered so [`Self::return_focus_from_layer`] can hand
     /// the keyboard back to it later. Prints
-    /// `AETHER_COMPOSITOR_FOCUS: surface=<label> reason=<reason>`.
-    pub(crate) fn focus_surface(&mut self, surface: &WlSurface, reason: &str) {
+    /// `AETHER_COMPOSITOR_FOCUS: surface=<label> reason=<reason>` — from
+    /// [`SeatHandler::focus_changed`], which sees every focus change smithay
+    /// performs, not from here.
+    pub(crate) fn focus_surface(&mut self, surface: &WlSurface, reason: &'static str) {
         let Some(seat) = self.seat.clone() else {
             return;
         };
@@ -1573,11 +1611,11 @@ impl AetherCompositor {
             self.focus_return = Some(surface.clone());
         }
         let serial = self.serials.next_serial();
+        self.focus_reason = Some(reason);
         keyboard.set_focus(self, Some(surface.clone()), serial);
-        println!(
-            "AETHER_COMPOSITOR_FOCUS: surface={} reason={reason}",
-            self.surface_label(surface)
-        );
+        // `set_focus` only reports a *change*: clear the reason if the focus
+        // was already there so it cannot leak onto a later, unrelated change.
+        self.focus_reason = None;
     }
 
     fn is_toplevel_surface(&self, surface: &WlSurface) -> bool {
@@ -1620,6 +1658,9 @@ impl AetherCompositor {
     }
 
     /// Clear the keyboard focus and log it (`surface=none`).
+    ///
+    /// smithay's `set_focus(None)` does not call [`SeatHandler::focus_changed`],
+    /// so the marker is printed here.
     pub(crate) fn focus_none(&mut self, reason: &str) {
         let Some(seat) = self.seat.clone() else {
             return;
@@ -1628,6 +1669,7 @@ impl AetherCompositor {
             return;
         };
         let serial = self.serials.next_serial();
+        self.focus_reason = None;
         keyboard.set_focus(self, None, serial);
         self.focus_return = None;
         println!("AETHER_COMPOSITOR_FOCUS: surface=none reason={reason}");
@@ -1858,6 +1900,73 @@ impl AetherCompositor {
         }
     }
 
+    /// Label of the surface currently holding the keyboard, if any
+    /// (`window-0`, `aether-shell-launcher`, …). Used by the agent channel's
+    /// `ping` reply, so the agent can assert typing actually reached a surface.
+    pub(crate) fn focused_label(&self) -> Option<String> {
+        let keyboard = self.seat.as_ref()?.get_keyboard()?;
+        let surface = keyboard.current_focus()?;
+        Some(self.surface_label(&surface))
+    }
+
+    /// Clamp an absolute output-logical position into the logical layout the
+    /// outputs occupy (the union of their rectangles).
+    ///
+    /// The agent may ask for a coordinate that is off-screen (a typo, or a
+    /// resolution change); a click outside the layout would reach no surface and
+    /// look like a dead compositor, so the position is clamped instead.
+    pub(crate) fn clamp_to_output(&self, x: i32, y: i32) -> (i32, i32) {
+        let mut bounds: Option<(i32, i32, i32, i32)> = None;
+        for output in &self.outputs {
+            let size = self.logical_size(output);
+            let location = output.current_location();
+            let rect = (
+                location.x,
+                location.y,
+                location.x + size.w.max(1) - 1,
+                location.y + size.h.max(1) - 1,
+            );
+            bounds = Some(match bounds {
+                None => rect,
+                Some((x0, y0, x1, y1)) => {
+                    (x0.min(rect.0), y0.min(rect.1), x1.max(rect.2), y1.max(rect.3))
+                }
+            });
+        }
+        match bounds {
+            Some((x0, y0, x1, y1)) => (x.clamp(x0, x1), y.clamp(y0, y1)),
+            None => (x.max(0), y.max(0)),
+        }
+    }
+
+    /// Send one key event (press or release) through the seat keyboard.
+    ///
+    /// The seat takes XKB keycodes (evdev + 8); smithay's `wl_keyboard` forwards
+    /// `keycode - 8`, so the client sees the evdev code it was given.
+    pub(crate) fn send_key(&mut self, evdev: u32, pressed: bool) {
+        let Some(seat) = self.seat.clone() else {
+            return;
+        };
+        let Some(keyboard) = seat.get_keyboard() else {
+            return;
+        };
+        let keycode = Keycode::new(evdev + 8);
+        let time = self.started.elapsed().as_millis() as u32;
+        let serial = self.serials.next_serial();
+        keyboard.input::<(), _>(
+            self,
+            keycode,
+            if pressed {
+                KeyState::Pressed
+            } else {
+                KeyState::Released
+            },
+            serial,
+            time,
+            |_, _, _| FilterResult::Forward,
+        );
+    }
+
     /// Which context menu a click on `target` should open, or `None` for chrome
     /// that has no menu (the menu bar). `window-*` labels are managed
     /// toplevels; the dock has one; a Background/Bottom surface is the desktop.
@@ -2077,12 +2186,9 @@ impl AetherCompositor {
         if self.inject_keys.is_empty() {
             return;
         }
-        let Some(seat) = self.seat.clone() else {
+        if self.seat.is_none() {
             return;
-        };
-        let Some(keyboard) = seat.get_keyboard() else {
-            return;
-        };
+        }
         let evdev = self.inject_keys.remove(0);
         // One key per frame is the device cadence; a test that must move focus
         // between two keys sets `AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS`.
@@ -2090,33 +2196,17 @@ impl AetherCompositor {
         // The seat takes XKB keycodes (evdev + 8) while smithay's `wl_keyboard`
         // forwards `keycode - 8`, so the client sees the evdev value the
         // environment variable lists.
-        let keycode = Keycode::new(evdev + 8);
-        let time = self.started.elapsed().as_millis() as u32;
-        let serial = self.serials.next_serial();
-        keyboard.input::<(), _>(
-            self,
-            keycode,
-            KeyState::Pressed,
-            serial,
-            time,
-            |_, _, _| FilterResult::Forward,
-        );
-        let serial = self.serials.next_serial();
-        keyboard.input::<(), _>(
-            self,
-            keycode,
-            KeyState::Released,
-            serial,
-            time,
-            |_, _, _| FilterResult::Forward,
-        );
+        self.send_key(evdev, true);
+        self.send_key(evdev, false);
+        let focused = self
+            .seat
+            .clone()
+            .and_then(|seat| seat.get_keyboard())
+            .map(|keyboard| keyboard.current_focus().is_some())
+            .unwrap_or(false);
         println!(
             "AETHER_COMPOSITOR_KEY_INJECTED: evdev={evdev} focus={}",
-            if keyboard.current_focus().is_some() {
-                "surface"
-            } else {
-                "none"
-            }
+            if focused { "surface" } else { "none" }
         );
     }
 
@@ -2139,12 +2229,15 @@ impl AetherCompositor {
     pub fn enable_headless_input(&mut self, dh: &DisplayHandle) {
         let keys_value = std::env::var(inject::INJECT_KEYS_ENV).ok();
         let pointer_value = std::env::var(inject::INJECT_POINTER_ENV).ok();
+        // The runtime agent channel drives the same seat, so an enabled FIFO
+        // also needs one even when no injection variable is set.
+        let agent_enabled = crate::agent::enabled();
         self.inject_key_interval = std::env::var(inject::INJECT_KEY_INTERVAL_ENV)
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
             .filter(|millis| *millis > 0)
             .map(Duration::from_millis);
-        if keys_value.is_none() && pointer_value.is_none() {
+        if keys_value.is_none() && pointer_value.is_none() && !agent_enabled {
             return;
         }
         let keys = keys_value
@@ -2173,6 +2266,21 @@ impl AetherCompositor {
             }
         }
         if keys.is_empty() && actions.is_empty() {
+            if !agent_enabled {
+                return;
+            }
+            if self.seat.is_none() {
+                let mut seat: Seat<Self> = self.seat_state.new_wl_seat(dh, "seat-0");
+                if let Err(err) = seat.add_keyboard(Default::default(), 200, 25) {
+                    eprintln!(
+                        "aether-compositor: headless add_keyboard failed ({err:?}); agent input disabled"
+                    );
+                    return;
+                }
+                seat.add_pointer();
+                self.seat = Some(seat);
+                println!("AETHER_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
+            }
             return;
         }
         if self.seat.is_none() {
@@ -2382,7 +2490,7 @@ impl AetherCompositor {
     }
 
     /// Logical (post-scale) size of an output.
-    fn logical_size(&self, output: &Output) -> Size<i32, Logical> {
+    pub(crate) fn logical_size(&self, output: &Output) -> Size<i32, Logical> {
         let (w, h) = output
             .current_mode()
             .map(|mode| (mode.size.w, mode.size.h))
@@ -2432,7 +2540,7 @@ impl AetherCompositor {
 
     /// Marker label of a surface: its layer-shell namespace, `window-<id>` for a
     /// managed toplevel, or `surface` for anything else.
-    fn surface_label(&self, surface: &WlSurface) -> String {
+    pub(crate) fn surface_label(&self, surface: &WlSurface) -> String {
         if let Some(entry) = self
             .layer_surfaces
             .iter()
@@ -3203,6 +3311,16 @@ impl SeatHandler for AetherCompositor {
             },
         };
         println!("AETHER_COMPOSITOR_SEAT_FOCUS: {label}");
+        // Focus visibility for the on-device agent: one marker per change, with
+        // the reason [`Self::focus_surface`] was asked for. `set_focus(None)`
+        // does not reach this hook, so `focus_none` logs its own marker.
+        if let Some(surface) = focused {
+            let reason = self.focus_reason.take().unwrap_or("focus");
+            println!(
+                "AETHER_COMPOSITOR_FOCUS: surface={} reason={reason}",
+                self.surface_label(surface)
+            );
+        }
     }
 
     /// P3-T09: remember the client cursor surface; the DRM backend draws it as
@@ -3423,6 +3541,12 @@ fn run_headless() -> Result<(), String> {
         })
         .map_err(|e| format!("insert socket source: {e:?}"))?;
 
+    // Runtime control channel for the on-device test agent
+    // (`/run/aether/agent.fifo`). Inert unless `AETHER_COMPOSITOR_AGENT=1`.
+    if let Err(err) = crate::agent::insert_source(&event_loop.handle()) {
+        println!("AETHER_COMPOSITOR_AGENT: state=error error={err}");
+    }
+
     // XWayland event source.
     #[cfg(target_os = "linux")]
     if let Some((xwayland, _client)) = xwayland_pair {
@@ -3497,6 +3621,40 @@ fn run_headless() -> Result<(), String> {
             // P3-T06: damage-based frame scheduling. No damage means no frame,
             // so an idle desktop submits no composite/blur work at all.
             state.frame_tick();
+
+            // Agent channel: due `sleep` acknowledgements, then the one-shot
+            // PPM a `dump <path>` asked for (headless composes on the CPU, the
+            // same diagnostic image the boot-time dump writes).
+            state.agent.tick(Instant::now());
+            if let Some(mut agent_dump) = state.agent.take_dump() {
+                let size = state
+                    .outputs
+                    .first()
+                    .map(|output| {
+                        let size = state.logical_size(output);
+                        (size.w, size.h)
+                    })
+                    .unwrap_or((1920, 1080));
+                let mut frame = crate::soft_frame::SoftFrame::new(size);
+                state.compose_software(&mut frame);
+                let index = state.frames.frames;
+                let outcome = agent_dump.write(
+                    (frame.width(), frame.height()),
+                    frame.pixels(),
+                    false,
+                    index,
+                );
+                match outcome {
+                    Ok(marker) => println!("{marker}"),
+                    Err(err) => {
+                        eprintln!("aether-compositor: agent frame dump: {err}");
+                        println!(
+                            "AETHER_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
+                            agent_dump.path().display()
+                        );
+                    }
+                }
+            }
 
             // Diagnostic: dump one composed frame, headless, as a PPM.
             if let Some(dump) = dump.as_mut() {
