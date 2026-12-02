@@ -130,14 +130,13 @@ jobs:
         run: |
           cd os-build/buildroot/buildroot
           make -j"$(nproc)"
-      # Save even when the build step failed or timed out: a killed LLVM build
-      # otherwise restarts from zero on the next run.
+      # Saved immediately after the build, because the boot tests below free
+      # disk by deleting output/build and output/host — saving at job end would
+      # store a cache that misses exactly the expensive parts. `always()` so a
+      # killed or failed build still keeps the packages it managed to build
+      # (LLVM alone can hit the step timeout).
       - name: Save Buildroot output cache
         if: always()
-        # Saved immediately after the build, because the boot tests below free
-        # disk by deleting output/build and output/host — saving at job end
-        # would store a cache that misses exactly the expensive parts.
-        if: success()
         uses: actions/cache/save@v4
         with:
           path: |
