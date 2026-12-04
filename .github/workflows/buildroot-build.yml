@@ -95,7 +95,7 @@ jobs:
             # scratch: the restored tree keeps files a package installed even
             # after the config disables it (a stale libLLVM from the hardware-GL
             # attempt sat in a softpipe-only image at 207 MB, 2026-12-02).
-            echo "cache-v2"
+            echo "cache-v3"
             sha256sum os-build/buildroot/aetheros_defconfig \
                       os-build/kernel/aether.fragment \
                       os-build/post-build.sh 2>/dev/null
@@ -110,8 +110,11 @@ jobs:
             os-build/buildroot/buildroot/output
             os-build/.cache/dl
           key: ${{ steps.cachekey.outputs.key }}
-          restore-keys: |
-            buildroot-output-
+          # No prefix restore: a prefix match reuses the newest tree whatever it
+          # contains, and the cached output keeps files a package installed even
+          # after the config disables it (a libLLVM from the hardware-GL attempt
+          # survived every software-only build, 207 MB vs the 134 MB budget).
+          # An exact-key miss is a full build; correctness over speed.
       - name: Configure
         run: |
           cd os-build/buildroot/buildroot
