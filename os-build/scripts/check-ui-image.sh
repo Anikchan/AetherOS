@@ -678,6 +678,22 @@ else
     fi
 fi
 
+# The on-image regression agent and the metrics snapshot are shell scripts in the
+# rootfs overlay; both must parse and be executable, or the deploy round's
+# `aether-agent` step fails on the device with a confusing error.
+for _tool in aether-agent aether-metrics; do
+    _path="$REPO/os-build/board/aetheros/overlay/usr/bin/$_tool"
+    if [ ! -f "$_path" ]; then
+        fail "$_tool is missing from the rootfs overlay"
+    elif ! sh -n "$_path" 2>/dev/null; then
+        fail "$_tool does not parse (sh -n)"
+    elif [ ! -x "$_path" ]; then
+        fail "$_tool is not executable in the overlay"
+    else
+        pass "$_tool parses and is executable (on-image tooling)"
+    fi
+done
+
 # -------------------------------------------------------------------- summary ---
 
 printf '\n'
