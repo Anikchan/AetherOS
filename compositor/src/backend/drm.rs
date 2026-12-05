@@ -96,6 +96,8 @@ use smithay::input::keyboard::FilterResult;
 use smithay::input::pointer::AxisFrame;
 use smithay::input::Seat;
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
+use smithay::reexports::drm::buffer::DrmFourcc;
+use smithay::reexports::drm::control::dumbbuffer::DumbBuffer;
 use smithay::reexports::drm::control::{
     connector, crtc, Device as ControlDevice, Mode as DrmMode, ModeTypeFlags,
 };
@@ -132,6 +134,96 @@ type KmsCompositor = DrmCompositor<
     FrameUserData,
     DrmDeviceFd,
 >;
+
+/// The built-in arrow on the CRTC's hardware cursor plane.
+///
+/// Pointer motion must not go through the compositor's primary buffer: on the
+/// software rasteriser a 12x19 cursor box still replays the large elements
+/// behind it (buffer-age replay), which is the owner's "the mouse lags and
+/// sticks" (2026-12-05, 394-455 ms per cursor frame). The legacy cursor ioctl
+/// moves the arrow on its own plane and never touches the primary buffer, so
+/// the pointer stays smooth while the scene is slow. A driver without a cursor
+/// plane leaves `hw_cursor` as `None` and the composited arrow is used.
+pub struct HwCursor {
+    buffer: DumbBuffer,
+    position: (i32, i32),
+    visible: bool,
+}
+
+#[allow(deprecated)] // the legacy cursor ioctls are the only plane-only path
+impl HwCursor {
+    /// Upload the arrow and show it at the top-left, or return why not.
+    fn new(device: &DrmDevice, crtc: crtc::Handle) -> Result<Self, String> {
+        let (width, height) = (crate::backend::cursor::WIDTH as u32, crate::backend::cursor::HEIGHT as u32);
+        let mut buffer = device
+            .create_dumb_buffer((width, height), DrmFourcc::Argb8888, 32)
+            .map_err(|err| format!("cursor dumb buffer: {err}"))?;
+        {
+            let mut map = device
+                .map_dumb_buffer(&mut buffer)
+                .map_err(|err| format!("cursor map: {err}"))?;
+            // ARGB8888 in memory is B, G, R, A; the arrow mask is R, G, B, A.
+            // `DumbBuffer::pitch` is crate-private; the mapping length gives
+            // the same value (pitch * height).
+            let pitch = map.len() / height as usize;
+            let rgba = crate::backend::cursor::arrow_rgba();
+            for y in 0..height as usize {
+                for x in 0..width as usize {
+                    let src = (y * width as usize + x) * 4;
+                    let dst = y * pitch + x * 4;
+                    map[dst] = rgba[src + 2];
+                    map[dst + 1] = rgba[src + 1];
+                    map[dst + 2] = rgba[src];
+                    map[dst + 3] = rgba[src + 3];
+                }
+            }
+        }
+        device
+            .set_cursor2(crtc, Some(&buffer), (0, 0))
+            .map_err(|err| format!("set_cursor2: {err}"))?;
+        Ok(Self {
+            buffer,
+            position: (0, 0),
+            visible: true,
+        })
+    }
+
+    pub(crate) fn move_to(&mut self, device: &DrmDevice, crtc: crtc::Handle, position: (i32, i32)) {
+        if self.position == position || !self.visible {
+            return;
+        }
+        if device.move_cursor(crtc, position).is_ok() {
+            self.position = position;
+        }
+    }
+
+    /// Put the arrow back after a primary frame: `DrmCompositor` resets the
+    /// cursor plane when it has no cursor element of its own.
+    pub(crate) fn reapply(&mut self, device: &DrmDevice, crtc: crtc::Handle) {
+        if !self.visible {
+            return;
+        }
+        let _ = device.set_cursor2(crtc, Some(&self.buffer), (0, 0));
+        let _ = device.move_cursor(crtc, self.position);
+    }
+
+    pub(crate) fn hide(&mut self, device: &DrmDevice, crtc: crtc::Handle) {
+        if !self.visible {
+            return;
+        }
+        let _ = device.set_cursor2(crtc, None::<&DumbBuffer>, (0, 0));
+        self.visible = false;
+    }
+
+    pub(crate) fn show(&mut self, device: &DrmDevice, crtc: crtc::Handle) {
+        if self.visible {
+            return;
+        }
+        let _ = device.set_cursor2(crtc, Some(&self.buffer), (0, 0));
+        let _ = device.move_cursor(crtc, self.position);
+        self.visible = true;
+    }
+}
 
 /// Open DRM/GBM/GLES/scanout state for the primary output.
 pub struct DrmBackend {
@@ -172,6 +264,9 @@ pub struct DrmBackend {
     /// Built-in arrow drawn while no client has set a cursor surface. Without
     /// it the panel shows no pointer at all (the shell never sets one).
     pub cursor: MemoryRenderBuffer,
+    /// The same arrow on the CRTC's cursor plane; `None` when the driver has
+    /// no usable cursor plane, in which case `cursor` is composited instead.
+    pub hw_cursor: Option<HwCursor>,
     /// The libinput context (a refcounted handle to the backend's own), used to
     /// suspend/resume device monitoring with the session.
     pub input_context: Option<libinput::Libinput>,
@@ -637,6 +732,24 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
     )
     .map_err(|err| format!("DrmCompositor::new: {err:?}"))?;
 
+    // Hardware cursor: the arrow rides the CRTC's cursor plane, so pointer
+    // motion is one ioctl and never re-renders the primary buffer. A failure
+    // is non-fatal: `hw_cursor = None` keeps the composited arrow.
+    let hw_cursor = match HwCursor::new(&device, crtc) {
+        Ok(cursor) => {
+            println!(
+                "AETHER_COMPOSITOR_HW_CURSOR: state=ready size={}x{}",
+                crate::backend::cursor::WIDTH,
+                crate::backend::cursor::HEIGHT
+            );
+            Some(cursor)
+        }
+        Err(err) => {
+            println!("AETHER_COMPOSITOR_HW_CURSOR: state=unavailable error={err}");
+            None
+        }
+    };
+
     // Diagnostic only: a one-shot PPM of the composed output, so the pixels can
     // be inspected off the device. Unset = no cost at all (`None`).
     let dump = FrameDump::from_env();
@@ -662,6 +775,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         glass,
         dump,
         cursor: crate::backend::cursor::buffer(),
+        hw_cursor,
         input_context: None,
     })
 }
@@ -866,6 +980,22 @@ impl DrmBackend {
             }
         };
 
+        // Keep the hardware arrow in step with the client's cursor request:
+        // hidden and client-surface cursors take the composited path, the
+        // default/named cursor rides the CRTC plane.
+        if let Some(hw) = self.hw_cursor.as_mut() {
+            let crtc = self.crtc;
+            if matches!(
+                state.cursor_status,
+                smithay::input::pointer::CursorImageStatus::Hidden
+                    | smithay::input::pointer::CursorImageStatus::Surface(_)
+            ) {
+                hw.hide(&self.device, crtc);
+            } else {
+                hw.show(&self.device, crtc);
+            }
+        }
+
         let elements = collect_elements(
             &mut self.renderer,
             self.glass.as_mut(),
@@ -874,7 +1004,11 @@ impl DrmBackend {
             scale,
             &frame.damage,
             backdrop.as_ref(),
-            &self.cursor,
+            if self.hw_cursor.is_some() {
+                None
+            } else {
+                Some(&self.cursor)
+            },
             frame.index,
         );
         if let Some(glass) = self.glass.as_mut() {
@@ -1123,7 +1257,7 @@ fn collect_elements(
     scale: f64,
     damage: &[Rect],
     backdrop: Option<&Backdrop>,
-    cursor: &MemoryRenderBuffer,
+    cursor: Option<&MemoryRenderBuffer>,
     frame_index: u64,
 ) -> Vec<DrmRenderElement> {
     let mut elements = Vec::new();
@@ -1264,10 +1398,10 @@ fn collect_elements(
         state.note_cursor_source("client");
         labels.push("cursor".to_string());
         elements.push(DrmRenderElement::Surface(element));
-    } else if !matches!(
+    } else if let Some(cursor) = cursor.filter(|_| !matches!(
         state.cursor_status,
         smithay::input::pointer::CursorImageStatus::Hidden
-    ) {
+    )) {
         match smithay::backend::renderer::element::memory::MemoryRenderBufferRenderElement::from_buffer(
             renderer,
             Point::<f64, Physical>::from((location.0 as f64, location.1 as f64)),
@@ -1494,6 +1628,12 @@ fn on_vblank(state: &mut AetherCompositor) {
         }
         Err(err) => eprintln!("aether-compositor: frame_submitted: {err:?}"),
     }
+    // `DrmCompositor` resets the cursor plane on the primary commit; put the
+    // hardware arrow back after the flip (two cheap ioctls, not a render).
+    if let Some(hw) = drm.hw_cursor.as_mut() {
+        let crtc = drm.crtc;
+        hw.reapply(&drm.device, crtc);
+    }
     let pending = drm.pending.take();
     drm.pending_since = None;
     if let Some(frame) = pending {
@@ -1673,6 +1813,8 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             // forward `wl_pointer` with surface-local coordinates and log
             // `AETHER_COMPOSITOR_POINTER`.
             state.pointer_move_to(location, event.time_msec());
+            // No-op when the arrow is on the hardware cursor plane; otherwise
+            // damage the 32x32 box so the composited arrow repaints.
             state.damage_pointer();
             if let Some(line) = state.note_input(
                 crate::InputKind::Motion {

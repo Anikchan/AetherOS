@@ -1782,6 +1782,31 @@ impl AetherCompositor {
     pub fn pointer_move_to(&mut self, location: Point<f64, Logical>, time: u32) {
         self.note_motion();
         self.pointer_location = location;
+        // The hardware cursor rides the CRTC's own plane. Moving it here keeps
+        // both the libinput path and the agent channel smooth without a primary
+        // re-render (2026-12-05: a cursor-sized frame cost 394-455 ms on
+        // softpipe because it replayed the large elements behind it).
+        #[cfg(all(target_os = "linux", feature = "drm"))]
+        {
+            let scale = self
+                .outputs
+                .first()
+                .map(|output| output.current_scale().fractional_scale())
+                .unwrap_or(1.0);
+            if let Some(drm) = self.drm.as_mut() {
+                if let Some(hw) = drm.hw_cursor.as_mut() {
+                    let crtc = drm.crtc;
+                    hw.move_to(
+                        &drm.device,
+                        crtc,
+                        (
+                            (location.x * scale).round() as i32,
+                            (location.y * scale).round() as i32,
+                        ),
+                    );
+                }
+            }
+        }
         let target = self.pointer_target(location);
         let previous = self.pointer_over.clone();
         self.pointer_over = target.as_ref().map(|target| target.surface.id());
@@ -2480,7 +2505,22 @@ impl AetherCompositor {
     }
 
     /// Damage the area around the pointer so a moved cursor repaints.
+    ///
+    /// A no-op when the arrow is on the CRTC's cursor plane: the primary buffer
+    /// never contains the cursor, and re-rendering it for the 32x32 box would
+    /// replay every large element behind it on the software rasteriser.
     pub fn damage_pointer(&mut self) {
+        #[cfg(all(target_os = "linux", feature = "drm"))]
+        {
+            if self
+                .drm
+                .as_ref()
+                .and_then(|drm| drm.hw_cursor.as_ref())
+                .is_some()
+            {
+                return;
+            }
+        }
         self.frames.add_damage(Rect {
             x: self.pointer_location.x.round() as i32 - 16,
             y: self.pointer_location.y.round() as i32 - 16,
