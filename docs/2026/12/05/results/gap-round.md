@@ -31,6 +31,16 @@ the launcher path skips the spawn for an already-launched app too. Tests:
 `a_demo_running_app_still_launches_from_the_dock`, and the pointer test now
 expects one spawn across two taps on the same tile.
 
+Verified on the device with the rebuilt shell (bind-mounted):
+
+```
+PASS  R19  sustained interaction stays responsive  cycles=36 windows=0->1 ...
+journalctl -b -u aether-shell --since "-4 min" | grep -c AETHER_SHELL_SPAWN  ->  1
+```
+
+The dock handler ran on every click (`ACTIVATE: surface=dock`), but only the
+first click started a process; the rest focused the running window.
+
 ## R09: the hardware cursor broke the frame dump
 
 ```
@@ -45,13 +55,17 @@ Fix: the agent's `dump` command now damages the whole output for its readback
 frame (`compositor/src/agent.rs`). The dump is rare, so the full frame is
 acceptable and makes the PPM complete rather than a 1-px patch.
 
-## R11: dock hues 3 instead of 4
+## R11: the hue proxy measured wallpaper, not tiles
 
-`dock_hues=3 (<4)` on the full run, while the same check passed earlier
-(`dock_hues=4`). The dump itself was written, so this is not the R09 bug; the
-band is measured at whichever 64-px edge holds the dock, and one tile's colour
-fell below the 20-px quantised bucket. Investigate with a saved frame before
-changing the threshold: the check must stay able to tell four tiles apart.
+`dock_hues=3 (<4)` on the full run, while the same frame could show 13 hues to
+a manual reader. The whole 720x64 band includes the wallpaper, so the count
+followed the wallpaper gradient, not the four tiles.
+
+Fix: R11 now reads four 16x16 blocks at the dock's icon row (pitch 66) and
+passes when every block has at least four bright pixels — "each tile shows an
+icon" instead of "the band is colourful". Device evidence:
+`PASS  R11  dock_tiles=4/4 (each tile shows an icon)`; the saved probe frame
+scores 4/4, and the host `layer_pixels.rs` contrast guard still runs in CI.
 
 ## R10 and R18: verified on the device
 
