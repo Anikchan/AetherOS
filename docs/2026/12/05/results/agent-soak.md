@@ -92,11 +92,13 @@ Up/Down/Enter/Escape for an open dropdown) is never called on the live
 desktop. R05 no longer depends on it (it clicks the row), but R10 needs the
 keyboard to move the highlight without activating a power row.
 
-Fix: make the menu surface `Keyboard::Exclusive` (it only maps while a
-dropdown is open; the compositor already returns focus to the last toplevel
-when an exclusive layer unmaps). The same change makes the documented
-Up/Down/Enter menu navigation work for the owner. This needs a shell build and
-a device round; it is the first item of the next session.
+Fix landed in source: `shell/src/layers.rs` now creates the menu surface with
+`Keyboard::Exclusive` (it only maps while a dropdown is open; the compositor
+already returns focus to the last toplevel when an exclusive layer unmaps). The
+same change makes the documented Up/Down/Enter menu navigation work for the
+owner. `cargo test -p aether-shell` is green (including the layer-plan test
+that now asserts `Keyboard::Exclusive`); device verification is pending the
+next shell build.
 
 ### R16-R18: the software rasteriser still costs ~400 ms on large frames
 

@@ -70,12 +70,11 @@ verification pending the next shell build). Absolute frame times are reported,
 not failed: on the software rasteriser a 400 ms first paint is the known
 baseline.
 
-R10 currently fails on the live desktop because the dropdown surface is created
-with `keyboard = None` (`shell/src/layers.rs`), so Up/Down/Enter never reach the
-shell even though `ShellController::handle_key` implements them. The agent still
-proves the rows are enabled through the menu model and pointer path; making the
-menu surface `Keyboard::Exclusive` is the next shell change, and R10 will then
-run its keyboard assertion on the device.
+R10 currently fails on the live desktop because the dropdown surface was
+created with `keyboard = None` (`shell/src/layers.rs`), so Up/Down/Enter never
+reached the shell even though `ShellController::handle_key` implements them.
+The source now uses `Keyboard::Exclusive` for the menu surface (host tests
+green); the next shell build must re-run R10 on the device to close the row.
 
 R15 is the accuracy row added with the Activity Manager work: its host half runs
 in CI, while the live `/proc` measurement also needs the Ubuntu runner or the

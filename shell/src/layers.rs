@@ -164,7 +164,12 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
             height: (MENU_SURFACE_HEIGHT as f32 * scale).round() as i32,
             exclusive_zone: 0,
             margin_top: menubar_height,
-            keyboard: Keyboard::None,
+            // An open dropdown owns Up/Down/Enter/Escape: `handle_key` already
+            // implements the navigation, but a `None` surface never receives
+            // the keyboard (2026-12-05, R10). Exclusive is safe because the
+            // surface only maps while a menu is open and the compositor hands
+            // focus back to the last toplevel when it unmaps.
+            keyboard: Keyboard::Exclusive,
             lazy: true,
         },
         LayerSurfaceSpec {
@@ -435,7 +440,7 @@ mod tests {
         assert_eq!(menu.margin_top, MENUBAR_HEIGHT, "it starts under the bar");
         assert_eq!((menu.width, menu.height), (600, 240));
         assert_eq!(menu.exclusive_zone, 0, "the dropdown reserves no room");
-        assert_eq!(menu.keyboard, Keyboard::None, "the bar never takes typing");
+        assert_eq!(menu.keyboard, Keyboard::Exclusive, "an open dropdown owns Up/Down/Enter");
         assert!(menu.lazy, "created the first time a menu opens");
         // It grows with the text scale like the scene's panel does.
         let scaled = specs_at(1.5);
