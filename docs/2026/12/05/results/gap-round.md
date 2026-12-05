@@ -175,3 +175,25 @@ runs on ubuntu-22.04, which removes the `GLIBC_2.43` blocker that stopped the
 first GL image's Rust binaries. Build `47556709623` is the attempt; R16/R17/R21
 are expected to drop from ~400 ms to the 0.6 ms/frame the GL compositor
 measured on the Dell.
+
+## Deployed suite, second run (image 47555693993)
+
+**20 passed, 3 failed** (R03, R16, R17).
+
+| Row | Result |
+| --- | --- |
+| R01 | PASS `acks=40 presents=3 slow=0 hw_cursor=yes` |
+| R02-R15 | PASS (including R12 `full=0 empty=3`, R10 power rows) |
+| R03 | FAIL `focus=none` — false negative: the window was already focused, so the click emitted no new FOCUS line. Fixed in the agent (`7fa6d75`): reset the UI, click the window, read the **current** focus marker; verified `focus=window-1` |
+| R16 | 401.2 ms — software rasteriser app paint (GL) |
+| R17 | 397.7 ms — software rasteriser spotlight paint (GL) |
+| R18 | PASS `acks=20 presents=3 worst<40 hw_cursor=yes` |
+| R19 | PASS `cycles=176 windows=2->2 rss=37856->38072K` |
+| R20 | PASS `idle=300s presents=3 full=0 slow=0` |
+| R21 | PASS `worst_frame_ms=369.1` |
+| R22 | PASS `marker=180ms painted=190ms` |
+| R23 | PASS `marker=180ms painted-away=200ms` |
+
+With the R03 agent fix the software image is **21/23**; only R16 and R17
+remain, and both are the ~400 ms large-surface paint that the hardware-GL image
+removes.
