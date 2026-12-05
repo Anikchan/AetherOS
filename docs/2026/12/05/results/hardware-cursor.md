@@ -54,9 +54,29 @@ AETHER_COMPOSITOR_HW_CURSOR: state=ready size=12x19
 and a wallpaper sweep with `presents` near zero and **no** `FRAME_SLOW` from
 the cursor.
 
-## Device round
+## Device round 1 (image 47534271203, sha256 80d2f5d4…)
 
-TBD after the CI image with the fix is deployed.
+The image deployed 18/18 and the compositor came up, but the cursor plane was
+rejected:
+
+```
+AETHER_COMPOSITOR_HW_CURSOR: state=unavailable error=set_cursor2: Invalid argument (os error 22)
+```
+
+The 12x19 bitmap is below the cursor plane's minimum size (Intel cursor planes
+are 64x64 or larger), so the legacy ioctl returns `EINVAL`. The fallback
+behaviour is correct — the composited arrow stayed, the desktop was usable,
+and the log named the reason instead of hiding it.
+
+Fix: `HwCursor::new` now clears a transparent 64/128/256 buffer, draws the
+12x19 arrow at (0, 0), and keeps the first size `set_cursor2` accepts. A
+fast `compositor-binary` workflow builds just the binary on ubuntu-22.04 so it
+can be bind-mounted over `/usr/bin/aether-compositor` for the next device
+check without rebuilding the image.
+
+## Device round 2
+
+TBD after the 64/128/256 binary is bind-mounted.
 
 ## Why this does not fix R16-R18
 
