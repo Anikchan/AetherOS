@@ -1,6 +1,6 @@
 name: compositor-binary
 
-# Fast device-iteration artifact: build only the DRM compositor on the same
+# Fast device-iteration artifact: build the DRM compositor and the shell host on the same
 # Ubuntu 22.04 glibc as the image, so a compositor change can be tested on the
 # Dell by bind-mounting the binary instead of rebuilding/flashing the whole
 # image (~1.5 h). The full image remains buildroot-build.yml.
@@ -31,14 +31,18 @@ jobs:
           key: compositor-cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
           restore-keys: |
             compositor-cargo-${{ runner.os }}-
-      - name: Build the DRM compositor
-        run: cargo build --release -p aether-compositor --features drm
+      - name: Build the DRM compositor and the shell host
+        run: |
+          cargo build --release -p aether-compositor --features drm
+          cargo build --release -p aether-shell --bins
       - name: Report the binary provenance
         run: |
           ldd target/release/aether-compositor | grep -E 'libc\.so|libgbm|libinput|libseat' || true
-          sha256sum target/release/aether-compositor
+          sha256sum target/release/aether-compositor target/release/aether-shell-host
       - uses: actions/upload-artifact@v4
         with:
-          name: aether-compositor
-          path: target/release/aether-compositor
+          name: aether-desktop-binaries
+          path: |
+            target/release/aether-compositor
+            target/release/aether-shell-host
           retention-days: 7
