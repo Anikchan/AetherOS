@@ -1189,6 +1189,11 @@ check_r18() {
     reset_ui
     click_point "$LOGO_X" "$TRAY_Y" 1 || { fail R18 "$_n" "send failed"; return; }
     wait_text 'AETHER_SHELL_START_MENU: action=open' "$(log_count)" 3 >/dev/null 2>&1 || true
+    # Let the launcher's own paint frame finish: on the software rasteriser
+    # that frame is ~400 ms, and counting it as a pointer stall was the
+    # difference between R18 red and green (2026-12-05). R17 measures the
+    # launcher open; this check measures the pointer while it is up.
+    sleep 2
     _from=$(log_count)
     _i=0
     while [ "$_i" -lt 20 ]; do

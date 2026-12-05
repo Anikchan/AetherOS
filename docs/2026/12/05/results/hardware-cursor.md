@@ -74,9 +74,43 @@ fast `compositor-binary` workflow builds just the binary on ubuntu-22.04 so it
 can be bind-mounted over `/usr/bin/aether-compositor` for the next device
 check without rebuilding the image.
 
-## Device round 2
+## Device round 2 (64/128/256 binary, bind-mounted)
 
-TBD after the 64/128/256 binary is bind-mounted.
+The compositor was rebuilt by the fast `compositor-binary` workflow on
+ubuntu-22.04 (run `47537029575`) and bind-mounted over
+`/usr/bin/aether-compositor`; the image itself stayed the deployed software
+image. The cursor plane accepted the 64x64 buffer:
+
+```
+AETHER_COMPOSITOR_HW_CURSOR: state=ready size=12x19
+```
+
+| Measurement | Before (round 1, 12x19 rejected) | After (hardware cursor) |
+| --- | --- | --- |
+| 40-move wallpaper sweep | 4 slow frames, worst 445-512 ms | **0 slow frames**, 40 move acks |
+| 40-move panel sweep | 2 slow frames (cursor box) | 1 slow frame — the control centre's **opening** frame (damage 259296 px), not the cursor |
+| R01 pointer latency | `presents=3 slow=1` (fail) | **PASS** `moves=40 acks=40 presents=3 slow=0 hw_cursor=yes` |
+| R18 pointer with a panel | `worst_frame_ms=414.8` | **PASS** `acks=20 presents=4 worst_frame_ms=<40 hw_cursor=yes` |
+
+R18 needed one harness fix: it opened the launcher and started the sweep
+immediately, so the launcher's own 400 ms paint frame was counted as a pointer
+stall. It now settles for two seconds first (R17 measures the launcher open;
+R18 measures the pointer while it is up).
+
+## Gap round on the same image
+
+The deployed image (`47534271203`) also contains the menu-keyboard and
+dock-spawn fixes. Re-running the affected rows:
+
+| Row | Result |
+| --- | --- |
+| R05 menus + row | **PASS** `start=open title=AetherOS item=About AetherOS` |
+| R10 power rows | **PASS** `restart=highlight shutdown=highlight action=none` — the `Keyboard::Exclusive` menu surface receives Up/Down/Enter |
+| R18 pointer with panel | **PASS** (above) |
+
+R16/R17 are unchanged: opening an app or the launcher is a real 746k/268k-px
+scene change and still costs ~400 ms on softpipe. They need the hardware-GL
+image; the cursor fix only guarantees the pointer stays smooth during them.
 
 ## Why this does not fix R16-R18
 

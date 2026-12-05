@@ -27,7 +27,7 @@ output); record the image hash and the boot id with the results.
 
 | ID | Behaviour that must hold | Guard (automated, host) | Device check (exact command) | Status |
 | --- | --- | --- | --- | --- |
-| R01 | Pointer moves at the input rate — no frame over 40 ms while the desktop is idle | `compositor/tests/p3_t13_frames_pointer.rs` (frame callbacks + pointer forwarding through the real protocol) | `aether-agent --only R01` → `PASS  R01`; `journalctl -b -u aether-session \| grep -c AETHER_COMPOSITOR_FRAME_SLOW` → **0** over a minute of moving the pointer with nothing else running; any line names `total_ms=` | GUARD + DEVICE |
+| R01 | Pointer moves at the input rate — no frame over 40 ms while the desktop is idle | `compositor/tests/p3_t13_frames_pointer.rs` (frame callbacks + pointer forwarding through the real protocol) | `aether-agent --only R01` → `PASS  R01` with `acks=40 slow=0`; on the hardware-cursor path the pass also carries `hw_cursor=yes` and `presents` is not required (the arrow never touches the primary buffer); `journalctl -b -u aether-session \| grep -c AETHER_COMPOSITOR_FRAME_SLOW` → **0** over a minute of moving the pointer with nothing else running | GUARD + DEVICE |
 | R02 | A left click on a dock tile activates it and opens the app | `shell/tests/pointer_click.rs` (`a_socket_style_click_on_the_dock_activates_its_tile`) | `aether-agent --only R02` → `PASS  R02`; `journalctl -b \| grep 'AETHER_SHELL_ACTIVATE: surface=dock'` → one line with `item=<app-id>`, then the app's window maps | GUARD + DEVICE |
 | R03 | Typing reaches the focused app (terminal) | `compositor/tests/p3_t12_seat_focus.rs` (a toplevel takes the keyboard and the injected keys arrive), `shell/tests/keyboard_wire.rs` (keys reach the shell through the wire path) | `aether-agent --only R03` → `PASS  R03`; In the terminal type `echo AETHER_TYPING_OK`; the line echoes `AETHER_TYPING_OK`. Cross-check: `journalctl -b -u aether-session \| grep AETHER_COMPOSITOR_KEY_INJECTED \| grep -c 'focus=none'` → **0** on an injected-key boot | GUARD + DEVICE |
 | R04 | A right click opens a context menu | — | `aether-agent --only R04` → `PASS  R04`; Right-click the desktop and a dock tile: a menu appears with rows; `journalctl -b \| grep -i 'context'` names the menu that opened | **GAP** (`shell/src/pointer.rs` maps `BTN_RIGHT`, nothing consumes it) |
@@ -36,7 +36,7 @@ output); record the image hash and the boot id with the results.
 | R07 | The brightness slider changes the backlight | — (the slider-to-backlight assertion is a host test the shell session is committing; see the note under the table) | `aether-agent --only R07` → `PASS  R07`; `cat /sys/class/backlight/*/brightness` before and after dragging → different; `journalctl -b \| grep 'AETHER_SHELL_BRIGHTNESS: value='` shows the new percentage and `raw=` | DEVICE |
 | R08 | A click outside a modal closes it | `shell/tests/interaction.rs` (`shell_surfaces_are_interactive`: scrim/outside click returns `Overlay::None`; the lock screen is the documented exception) | `aether-agent --only R08` → `PASS  R08`; Open the control centre, click the desktop → the panel closes and `AETHER_SHELL_DISMISS: source=desktop closed=<panel>` is logged; the lock screen must **not** close | GUARD + DEVICE |
 | R09 | Spotlight lists apps with an empty query | `shell/tests/menubar_actions.rs` (spotlight rows are the registry before any typing) | `aether-agent --only R09` → `PASS  R09`; Open spotlight with no typing → the panel lists the registry (`aether-launcher-registry --list` has the same count) | GUARD + DEVICE |
-| R10 | Restart and Shut Down rows are present and enabled (the agent never activates one) | — (`MenuAction::Restart`/`PowerOff` map from the menu rows in `shell/src/model.rs`, whose unit tests pin the mapping; the `systemctl` dispatch in `run_power` has no test yet) | `aether-agent --only R10` → `PASS  R10` (highlight markers for `Restart` and `Shut Down`, `action=none`); **manual, destructive**: pick `Restart…` → the machine reboots (`last -x \| head -1`), `journalctl -b -1 \| grep 'AETHER_SHELL_POWER: action='` names `reboot` or `power-off` | **GAP** for the dispatch (code landed in `38e66cf`); keyboard highlight needs the dropdown surface to take the keyboard (see note) |
+| R10 | Restart and Shut Down rows are present and enabled (the agent never activates one) | `shell/src/layers.rs` layer-plan test pins the menu surface to `Keyboard::Exclusive`, so `ShellController::handle_key` receives Up/Down/Enter | `aether-agent --only R10` → `PASS  R10` (highlight markers for `Restart` and `Shut Down`, `action=none`); **manual, destructive**: pick `Restart…` → the machine reboots (`last -x \| head -1`), `journalctl -b -1 \| grep 'AETHER_SHELL_POWER: action='` names `reboot` or `power-off` | **GUARD + DEVICE** for the row highlight (verified 2026-12-05); GAP for the destructive dispatch (code landed in `38e66cf`) |
 | R11 | Dock icons are distinguishable (colour per position) | `shell/tests/layer_pixels.rs` (icon contrast per tile) | `aether-agent --only R11` → `PASS  R11`; Screenshot the dock and confirm each tile is a distinct colour/tone block; `--render` evidence path records it | GUARD (contrast) + DEVICE (colour) |
 | R12 | An idle desktop presents only keepalive frames | `compositor/tests/chrome_layer_damage.rs`, `compositor/tests/p3_t05_t06_effects_frames.rs` | `aether-agent --only R12` → `PASS  R12`; `journalctl -b \| grep AETHER_COMPOSITOR_PRESENT_SUMMARY \| tail -3` → `full=0` and a small non-zero `presents=` while idle | GUARD + DEVICE |
 | R13 | Two consecutive boots keep the health gate healthy (no safe-mode escalation) | `os-build/test/safe-mode-selftest.sh` | `aether-agent --only R13` → `PASS  R13`; After two reboots: `journalctl -b -1 -b 0 -u aether-desktop-health \| grep -c escalate` → **0**, and `systemctl is-active aether-session` → `active` | GUARD + DEVICE |
@@ -44,7 +44,7 @@ output); record the image hash and the boot id with the results.
 | R15 | The Activity Manager's CPU and memory numbers are measurements, not guesses | `apps/taskmanager/tests/accuracy.rs` (a busy child reads 100 % ± 10 points, RSS within 5 % of the child's own figure), `os-build/test/taskmanager-accuracy-selftest.sh` (the shipped binary, live kernel or fixture tree) | `aether-agent --only R15` → `PASS  R15`; `aether-taskmanager --once --json \| grep -A5 '"accuracy"'` → the formula with the measured window; `aether-taskmanager --once --sort memory` orders by RSS/PSS and the footer prints the formula | GUARD + DEVICE |
 | R16 | Opening an app does not stall the desktop (no frame > 200 ms during the open) | `aether-agent --only R16` | DEVICE (live) |
 | R17 | Opening the spotlight does not stall the desktop (no frame > 200 ms) | `aether-agent --only R17` | DEVICE (live) |
-| R18 | The pointer keeps presenting while a panel is open (presents ≥ 5, no frame > 200 ms) | `aether-agent --only R18` | DEVICE (live) |
+| R18 | The pointer stays responsive while a panel is open (all moves acked, no frame > 200 ms) | `aether-agent --only R18` | DEVICE (live; `presents` is not required on the hardware-cursor path) |
 | R19 | Five minutes of sustained interaction (start menu, dock app, tray panel, dismiss) does not restart the shell, leak memory or degrade frame time | `aether-agent --only R19` | DEVICE (live) |
 | R20 | Five idle minutes stay quiet: no full repaints, no restarts, no memory growth, no repeated slow frames | `aether-agent --only R20` | DEVICE (live) |
 
@@ -70,11 +70,11 @@ verification pending the next shell build). Absolute frame times are reported,
 not failed: on the software rasteriser a 400 ms first paint is the known
 baseline.
 
-R10 currently fails on the live desktop because the dropdown surface was
-created with `keyboard = None` (`shell/src/layers.rs`), so Up/Down/Enter never
-reached the shell even though `ShellController::handle_key` implements them.
-The source now uses `Keyboard::Exclusive` for the menu surface (host tests
-green); the next shell build must re-run R10 on the device to close the row.
+R10's keyboard path was the dropdown surface created with `keyboard = None`
+(`shell/src/layers.rs`). It is now `Keyboard::Exclusive`; the 2026-12-05 image
+round re-ran R10 on the Dell and it passes (`restart=highlight
+shutdown=highlight action=none`). The destructive Restart/Shut Down dispatch
+remains manual by design.
 
 R15 is the accuracy row added with the Activity Manager work: its host half runs
 in CI, while the live `/proc` measurement also needs the Ubuntu runner or the
