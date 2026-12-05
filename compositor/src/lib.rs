@@ -2990,9 +2990,13 @@ impl CompositorHandler for AetherCompositor {
 
         if !damage.is_empty() {
             self.record_surface_damage(surface, &damage);
-        } else if has_buffer {
+        } else {
             // Attaching a buffer without a damage request damages the whole
-            // surface (first map, resize, full redraw).
+            // surface (first map, resize, full redraw). A *detached* buffer
+            // (a closed dropdown, a dismissed context menu) must damage the old
+            // area too: otherwise no frame is scheduled and the menu's pixels
+            // stay on screen until an unrelated repaint (R23 saw 6 s; the owner
+            // saw 4-5 s, 2026-12-05).
             self.damage_whole_surface(surface);
         }
 

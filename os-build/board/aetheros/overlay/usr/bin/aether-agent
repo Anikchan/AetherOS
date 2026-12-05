@@ -176,23 +176,50 @@ log_snapshot() {
 # Monotonic milliseconds (busybox date has no %N): /proc/uptime is in seconds.
 now_ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime 2>/dev/null || date +%s; }
 
+# True when the compositor's latest element set draws a toplevel. The
+# `WM_WINDOW` rect alone is stale after a window closes (2026-12-05: R22
+# right-clicked a window that the element set no longer contained, hit the
+# desktop, and read the desktop menu as a failure).
+window_mapped() {
+    _wm=$(log_snapshot | grep 'AETHER_COMPOSITOR_ELEMENT_SET' | tail -1)
+    case "$_wm" in
+        *window-*) return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 # The last managed window rect ("x y w h"), or nothing.
 window_rect() {
     _wr=$(log_snapshot | grep 'AETHER_COMPOSITOR_WM_WINDOW' | tail -1)
     printf '%s' "$_wr" | sed -n 's/.*rect=\([0-9-]*\),\([0-9-]*\),\([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p'
 }
 
-# Open a window through the dock when the workspace is empty; sets `_ew_rect`.
+# Ensure a *mapped* window, opening one through the dock when needed. Tries
+# each dock tile because the first app may already be running without a window
+# (a single-instance process) and its tile then only focuses. Sets `_ew_rect`.
 ensure_window() {
-    _ew_rect=$(window_rect)
-    [ -n "$_ew_rect" ] && return 0
-    dock_activate || return 1
-    _ew_n=0
-    while [ "$_ew_n" -lt 30 ]; do
+    if window_mapped; then
         _ew_rect=$(window_rect)
         [ -n "$_ew_rect" ] && return 0
+    fi
+    _ew_tile=0
+    while [ "$_ew_tile" -lt 4 ]; do
+        _ew_x=$(( (SCREEN_W - 720) / 2 + DOCK_TILE0 + _ew_tile * DOCK_PITCH ))
+        _ew_y=$(( DOCK_TOP_Y + 32 ))
+        send_cmd move "$_ew_x" "$_ew_y" >/dev/null 2>&1 || true
         nap_s
-        _ew_n=$((_ew_n + 1))
+        nap_s
+        click_point "$_ew_x" "$_ew_y" 1 || return 1
+        _ew_n=0
+        while [ "$_ew_n" -lt 15 ]; do
+            if window_mapped; then
+                _ew_rect=$(window_rect)
+                [ -n "$_ew_rect" ] && return 0
+            fi
+            nap_s
+            _ew_n=$((_ew_n + 1))
+        done
+        _ew_tile=$((_ew_tile + 1))
     done
     return 1
 }
@@ -1363,18 +1390,14 @@ check_r22() {
     fi
     need_channel R22 "$_n" || return
     reset_ui
-    if ! ensure_window; then
-        skip R22 "$_n" "reason=no-window"
-        return
-    fi
-    set -- $_ew_rect
-    _wx=$1; _wy=$2; _ww=$3; _wh=$4
-    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    # The owner's "options of terminal and settings" are the desktop menu, not
+    # a window menu: right-click empty desktop at a point no panel covers.
+    _dx=200; _dy=600
     _from=$(log_count)
     _t0=$(now_ms)
-    click_point "$_cx" "$_cy" 3 || { fail R22 "$_n" "send failed"; return; }
-    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=open' "$_from" 3 >/dev/null 2>&1; then
-        fail R22 "$_n" "no open marker within 3s"
+    click_point "$_dx" "$_dy" 3 || { fail R22 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=desktop action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R22 "$_n" "no desktop open marker within 3s"
         return
     fi
     _t1=$(now_ms)
@@ -1385,7 +1408,7 @@ check_r22() {
     if [ "$_paint_ms" -gt 1500 ]; then
         fail R22 "$_n" "marker=${_marker_ms}ms painted=${_paint_ms}ms (>1500)"
     else
-        pass R22 "$_n" "marker=${_marker_ms}ms painted=${_paint_ms}ms"
+        pass R22 "$_n" "marker=${_marker_ms}ms painted=${_paint_ms}ms rows=desktop"
     fi
 }
 
@@ -1397,29 +1420,20 @@ check_r23() {
     fi
     need_channel R23 "$_n" || return
     reset_ui
-    if ! ensure_window; then
-        skip R23 "$_n" "reason=no-window"
-        return
-    fi
-    set -- $_ew_rect
-    _wx=$1; _wy=$2; _ww=$3; _wh=$4
-    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    _dx=200; _dy=600
     _from=$(log_count)
-    click_point "$_cx" "$_cy" 3 || { fail R23 "$_n" "send failed"; return; }
-    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=open' "$_from" 3 >/dev/null 2>&1; then
-        fail R23 "$_n" "context menu did not open"
+    click_point "$_dx" "$_dy" 3 || { fail R23 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=desktop action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R23 "$_n" "desktop menu did not open"
         return
     fi
     sleep 1
     _from=$(log_count)
     _t0=$(now_ms)
-    # Left of the window is desktop; the context panel is at the right-click
-    # point, so this cannot land on it.
-    _outside_x=80
-    [ "$_outside_x" -ge "$_wx" ] && _outside_x=$(( _wx - 40 ))
-    [ "$_outside_x" -lt 0 ] && _outside_x=1
-    click_point "$_outside_x" "$_cy" 1 || { fail R23 "$_n" "send failed"; return; }
-    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=dismiss' "$_from" 3 >/dev/null 2>&1; then
+    # Far right of the desk, outside the 240 px menu that opens at the click.
+    _ox=960; _oy=900
+    click_point "$_ox" "$_oy" 1 || { fail R23 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=desktop action=dismiss' "$_from" 3 >/dev/null 2>&1; then
         fail R23 "$_n" "no dismiss marker after an outside click"
         return
     fi
