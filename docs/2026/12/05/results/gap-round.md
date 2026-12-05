@@ -155,3 +155,22 @@ The dock-focus gap itself (clicking the tile of a running app does not move the
 compositor's keyboard focus) is real but needs an activation channel from the
 shell to the compositor; the agent now tests the typing path through the window
 and the gap is recorded as the next shell feature.
+
+## Fast-build verification (1941fa7)
+
+| Row | Result |
+| --- | --- |
+| R03 typing | **PASS** `focus=window-0` (the check clicks the app window) |
+| R12 idle keepalive | **PASS** `full=0 empty=1 presents=6` |
+| R20 idle 300 s | **PASS** `present=3 full=0 windows=2 slow=0 rss=30816->30816K` |
+| R23 context dismiss | **PASS** `marker=170ms painted-away=190ms` |
+| R16 app open | 397.6 ms (the fresh terminal maps; the softpipe paint is still over 200 ms) |
+
+## Hardware GL branch
+
+`hwgl2` enables `BR2_PACKAGE_MESA3D_LLVM=y` and
+`BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y` from the proven `hwgl` work. The CI
+runs on ubuntu-22.04, which removes the `GLIBC_2.43` blocker that stopped the
+first GL image's Rust binaries. Build `47556709623` is the attempt; R16/R17/R21
+are expected to drop from ~400 ms to the 0.6 ms/frame the GL compositor
+measured on the Dell.
