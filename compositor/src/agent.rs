@@ -535,6 +535,11 @@ impl AetherCompositor {
                 }
                 self.agent
                     .queue_dump(FrameDump::one_shot(PathBuf::from(path)));
+                // The dump is served on the next presented frame. With the
+                // hardware cursor a pointer move no longer damages the primary,
+                // so an idle desktop presented nothing and the dump timed out
+                // (2026-12-05, R09). Force one full frame for the readback.
+                self.damage_whole_output();
             }
             // Dispatched by `handle_agent_line` before it reaches here (their
             // marker is the `ping` reply / the delayed `sleep` acknowledgement).

@@ -869,6 +869,17 @@ impl ShellState {
             }
             return true;
         }
+        // The shell does not track every compositor toplevel in `windows`
+        // (the compositor owns that list), but `launch` marks the app running.
+        // Trusting only `windows` meant every dock click on an already-running
+        // app spawned another instance: the 2026-12-05 soak opened 144 windows
+        // in 176 cycles on the first image that carried the "fix".
+        if self.apps.iter().any(|app| app.id == id && app.running) {
+            if let Some(app) = self.apps.iter_mut().find(|app| app.id == id) {
+                self.active_app = app.name.clone();
+            }
+            return true;
+        }
         self.launch(id);
         false
     }
@@ -1223,6 +1234,19 @@ mod tests {
             "an existing window is focused, not relaunched"
         );
         assert_eq!(state.workspace, 2);
+        assert_eq!(state.active_app, "AetherPad");
+    }
+
+    #[test]
+    fn dock_activation_does_not_relaunch_a_running_app() {
+        let mut state = ShellState::default();
+        // `windows` is empty at runtime (the compositor owns it); the running
+        // flag is the only evidence the shell has.
+        state.apps = vec![app("notes", "AetherPad", true, false)];
+        assert!(
+            state.activate_from_dock("notes"),
+            "a running app is focused, not spawned again"
+        );
         assert_eq!(state.active_app, "AetherPad");
     }
 
