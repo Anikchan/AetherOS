@@ -197,3 +197,32 @@ measured on the Dell.
 With the R03 agent fix the software image is **21/23**; only R16 and R17
 remain, and both are the ~400 ms large-surface paint that the hardware-GL image
 removes.
+
+## Hardware-GL build result
+
+Build `47556709623` (`hwgl2`, Mesa LLVM + iris) **built the image**:
+
+```
+rootfs.squashfs  211M   (base_image_compressed_mb = 210)
+aetheros-efi.img 275M
+```
+
+The workflow is red only at the P1-T06 size gate:
+`base_image_compressed_mb: 210.0 > limit 150`. The artifact was still uploaded
+(`aetheros-images`, 528 MB, not expired), so a deploy can use it.
+
+This is a budget decision, not a build failure: the hardware-GL stack adds
+~77 MB (LLVM + iris) to the 134 MB software image. The device performance
+comparison is 0.6 ms/frame on GL versus 370–440 ms on softpipe, which is the
+difference between R16/R17 passing and failing. Options:
+
+1. **Adopt the larger image** for the Dell and waive/raise the 150 MB P1
+   budget for the GL variant.
+2. Keep the 134 MB software image as the shipping default and use the GL image
+   only for the owner's performance testing.
+3. Spend a separate round shrinking the GL image (strip LLVM, drop unused
+   gallium drivers) before changing the budget.
+
+The machine became unreachable after a reboot attempt before this image could
+be deployed (both 192.168.68.150 and 192.168.68.112 timed out). The deploy is
+pending the laptop coming back; the artifact and the deploy command are ready.
