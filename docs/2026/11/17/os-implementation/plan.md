@@ -739,5 +739,13 @@ know the corner cases also."*
   `compositor/src/backend/drm.rs`, `pointer_move_to`/`damage_pointer` in
   `compositor/src/lib.rs`; type-checked for x86_64-unknown-linux-gnu with the
   `drm` feature. Device round pending the CI image.
+- **Window entry + context menu (owner 2026-12-05)** — the adaptive tier
+  raised minimal→reduced and the first blurred window hover took 1933 ms; a
+  named tier is fixed now. The context dismiss marker fired in 220 ms but the
+  layer stayed 6 s because a null-buffer commit added no damage; a detached
+  commit damages the placed rect now. Agent rows R21/R22/R23 measure window
+  entry (≤500 ms), menu open (marker ≤500 ms, painted ≤1500 ms) and dismiss
+  (marker ≤1 s, painted away ≤2 s). Device: 413.7 ms / 240+320 ms / 220+300 ms.
 - Evidence: `docs/2026/12/05/results/agent-soak.md`,
-  `docs/2026/12/05/results/hardware-cursor.md`.
+  `docs/2026/12/05/results/hardware-cursor.md`,
+  `docs/2026/12/05/results/gap-round.md`.
