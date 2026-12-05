@@ -173,6 +173,30 @@ log_snapshot() {
     fi
 }
 
+# Monotonic milliseconds (busybox date has no %N): /proc/uptime is in seconds.
+now_ms() { awk '{ printf "%d", $1 * 1000 }' /proc/uptime 2>/dev/null || date +%s; }
+
+# The last managed window rect ("x y w h"), or nothing.
+window_rect() {
+    _wr=$(log_snapshot | grep 'AETHER_COMPOSITOR_WM_WINDOW' | tail -1)
+    printf '%s' "$_wr" | sed -n 's/.*rect=\([0-9-]*\),\([0-9-]*\),\([0-9]*\)x\([0-9]*\).*/\1 \2 \3 \4/p'
+}
+
+# Open a window through the dock when the workspace is empty; sets `_ew_rect`.
+ensure_window() {
+    _ew_rect=$(window_rect)
+    [ -n "$_ew_rect" ] && return 0
+    dock_activate || return 1
+    _ew_n=0
+    while [ "$_ew_n" -lt 30 ]; do
+        _ew_rect=$(window_rect)
+        [ -n "$_ew_rect" ] && return 0
+        nap_s
+        _ew_n=$((_ew_n + 1))
+    done
+    return 1
+}
+
 # The built-in arrow on the CRTC cursor plane moves without a compositor
 # frame; `presents` is then not evidence of pointer motion (2026-12-05).
 hw_cursor_active() {
@@ -1295,6 +1319,135 @@ check_r15() {
     fi
 }
 
+# --- pointer/window and context-menu responsiveness (owner reports 2026-12-05:
+# "when the mouse pointer enters into any window it lags" and the context menu
+# took ~1 s to open / 4-5 s to go away) -----------------------------------
+check_r21() {
+    _n="entering a window does not stall the pointer"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R21 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R21 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R21 "$_n" "reason=no-window"
+        return
+    fi
+    set -- $_ew_rect
+    _wx=$1; _wy=$2; _ww=$3; _wh=$4
+    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    _from=$(log_count)
+    send_cmd move 60 "$_cy" || { fail R21 "$_n" "send failed"; return; }
+    nap
+    send_cmd move "$_cx" "$_cy" || { fail R21 "$_n" "send failed"; return; }
+    nap_s
+    _worst=$(worst_frame_ms "$_from")
+    # The blur path used to make this 1933 ms (elements_ms=1514) after the
+    # adaptive tier raised minimal -> reduced; the named tier is fixed now, so
+    # the bar catches a regression without failing the known ~360 ms softpipe
+    # replay of a large window.
+    if [ -n "$_worst" ] && [ "$(printf '%s\n%s\n' "$_worst" 500 | sort -n | tail -1)" = "$_worst" ] \
+        && [ "$_worst" != 500 ]; then
+        fail R21 "$_n" "worst_frame_ms=$_worst (>500) entering ${_ww}x${_wh} window at $_wx,$_wy"
+    else
+        pass R21 "$_n" "worst_frame_ms=${_worst:-<40} window=${_ww}x${_wh} entry=$_cx,$_cy"
+    fi
+}
+
+check_r22() {
+    _n="right click opens a context menu quickly"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R22 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R22 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R22 "$_n" "reason=no-window"
+        return
+    fi
+    set -- $_ew_rect
+    _wx=$1; _wy=$2; _ww=$3; _wh=$4
+    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    _from=$(log_count)
+    _t0=$(now_ms)
+    click_point "$_cx" "$_cy" 3 || { fail R22 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R22 "$_n" "no open marker within 3s"
+        return
+    fi
+    _t1=$(now_ms)
+    wait_text 'AETHER_COMPOSITOR_ELEMENT_SET: .*aether-shell-context' "$_from" 3 >/dev/null 2>&1 || true
+    _t2=$(now_ms)
+    _marker_ms=$(( _t1 - _t0 ))
+    _paint_ms=$(( _t2 - _t0 ))
+    if [ "$_paint_ms" -gt 1500 ]; then
+        fail R22 "$_n" "marker=${_marker_ms}ms painted=${_paint_ms}ms (>1500)"
+    else
+        pass R22 "$_n" "marker=${_marker_ms}ms painted=${_paint_ms}ms"
+    fi
+}
+
+check_r23() {
+    _n="clicking outside dismisses the context menu quickly"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R23 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R23 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R23 "$_n" "reason=no-window"
+        return
+    fi
+    set -- $_ew_rect
+    _wx=$1; _wy=$2; _ww=$3; _wh=$4
+    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    _from=$(log_count)
+    click_point "$_cx" "$_cy" 3 || { fail R23 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=open' "$_from" 3 >/dev/null 2>&1; then
+        fail R23 "$_n" "context menu did not open"
+        return
+    fi
+    sleep 1
+    _from=$(log_count)
+    _t0=$(now_ms)
+    # Left of the window is desktop; the context panel is at the right-click
+    # point, so this cannot land on it.
+    _outside_x=80
+    [ "$_outside_x" -ge "$_wx" ] && _outside_x=$(( _wx - 40 ))
+    [ "$_outside_x" -lt 0 ] && _outside_x=1
+    click_point "$_outside_x" "$_cy" 1 || { fail R23 "$_n" "send failed"; return; }
+    if ! wait_text 'AETHER_SHELL_CONTEXT: target=window action=dismiss' "$_from" 3 >/dev/null 2>&1; then
+        fail R23 "$_n" "no dismiss marker after an outside click"
+        return
+    fi
+    _t1=$(now_ms)
+    _i=0
+    _gone=0
+    while [ "$_i" -lt 30 ]; do
+        _last=$(log_after "$_from" | grep 'AETHER_COMPOSITOR_ELEMENT_SET' | tail -1)
+        case "$_last" in
+            *aether-shell-context*) ;;
+            '') ;;
+            *) _gone=1; break ;;
+        esac
+        nap_s
+        _i=$((_i + 1))
+    done
+    _t2=$(now_ms)
+    _marker_ms=$(( _t1 - _t0 ))
+    _paint_ms=$(( _t2 - _t0 ))
+    if [ "$_gone" != 1 ]; then
+        fail R23 "$_n" "context layer still in the element set after 6s (marker=${_marker_ms}ms)"
+    elif [ "$_paint_ms" -gt 2000 ]; then
+        fail R23 "$_n" "marker=${_marker_ms}ms painted-away=${_paint_ms}ms (>2000)"
+    else
+        pass R23 "$_n" "marker=${_marker_ms}ms painted-away=${_paint_ms}ms"
+    fi
+}
+
 # --- registry -------------------------------------------------------------
 check_name() {
     case "$1" in
@@ -1318,6 +1471,9 @@ check_name() {
         R18) printf '%s' "the pointer keeps presenting while a panel is open" ;;
         R19) printf '%s' "sustained interaction stays responsive" ;;
         R20) printf '%s' "idle desktop stays quiet and healthy" ;;
+        R21) printf '%s' "entering a window does not stall the pointer" ;;
+        R22) printf '%s' "right click opens a context menu quickly" ;;
+        R23) printf '%s' "clicking outside dismisses the context menu quickly" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1344,10 +1500,13 @@ run_check() {
         R18) check_r18 ;;
         R19) check_r19 ;;
         R20) check_r20 ;;
+        R21) check_r21 ;;
+        R22) check_r22 ;;
+        R23) check_r23 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'

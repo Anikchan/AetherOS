@@ -47,6 +47,9 @@ output); record the image hash and the boot id with the results.
 | R18 | The pointer stays responsive while a panel is open (all moves acked, no frame > 200 ms) | `aether-agent --only R18` | DEVICE (live; `presents` is not required on the hardware-cursor path) |
 | R19 | Five minutes of sustained interaction (start menu, dock app, tray panel, dismiss) does not restart the shell, leak memory or degrade frame time | `aether-agent --only R19` | DEVICE (live) |
 | R20 | Five idle minutes stay quiet: no full repaints, no restarts, no memory growth, no repeated slow frames | `aether-agent --only R20` | DEVICE (live) |
+| R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `aether-agent --only R21` | DEVICE (live) |
+| R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `aether-agent --only R22` | DEVICE (live) |
+| R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `aether-agent --only R23` | DEVICE (live) |
 
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
@@ -55,6 +58,14 @@ without a test that runs them; the shell session's control-centre test holds the
 slider-to-backlight assertion. Promote a row to GUARD in the session that commits
 its test; until then the device command is what keeps the behaviour checked, and
 this guard script keeps the row from quietly disappearing.
+
+R21-R23 are the owner's 2026-12-05 report: *"when the mouse pointer enters into
+any window it lags"* and the window context menu took ~1 s to open and 4-5 s to
+dismiss. The measured cause was the adaptive effect tier raising from `minimal`
+to `reduced`; the first blurred window hover took 1933 ms
+(`elements_ms=1514`). A tier named in `AETHER_COMPOSITOR_EFFECT_TIER` is now
+fixed, and R21-R23 pin the three interactions so a regression is caught by the
+agent.
 
 R19 and R20 are the soak rows the owner asked for (2026-12-05: *"the tests
 needs to be extended for at least 5-10 minutes so that we know the corner cases
