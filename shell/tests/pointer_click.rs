@@ -223,10 +223,23 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
             },
         );
     }
+    // The first click already started the app, so the tap is a focus action:
+    // it must still reach the dock handler but must not start a second process
+    // (the 2026-12-05 soak opened 144 duplicate windows).
+    let activations = controller
+        .log
+        .borrow()
+        .iter()
+        .filter(|line| **line == marker)
+        .count();
+    assert!(
+        activations >= 2,
+        "the tap still reached the dock handler ({activations} activations)"
+    );
     assert_eq!(
         spawner.calls(),
-        vec![expected.clone(), expected],
-        "a tap with no hover first is still a launch request (tile = {tile_id})"
+        vec![expected],
+        "a tap on an already-started app focuses it, no duplicate launch (tile = {tile_id})"
     );
 
     assert_eq!(

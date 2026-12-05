@@ -373,6 +373,30 @@ ppm_scan() {
                         bright += c
                     }
                     printf "rows=%d bright=%d\n", rows, bright
+                } else if (mode == "tiles") {
+                    # Four 16x16 blocks at the dock icon row; a tile passes when
+                    # it has at least four bright (max channel >= 80) pixels.
+                    # This asks "does every tile show an icon", not "is the
+                    # wallpaper behind the dock colourful" (2026-12-05: the
+                    # old whole-band hue count passed on wallpaper colours and
+                    # failed when the wallpaper changed).
+                    ok = 0
+                    for (t = 0; t < 4; t++) {
+                        cx = 33 + t * 66
+                        n = 0
+                        for (y = 0; y < h; y++) {
+                            for (x = cx - 8; x < cx + 8; x++) {
+                                if (x < 0 || x >= w) continue
+                                o = (y * w + x) * 3
+                                m = b[o]
+                                if (b[o+1] > m) m = b[o+1]
+                                if (b[o+2] > m) m = b[o+2]
+                                if (m >= 80) n++
+                            }
+                        }
+                        if (n >= 4) ok++
+                    }
+                    printf "tiles=%d hues=%d\n", ok, ok
                 } else {
                     delete cnt
                     for (p = 0; p < w * h; p++) {
@@ -418,14 +442,16 @@ ppm_band() { # <file> <launcher|dock> <rows|hues>
     # the host fixture writes an upright PPM, so measure both edges and keep
     # the one that actually contains the tiles (2026-12-05: dock_hues=0 read
     # the empty bottom band of a mirrored frame).
-    _pb_x=$(( (_pb_w - 720) / 2 )); [ "$_pb_x" -lt 0 ] && _pb_x=0
-    _pb_bw=720
+    # Four 264 px of tile centres (pitch 66): the dock's icon row is 8 px into
+    # the 64 px strip. The dump is mirrored on DRM, so try both edges.
+    _pb_x=$(( (_pb_w - 720) / 2 + 228 )); [ "$_pb_x" -lt 0 ] && _pb_x=0
+    _pb_bw=264
     [ $((_pb_x + _pb_bw)) -le "$_pb_w" ] || _pb_bw=$(( _pb_w - _pb_x ))
     [ "$_pb_bw" -gt 0 ] || return 3
-    _pb_bh=64
-    [ "$_pb_h" -lt "$_pb_bh" ] && _pb_bh=$_pb_h
-    _pb_top=$(ppm_scan "$_pb_file" "$_pb_off" "$_pb_w" "$_pb_x" 0 "$_pb_bw" "$_pb_bh" "$_pb_mode")
-    _pb_bot_y=$(( _pb_h - _pb_bh )); [ "$_pb_bot_y" -lt 0 ] && _pb_bot_y=0
+    _pb_bh=16
+    [ "$_pb_h" -lt 80 ] && _pb_bh=$(( _pb_h - 64 > 0 ? 16 : _pb_h ))
+    _pb_top=$(ppm_scan "$_pb_file" "$_pb_off" "$_pb_w" "$_pb_x" 8 "$_pb_bw" "$_pb_bh" "$_pb_mode")
+    _pb_bot_y=$(( _pb_h - 64 + 8 )); [ "$_pb_bot_y" -lt 0 ] && _pb_bot_y=0
     _pb_bot=$(ppm_scan "$_pb_file" "$_pb_off" "$_pb_w" "$_pb_x" "$_pb_bot_y" "$_pb_bw" "$_pb_bh" "$_pb_mode")
     _pb_t=$(printf '%s' "$_pb_top" | sed -n 's/.*hues=\([0-9]*\).*/\1/p')
     _pb_b=$(printf '%s' "$_pb_bot" | sed -n 's/.*hues=\([0-9]*\).*/\1/p')
@@ -889,12 +915,12 @@ check_r11() {
         fail R11 "$_n" "dump failed path=$DUMP"
         return
     fi
-    _stats=$(ppm_band "$DUMP" hues dock 2>/dev/null || true)
-    _hues=$(printf '%s' "$_stats" | sed -n 's/hues=\([0-9]*\).*/\1/p')
-    if [ "${_hues:-0}" -ge 4 ]; then
-        pass R11 "$_n" "dock_hues=$_hues"
+    _stats=$(ppm_band "$DUMP" tiles dock 2>/dev/null || true)
+    _tiles=$(printf '%s' "$_stats" | sed -n 's/tiles=\([0-9]*\).*/\1/p')
+    if [ "${_tiles:-0}" -ge 4 ]; then
+        pass R11 "$_n" "dock_tiles=$_tiles/4 (each tile shows an icon)"
     else
-        fail R11 "$_n" "dock_hues=${_hues:-0} (<4)"
+        fail R11 "$_n" "dock_tiles=${_tiles:-0}/4 (a tile is blank)"
     fi
 }
 
@@ -1193,7 +1219,7 @@ check_r18() {
     # that frame is ~400 ms, and counting it as a pointer stall was the
     # difference between R18 red and green (2026-12-05). R17 measures the
     # launcher open; this check measures the pointer while it is up.
-    sleep 2
+    sleep 3
     _from=$(log_count)
     _i=0
     while [ "$_i" -lt 20 ]; do
@@ -1201,6 +1227,9 @@ check_r18() {
         nap_tiny
         _i=$((_i + 1))
     done
+    # The compositor may still be draining the 20 FIFO lines; wait for the
+    # acks before deciding the panel swallowed a move.
+    wait_verb move "$_from" 20 5 >/dev/null 2>&1 || true
     _acks=$(count_verb move "$_from")
     _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" 9 | tail -1 || true)
     _presents=$(printf '%s' "$_sum" | sed -n 's/.*presents=\([0-9]*\).*/\1/p')

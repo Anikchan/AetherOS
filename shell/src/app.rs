@@ -967,9 +967,12 @@ impl ShellController {
 
     fn launch_app(&self, id: &str) {
         let before = self.state.borrow().overlay;
+        let already = self.state.borrow().launched.iter().any(|launched| launched == id);
         self.state.borrow_mut().launch(id);
         self.note_overlay_closed(before);
-        self.spawn_if_enabled(id);
+        if !already {
+            self.spawn_if_enabled(id);
+        }
         self.sync();
     }
 

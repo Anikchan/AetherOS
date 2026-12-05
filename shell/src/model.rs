@@ -457,6 +457,11 @@ pub struct ShellState {
     pub charging: bool,
     pub power_mode: PowerMode,
     pub apps: Vec<App>,
+    /// Apps the shell has actually started in this session. `App::running` is
+    /// a demo seed (`RUNNING_IDS`) and cannot answer "is a process running?",
+    /// so the dock uses this set to focus instead of spawning a duplicate
+    /// (2026-12-05: 144 windows in 176 cycles).
+    pub launched: Vec<String>,
     pub notifications: Vec<Notification>,
     pub windows: Vec<Window>,
     pub overlay: Overlay,
@@ -516,6 +521,7 @@ impl Default for ShellState {
             charging: false,
             power_mode: PowerMode::Balanced,
             apps: Vec::new(),
+            launched: Vec::new(),
             notifications: Vec::new(),
             windows: Vec::new(),
             overlay: Overlay::None,
@@ -804,6 +810,9 @@ impl ShellState {
     }
 
     pub fn launch(&mut self, id: &str) {
+        if !self.launched.iter().any(|launched| launched == id) {
+            self.launched.push(id.to_string());
+        }
         let app = self.apps.iter_mut().find(|app| app.id == id);
         if let Some(app) = app {
             app.running = true;
@@ -815,6 +824,7 @@ impl ShellState {
     }
 
     pub fn close_app(&mut self, id: &str) {
+        self.launched.retain(|launched| launched != id);
         let closed_name = self
             .apps
             .iter()
@@ -869,12 +879,11 @@ impl ShellState {
             }
             return true;
         }
-        // The shell does not track every compositor toplevel in `windows`
-        // (the compositor owns that list), but `launch` marks the app running.
-        // Trusting only `windows` meant every dock click on an already-running
-        // app spawned another instance: the 2026-12-05 soak opened 144 windows
-        // in 176 cycles on the first image that carried the "fix".
-        if self.apps.iter().any(|app| app.id == id && app.running) {
+        // `windows` is empty at runtime (the compositor owns the toplevel list)
+        // and `App::running` is a demo seed, so the only trustworthy evidence
+        // is the set of apps this shell actually started. Without it every
+        // dock click spawned another instance (144 windows in 176 cycles).
+        if self.launched.iter().any(|launched| launched == id) {
             if let Some(app) = self.apps.iter_mut().find(|app| app.id == id) {
                 self.active_app = app.name.clone();
             }
@@ -1238,16 +1247,30 @@ mod tests {
     }
 
     #[test]
-    fn dock_activation_does_not_relaunch_a_running_app() {
+    fn dock_activation_does_not_relaunch_a_started_app() {
         let mut state = ShellState::default();
-        // `windows` is empty at runtime (the compositor owns it); the running
-        // flag is the only evidence the shell has.
-        state.apps = vec![app("notes", "AetherPad", true, false)];
+        // `windows` is empty at runtime (the compositor owns it); the launched
+        // set is the shell's evidence.
+        state.apps = vec![app("notes", "AetherPad", false, false)];
+        state.launched.push("notes".to_string());
         assert!(
             state.activate_from_dock("notes"),
-            "a running app is focused, not spawned again"
+            "a started app is focused, not spawned again"
         );
         assert_eq!(state.active_app, "AetherPad");
+    }
+
+    #[test]
+    fn a_demo_running_app_still_launches_from_the_dock() {
+        let mut state = ShellState::default();
+        // `RUNNING_IDS` seeds the dock indicator on a fresh session; it must not
+        // stop the first click from starting the app.
+        state.apps = vec![app("notes", "AetherPad", true, false)];
+        assert!(
+            !state.activate_from_dock("notes"),
+            "a demo-running app with no launch is started"
+        );
+        assert!(state.launched.iter().any(|id| id == "notes"));
     }
 
     #[test]

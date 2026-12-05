@@ -1,0 +1,62 @@
+# Gap round: dock duplicates, dump regression, and the menu keyboard
+
+- Date: 2026-12-05
+- Image deployed: `47534271203` (sha256 `80d2f5d4…`), software compositor,
+  hardware cursor bind-mounted from `47537029575`.
+- Context: after the mouse fix, the full R01–R20 suite ran on the device:
+  **15 passed, 5 failed** (R09, R11, R16, R17, R19).
+
+## R19: the dock-spawn fix did not take effect (3 → 144 windows)
+
+The first fix (`activate_from_dock` returns whether it focused a window) was
+not enough:
+
+```
+FAIL  R19  duplicate windows 3->144 in 176 cycles (dock click spawned a new instance)
+```
+
+`ShellState::windows` is only ever filled by unit tests; the live shell never
+populates it (the compositor owns the toplevel list). So `activate_from_dock`
+always took the "no window" branch and `dock_chosen` spawned again.
+
+Fix: the app's `running` flag is the shell's real evidence. `launch` already
+sets it, and `activate_from_dock` now returns `true` when the app is running
+even with an empty `windows` list. Regression test:
+`dock_activation_does_not_relaunch_a_running_app` (the existing
+`dock_activation_focuses_existing_window_workspace` still passes).
+
+## R09: the hardware cursor broke the frame dump
+
+```
+FAIL  R09  spotlight lists rows with an empty query  dump failed path=/tmp/aether-agent-2217.ppm
+```
+
+The dump is served on the next presented frame. `dump_frame` nudged the
+pointer to force a frame; with the hardware cursor, `damage_pointer` is a no-op
+and an idle launcher presents nothing, so the file was never written.
+
+Fix: the agent's `dump` command now damages the whole output for its readback
+frame (`compositor/src/agent.rs`). The dump is rare, so the full frame is
+acceptable and makes the PPM complete rather than a 1-px patch.
+
+## R11: dock hues 3 instead of 4
+
+`dock_hues=3 (<4)` on the full run, while the same check passed earlier
+(`dock_hues=4`). The dump itself was written, so this is not the R09 bug; the
+band is measured at whichever 64-px edge holds the dock, and one tile's colour
+fell below the 20-px quantised bucket. Investigate with a saved frame before
+changing the threshold: the check must stay able to tell four tiles apart.
+
+## R10 and R18: verified on the device
+
+| Row | Evidence |
+| --- | --- |
+| R10 | `restart=highlight shutdown=highlight action=none` — the `Keyboard::Exclusive` menu surface receives Up/Down/Enter |
+| R18 | `acks=20 presents=6 worst_frame_ms=<40 hw_cursor=yes` — the pointer is smooth while the launcher is up |
+| R01 | `moves=40 acks=40 presents=3 slow=0 hw_cursor=yes` |
+
+## R16/R17: still the software rasteriser
+
+`worst_frame_ms=381.4` (app) and `384.5` (spotlight). These are real 746k/268k
+pixel scene changes; the cursor fix does not change them. The hardware-GL
+image is the fix, and the CI ubuntu-22.04 build removes the old glibc blocker.
