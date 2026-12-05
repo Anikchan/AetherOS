@@ -436,6 +436,13 @@ pub struct AetherCompositor {
     pub effects: GlassPipeline,
     /// P3-T05 automatic tier switching (hysteresis) from measured frame times.
     pub tier_policy: TierPolicy,
+    /// True when `AETHER_COMPOSITOR_EFFECT_TIER` named a tier: the operator's
+    /// choice is then fixed and the auto policy never raises it again. The
+    /// image's session unit sets `minimal`, and the auto policy used to raise
+    /// it to `reduced`; the first blurred window hover then took 1.9 s
+    /// (`elements_ms=1514`), which the owner felt as "entering a window lags"
+    /// (2026-12-05).
+    pub tier_fixed: bool,
     /// P3-T06 damage tracking and frame pacing.
     pub frames: FrameScheduler,
     /// P3-T07 direct scanout decision (single full-screen opaque window).
@@ -561,6 +568,10 @@ impl AetherCompositor {
             .and_then(|value| value.parse::<u32>().ok())
             .filter(|fps| *fps > 0)
             .unwrap_or(glass::DEFAULT_TARGET_FPS);
+        let tier_fixed = std::env::var("AETHER_COMPOSITOR_EFFECT_TIER")
+            .ok()
+            .map(|value| GlassTier::parse(&value).is_some())
+            .unwrap_or(false);
         let effects = GlassPipeline::new(tier);
         // P3-T08 thresholds; every one of them is overridable so the headless
         // acceptance tests can run the whole state machine in a second.
@@ -614,6 +625,7 @@ impl AetherCompositor {
             // added below.
             wm: WorkspaceManager::new(0, 0),
             effects,
+            tier_fixed,
             tier_policy: TierPolicy::new(target_fps).with_dwell(tier_dwell),
             frames: FrameScheduler::new(target_fps),
             scanout: DirectScanout::new(),
@@ -950,6 +962,9 @@ impl AetherCompositor {
             if frame.damage.is_empty() {
                 // Nothing rendered: do not let an idle frame count as a fast
                 // one (see above).
+            } else if self.tier_fixed {
+                // The operator named a tier; never auto-raise it into a path
+                // the machine cannot afford (the image sets minimal).
             } else if let Some(next) = self.tier_policy.observe(self.effects.tier(), observed_ms) {
                 let lowering = next.rank() < self.effects.tier().rank();
                 if lowering || !self.tier_latched {
