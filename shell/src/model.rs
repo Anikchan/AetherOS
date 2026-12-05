@@ -853,7 +853,13 @@ impl ShellState {
     }
 
     /// Clicking a dock icon launches the app or focuses an existing window.
-    pub fn activate_from_dock(&mut self, id: &str) {
+    ///
+    /// Returns `true` when an existing window was focused, `false` when this
+    /// click launched a new instance. The caller must not spawn a process for
+    /// the focused case: repeated dock clicks used to start another instance
+    /// every time (the five-minute soak opened 52 windows and the compositor
+    /// RSS doubled, 2026-12-05).
+    pub fn activate_from_dock(&mut self, id: &str) -> bool {
         if let Some(window) = self.windows.iter().find(|window| window.app == id) {
             let workspace = window.workspace;
             self.workspace = workspace;
@@ -861,9 +867,10 @@ impl ShellState {
                 app.running = true;
                 self.active_app = app.name.clone();
             }
-            return;
+            return true;
         }
         self.launch(id);
+        false
     }
 
     pub fn dismiss_notification(&mut self, id: &str) {
@@ -1211,7 +1218,10 @@ mod tests {
             icon: IconKind::Document,
             workspace: 2,
         });
-        state.activate_from_dock("notes");
+        assert!(
+            state.activate_from_dock("notes"),
+            "an existing window is focused, not relaunched"
+        );
         assert_eq!(state.workspace, 2);
         assert_eq!(state.active_app, "AetherPad");
     }

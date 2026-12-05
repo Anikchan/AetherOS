@@ -695,3 +695,36 @@ are not typing"* · *"esc key does not close pop up/ modals."*
   `cargo build -p aether-shell`, `cargo test -p aether-ui`,
   `cargo check --workspace` green. Device confirmation (real keys, launch timing,
   dock damage greps) still needs the Dell.
+
+### 2026-12-05 — agent soak (R19/R20) and calibration
+
+Owner ask: *"the tests needs to be extended for at least 5-10 minutes so that we
+know the corner cases also."*
+
+- **Added R19/R20** to `os-build/board/aetheros/overlay/usr/bin/aether-agent`:
+  R19 = 300 s of interaction cycles (start menu, dock app, tray panel, desktop
+  dismiss), R20 = 300 s idle. Both fail on a shell restart, channel loss,
+  health-gate failure, duplicate toplevels, memory growth (>50 % and >24 MiB)
+  or (R19) a second half more than 3x slower than the first; they report
+  cycles, windows, slow frames, worst frame per half and RSS.
+- **Calibration fixed on the live Dell**: R05 clicks the dropdown's first row
+  (the menu surface is `keyboard=None`, so keyboard Down/Enter never arrived);
+  R07 targets the brightness track midpoint `(W-166, 270)`; R09 opens the
+  launcher from the logo; R11 measures both 64 px edges (the DRM dump is
+  vertically mirrored) and hovers the dock; R01 waits a full 5 s summary
+  window; start-menu/menu cleanup uses pointer clicks, not Esc.
+- **Fixture self-check** 14/14 (`skipped=5` for R16-R20, live-only);
+  `check-regression-doc.sh` PASS with 20 rows.
+- **Live results** (software image `a915544b`, minimal tier): full 300 s run
+  14/20 (R01 old calibration, R10, R16-R18, R19 failed; R20 clean). After the
+  R01 calibration R01 passes (`presents=14 slow=1`). R19 is clean on a fresh
+  compositor (36 cycles, windows 1->3, RSS flat); the 300 s failure was a
+  52-window desktop plus a dock click that spawned a process on every click.
+- **Fix landed in source, device verification pending**: `activate_from_dock`
+  returns whether it focused an existing window and `dock_chosen` only spawns
+  when it did not (`shell/src/app.rs`, `shell/src/model.rs`); model test
+  updated, `cargo test -p aether-shell` green.
+- **Product gaps recorded**: R10 needs the dropdown surface to be
+  `Keyboard::Exclusive`; R16-R18 need the hardware-GL image (softpipe ~400 ms
+  vs iris 0.6 ms, blocked by the `GLIBC_2.43` host build).
+- Evidence: `docs/2026/12/05/results/agent-soak.md`.

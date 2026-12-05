@@ -955,8 +955,13 @@ impl ShellController {
     fn dock_chosen(&self, id: &str) {
         self.close_menu();
         self.note_activation("dock", id);
-        self.state.borrow_mut().activate_from_dock(id);
-        self.spawn_if_enabled(id);
+        let focused = self.state.borrow_mut().activate_from_dock(id);
+        // Only a click that launched a new instance starts a process; clicking
+        // the tile of a running app focuses its window instead (2026-12-05:
+        // the soak found 52 duplicate windows and a doubled compositor RSS).
+        if !focused {
+            self.spawn_if_enabled(id);
+        }
         self.sync();
     }
 

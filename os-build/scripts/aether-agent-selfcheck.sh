@@ -11,9 +11,9 @@
 #
 # It checks what a host can actually prove:
 #   1. `sh -n` parses both scripts.
-#   2. `--list` names R01..R18 exactly once, in order.
+#   2. `--list` names R01..R20 exactly once, in order.
 #   3. `--only` runs only the named checks; an unknown option exits 2.
-#   4. The fixture run finishes with passed=15 failed=0 skipped=3 (R16-R18
+#   4. The fixture run finishes with passed=15 failed=0 skipped=5 (R16-R20
 #      are live-desktop stall checks).
 #   5. Every command the runner wrote is one of the protocol verbs, so it
 #      cannot invent a device command the compositor does not implement.
@@ -57,17 +57,17 @@ else
     bad "the self-check does not parse" "$(cat "$T/self.err")"
 fi
 
-# --- 2. --list covers R01..R18 exactly ------------------------------------
+# --- 2. --list covers R01..R20 exactly ------------------------------------
 LIST_OUT=$("$AGENT" --list 2>&1 || true)
-EXPECTED=$(for n in $(seq 1 18); do printf 'R%02d\n' "$n"; done)
+EXPECTED=$(for n in $(seq 1 20); do printf 'R%02d\n' "$n"; done)
 GOT=$(printf '%s\n' "$LIST_OUT" | sed -n 's/^\(R[0-9][0-9]\)  .*/\1/p')
 if [ "$GOT" = "$EXPECTED" ]; then
-    ok "--list names R01..R18 once each, in order"
+    ok "--list names R01..R20 once each, in order"
 else
-    bad "--list does not cover R01..R18 exactly" "got: $(printf '%s' "$GOT" | tr '\n' ' ')"
+    bad "--list does not cover R01..R20 exactly" "got: $(printf '%s' "$GOT" | tr '\n' ' ')"
 fi
 NAMES=$(printf '%s\n' "$LIST_OUT" | sed -n 's/^R[0-9][0-9]  //p' | grep -c . || true)
-if [ "$NAMES" -eq 18 ]; then ok "--list prints a name for every row"; else bad "--list has $NAMES names, want 18"; fi
+if [ "$NAMES" -eq 20 ]; then ok "--list prints a name for every row"; else bad "--list has $NAMES names, want 20"; fi
 
 # --- 3. argument parsing ---------------------------------------------------
 "$AGENT" --definitely-not-an-option >/dev/null 2>&1
@@ -149,7 +149,7 @@ cat >"$BIN/fixture-compositor" <<'SH'
 #!/bin/sh
 LOG=${FIXTURE:?}/session.log
 CMDLOG=${FIXTURE:?}/commands.log
-px=0; py=0; menu=0; tray=0; inapp=0; downs=0
+px=0; py=0; menu=0; tray=0; inapp=0; downs=0; startmenu=0
 rows="About AetherOS|Settings…|Lock Screen|Sleep|Restart…|Shut Down…"
 mark() { printf '%s\n' "$*" >>"$LOG"; }
 summary() { mark "AETHER_COMPOSITOR_PRESENT_SUMMARY: window_ms=5000 presents=$1 fps=12.0 empty=3 full=0 avg_render_ms=1.0 max_render_ms=2.0 motions=0 buttons=0"; }
@@ -173,14 +173,34 @@ while IFS= read -r line; do
                 mark "AETHER_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel"
                 inapp=1
             elif [ "$py" -lt 28 ] && [ "$px" -lt 40 ]; then
-                mark "AETHER_SHELL_START_MENU: action=open"
-            elif [ "$py" -lt 28 ] && [ "$px" -ge 130 ] && [ "$px" -le 420 ]; then
-                menu=1; downs=0
-                mark "AETHER_SHELL_MENU: menu=AetherOS action=open"
+                if [ "$startmenu" = 1 ]; then
+                    startmenu=0
+                    mark "AETHER_SHELL_START_MENU: action=close"
+                else
+                    startmenu=1
+                    mark "AETHER_SHELL_START_MENU: action=open"
+                fi
+            elif [ "$py" -lt 28 ] && [ "$px" -ge 90 ] && [ "$px" -le 420 ]; then
+                if [ "$menu" = 1 ]; then
+                    menu=0
+                    mark "AETHER_SHELL_MENU: menu=AetherOS action=close"
+                else
+                    menu=1; downs=0
+                    mark "AETHER_SHELL_MENU: menu=AetherOS action=open"
+                fi
             elif [ "$py" -lt 28 ] && [ "$px" -gt 1600 ]; then
                 tray=1
                 mark "AETHER_SHELL_TRAY: item=sound action=open"
-            elif [ "$px" -gt 1850 ] && [ "$py" -gt 250 ] && [ "$py" -lt 400 ]; then
+            elif [ "$menu" = 1 ] && [ "$py" -ge 28 ] && [ "$py" -lt 268 ] \
+                    && [ "$px" -ge 90 ] && [ "$px" -lt 450 ]; then
+                # The first row of the dropdown panel (240 px wide, 28 px rows,
+                # 4 px padding) is centred at y=46: the click-row path R05 uses.
+                row=$(( (py - 32) / 28 ))
+                item=$(printf '%s' "$rows" | cut -d'|' -f$((row + 1)))
+                [ -n "$item" ] || item="About AetherOS"
+                mark "AETHER_SHELL_MENU: menu=AetherOS item=$item action=about"
+                menu=0
+            elif [ "$px" -gt 1700 ] && [ "$px" -lt 1800 ] && [ "$py" -gt 250 ] && [ "$py" -lt 300 ]; then
                 printf '1000\n' >"${FIXTURE:?}/sys/class/backlight/intel_backlight/brightness"
                 mark "AETHER_SHELL_BRIGHTNESS: value=100 result=external"
             elif [ "$tray" = 1 ] && [ "$px" -lt 400 ] && [ "$py" -gt 400 ]; then
@@ -307,8 +327,8 @@ printf '%s\n' "$RUN_OUT" >"$T/run.out"
 
 VERDICT=$(printf '%s\n' "$RUN_OUT" | grep '^AETHER_AGENT: passed=' | tail -1)
 if [ "$RUN_RC" -eq 0 ]; then ok "the fixture run exits 0"; else bad "the fixture run exited $RUN_RC"; fi
-if [ "$VERDICT" = "AETHER_AGENT: passed=15 failed=0 skipped=3" ]; then
-    ok "the fixture run reports passed=15 failed=0 skipped=3 (live-only stall checks)"
+if [ "$VERDICT" = "AETHER_AGENT: passed=15 failed=0 skipped=5" ]; then
+    ok "the fixture run reports passed=15 failed=0 skipped=5 (live-only stall/soak checks)"
 else
     bad "unexpected verdict" "$VERDICT"
 fi
