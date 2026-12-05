@@ -134,3 +134,24 @@ The desktop menu is the owner's "options of terminal and settings"; R22/R23
 use the desktop target, and R21 only accepts a window the element set currently
 draws (a stale `WM_WINDOW` rect made the first version right-click empty
 desktop).
+
+## Deployed-image suite (R01-R23): 18 pass, 5 fail
+
+The first full run on the deployed image (`47544130602`) caught four issues in
+the new code:
+
+| Row | Symptom | Root cause | Fix |
+| --- | --- | --- | --- |
+| R03 | `keys sent but focus=none` | the dock focuses the shell model, not the compositor keyboard; the check no longer opens a second window, so no fresh focus marker | R03 clicks the app window before typing (the user's focus path) |
+| R12 | `full=2 empty=1` | R11's dump/full frame landed in R12's idle window | settle 2 s before measuring |
+| R16 | `no window in 4s` | the first dock app is already running, so its tile only focuses | `dock_activate_fresh` tries each tile until a new `WM_WINDOW` maps |
+| R20 | `idle full repaints=3` | the new detach damage treated every bufferless commit as visible; the shell's keepalive commits damaged the full-screen wallpaper every ~2 s (the tracker then skipped the render: `empty=3 full=3`) | `visible_surfaces` records which surfaces had a buffer; only a previously visible detach damages |
+| R17 | `worst_frame_ms=390.8` | the software rasteriser's launcher paint/replay | hardware-GL image |
+
+The fixes are in `1941fa7`; the fast compositor/shell build verifies R03/R12/R16
+and R20 before the final image is rebuilt.
+
+The dock-focus gap itself (clicking the tile of a running app does not move the
+compositor's keyboard focus) is real but needs an activation channel from the
+shell to the compositor; the agent now tests the typing path through the window
+and the gap is recorded as the next shell feature.
