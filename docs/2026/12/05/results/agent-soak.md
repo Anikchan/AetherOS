@@ -6,7 +6,11 @@
 - Compositor tier: `minimal` (the previous boot armed safe mode; the health
   gate cleared the counter, but this boot still runs the minimal tier).
 - Runner: `/tmp/aether-agent-new` (the working-tree `aether-agent` copied to
-  the device; the installed `/usr/bin/aether-agent` is the previous build).
+  the device; the installed `/usr/bin/aether-agent` is the previous build). The
+  rootfs is a read-only squashfs, so the installed copy cannot be refreshed in
+  place; the next image build installs the new script at `/usr/bin/aether-agent`.
+  For the owner, `sh /tmp/aether-agent-new --only R19,R20` runs the soak on this
+  boot.
 - Owner ask: *"the tests needs to be extended for at least 5-10 minutes so that
   we know the corner cases also"* (2026-12-05).
 
