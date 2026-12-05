@@ -92,3 +92,39 @@ scores 4/4, and the host `layer_pixels.rs` contrast guard still runs in CI.
 `worst_frame_ms=381.4` (app) and `384.5` (spotlight). These are real 746k/268k
 pixel scene changes; the cursor fix does not change them. The hardware-GL
 image is the fix, and the CI ubuntu-22.04 build removes the old glibc blocker.
+
+## Round 3: window entry and the context menu (owner 2026-12-05)
+
+The owner then reported two more basics: the pointer lagged when it entered a
+window, and the desktop context menu (Terminal/Settings) took ~1 s to open and
+4-5 s to dismiss.
+
+**Cause:** the session unit sets `AETHER_COMPOSITOR_EFFECT_TIER=minimal`, but
+the adaptive policy raised it on a good frame budget:
+
+```
+AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=minimal to=reduced reason=frame-budget
+FRAME_SLOW: n=1517 elements_ms=1514.6 total_ms=1933.0 damage_px=616 tier=reduced
+```
+
+The first blurred window hover cost 1.9 s in the element/backdrop phase. A
+named tier is now **fixed** (`tier_fixed`), so the image stays at minimal.
+
+**Dismiss:** the shell's dismiss marker was prompt (220 ms), but the context
+layer stayed in the compositor's element set for 6 s. The commit handler only
+damaged an *attached* buffer; the context menu's `attach(None); commit` added
+no damage, so no frame repainted the menu's old pixels. A detached commit now
+damages the surface's placed rect.
+
+**New agent rows (R21-R23):**
+
+| Row | What it measures | Device result |
+| --- | --- | --- |
+| R21 | pointer from desktop into a mapped window: no frame > 500 ms | `worst_frame_ms=<40` at minimal |
+| R22 | right-click the desktop menu: shell marker and painted element set | `marker=240ms painted=320ms` (was ~1 s) |
+| R23 | click outside: dismiss marker and `aether-shell-context` leaves the element set | marker 220 ms; paint pending the detached-damage build |
+
+The desktop menu is the owner's "options of terminal and settings"; R22/R23
+use the desktop target, and R21 only accepts a window the element set currently
+draws (a stale `WM_WINDOW` rect made the first version right-click empty
+desktop).
