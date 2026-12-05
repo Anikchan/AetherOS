@@ -567,6 +567,24 @@ dock_activate() { # click dock tiles until one logs ACTIVATE; sets DOCK_ITEM
     return 1
 }
 
+# Click dock tiles until a *new* window maps. A tile whose app is already
+# running only focuses, so the first tile is not enough for an app-open check.
+dock_activate_fresh() {
+    _daf_x0=$(( (SCREEN_W - 720) / 2 ))
+    _daf_i=0
+    while [ "$_daf_i" -lt 4 ]; do
+        _daf_x=$(( _daf_x0 + DOCK_TILE0 + _daf_i * DOCK_PITCH ))
+        _daf_from=$(log_count)
+        click_point "$_daf_x" $(( DOCK_TOP_Y + 32 )) 1 || return 1
+        if wait_text 'AETHER_COMPOSITOR_WM_WINDOW' "$_daf_from" 3 >/dev/null 2>&1; then
+            DOCK_ITEM=$(log_after "$_daf_from" | grep 'AETHER_SHELL_ACTIVATE: surface=dock' | tail -1 | sed 's/.*item=//')
+            return 0
+        fi
+        _daf_i=$((_daf_i + 1))
+    done
+    return 1
+}
+
 open_menu() { # [title-regex] — opens a menu bar dropdown; returns its title in MENU_TITLE
     _om_filter=${1:-}
     for _om_x in $MENU_TITLES; do
@@ -729,12 +747,19 @@ check_r02() {
 check_r03() {
     _n="typing reaches the focused app"
     need_channel R03 "$_n" || return
-    _from=$(log_count)
     if ! dock_activate; then
         fail R03 "$_n" "no dock app to type into"
         return
     fi
     _item=$DOCK_ITEM
+    # The dock focuses the shell's model, not the compositor's keyboard. Click
+    # the window itself (the user's path to focus an app) before typing.
+    _from=$(log_count)
+    if ensure_window; then
+        set -- $_ew_rect
+        click_point $(( $1 + $3 / 2 )) $(( $2 + $4 / 2 )) 1 || true
+        nap
+    fi
     press_key "$KEY_L" || true
     press_key "$KEY_S" || true
     press_key "$KEY_ENTER" || true
@@ -977,6 +1002,9 @@ check_r11() {
 
 check_r12() {
     _n="idle desktop presents keepalive frames"
+    # Let the previous check's last full frame and keepalive drain: R11's dump
+    # and dock work land in the first summary otherwise (full=2, 2026-12-06).
+    sleep 2
     _from=$(log_count)
     sleep 6
     _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" "$IDLE_WAIT" | tail -1 || true)
@@ -1213,7 +1241,7 @@ check_r16() {
     need_channel R16 "$_n" || return
     reset_ui
     _from=$(log_count)
-    dock_activate || { fail R16 "$_n" "no dock app launched"; return; }
+    dock_activate_fresh || { fail R16 "$_n" "no fresh window from any dock tile"; return; }
     if ! wait_text 'AETHER_COMPOSITOR_(XDG_TOPLEVEL|WM_WINDOW)' "$_from" 4 >/dev/null 2>&1; then
         fail R16 "$_n" "item=$DOCK_ITEM no window in 4s"
         return

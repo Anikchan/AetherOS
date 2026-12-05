@@ -535,6 +535,12 @@ pub struct AetherCompositor {
     /// `wl_buffer.release` events sent since start-up (reported in the frame
     /// summary).
     pub released_buffers: u64,
+    /// Surfaces that had a buffer on their previous commit. A bufferless
+    /// commit damages the old area only when this says the surface was visible:
+    /// the shell's keepalive commits are bufferless too, and damaging the
+    /// full-screen wallpaper for each one turned an idle desktop into a stream
+    /// of full-damage (but empty) frames (R20, 2026-12-06).
+    pub visible_surfaces: HashSet<ObjectId>,
     pub mapped: bool,
     pub shutdown_at: Option<Instant>,
     pub deadline: Option<Instant>,
@@ -663,6 +669,7 @@ impl AetherCompositor {
             surface_ids: HashMap::new(),
             next_surface_id: 0,
             released_buffers: 0,
+            visible_surfaces: HashSet::new(),
             mapped: false,
             shutdown_at: None,
             deadline: None,
@@ -2988,15 +2995,24 @@ impl CompositorHandler for AetherCompositor {
             println!("AETHER_COMPOSITOR_CLIENT_MAPPED");
         }
 
+        let was_visible = self.visible_surfaces.contains(&surface.id());
+        if has_buffer {
+            self.visible_surfaces.insert(surface.id());
+        }
         if !damage.is_empty() {
             self.record_surface_damage(surface, &damage);
-        } else {
+        } else if has_buffer {
             // Attaching a buffer without a damage request damages the whole
-            // surface (first map, resize, full redraw). A *detached* buffer
-            // (a closed dropdown, a dismissed context menu) must damage the old
-            // area too: otherwise no frame is scheduled and the menu's pixels
-            // stay on screen until an unrelated repaint (R23 saw 6 s; the owner
-            // saw 4-5 s, 2026-12-05).
+            // surface (first map, resize, full redraw).
+            self.damage_whole_surface(surface);
+        } else if was_visible {
+            // A *detached* buffer (a closed dropdown, a dismissed context
+            // menu) must damage the old area too: otherwise no frame is
+            // scheduled and the menu's pixels stay on screen until an
+            // unrelated repaint (R23 saw 6 s; the owner saw 4-5 s). A
+            // bufferless keepalive commit was never visible, so it is not
+            // damaged (R20).
+            self.visible_surfaces.remove(&surface.id());
             self.damage_whole_surface(surface);
         }
 
