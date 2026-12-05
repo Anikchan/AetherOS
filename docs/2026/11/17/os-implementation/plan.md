@@ -730,4 +730,14 @@ know the corner cases also."*
 - **Product gaps recorded**: R10 needs the dropdown surface to be
   `Keyboard::Exclusive`; R16-R18 need the hardware-GL image (softpipe ~400 ms
   vs iris 0.6 ms, blocked by the `GLIBC_2.43` host build).
-- Evidence: `docs/2026/12/05/results/agent-soak.md`.
+- **Mouse lag (owner: *"sometimes mouse movement lags and stucks"*)** — measured
+  on a clean desktop: a cursor move is a 32x32 box but `render_ms` is 394-512 ms
+  because the buffer-age replay re-renders the large elements behind it. Fix:
+  the built-in arrow rides the CRTC's cursor plane via `set_cursor2`/
+  `move_cursor`; `damage_pointer` is a no-op when the plane is active and the
+  arrow is re-applied after each page flip. `HwCursor` in
+  `compositor/src/backend/drm.rs`, `pointer_move_to`/`damage_pointer` in
+  `compositor/src/lib.rs`; type-checked for x86_64-unknown-linux-gnu with the
+  `drm` feature. Device round pending the CI image.
+- Evidence: `docs/2026/12/05/results/agent-soak.md`,
+  `docs/2026/12/05/results/hardware-cursor.md`.

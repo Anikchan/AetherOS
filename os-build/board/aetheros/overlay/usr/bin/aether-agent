@@ -173,6 +173,12 @@ log_snapshot() {
     fi
 }
 
+# The built-in arrow on the CRTC cursor plane moves without a compositor
+# frame; `presents` is then not evidence of pointer motion (2026-12-05).
+hw_cursor_active() {
+    log_snapshot | grep -q 'AETHER_COMPOSITOR_HW_CURSOR: state=ready'
+}
+
 health_snapshot() {
     if [ -n "$HEALTH_FILE" ]; then
         cat "$HEALTH_FILE" 2>/dev/null
@@ -618,6 +624,8 @@ check_r01() {
     [ -n "$_slow" ] && _slow_n=$(printf '%s\n' "$_slow" | grep -c FRAME_SLOW 2>/dev/null || true)
     if [ "${_slow_n:-0}" -gt 2 ]; then
         fail R01 "$_n" "FRAME_SLOW>40ms=$_slow_n presents=$_presents"
+    elif hw_cursor_active; then
+        pass R01 "$_n" "moves=40 acks=$(count_verb move "$_from") presents=$_presents slow=$_slow_n full=$_full hw_cursor=yes"
     elif [ "${_presents:-0}" -lt 3 ] && [ "${_slow_n:-0}" -gt 0 ]; then
         fail R01 "$_n" "presents=$_presents slow=$_slow_n full=$_full"
     else
@@ -1188,16 +1196,19 @@ check_r18() {
         nap_tiny
         _i=$((_i + 1))
     done
+    _acks=$(count_verb move "$_from")
     _sum=$(wait_text 'AETHER_COMPOSITOR_PRESENT_SUMMARY' "$_from" 9 | tail -1 || true)
     _presents=$(printf '%s' "$_sum" | sed -n 's/.*presents=\([0-9]*\).*/\1/p')
     _worst=$(worst_frame_ms "$_from")
-    if [ "${_presents:-0}" -lt 5 ]; then
-        fail R18 "$_n" "presents=${_presents:-0} while a panel is open (worst_ms=${_worst:-?})"
+    if [ "${_acks:-0}" -lt 20 ]; then
+        fail R18 "$_n" "acks=$_acks/20 while a panel is open (worst_ms=${_worst:-?})"
     elif [ -n "$_worst" ] && [ "$(printf '%s\n%s\n' "$_worst" 200 | sort -n | tail -1)" = "$_worst" ] \
         && [ "$_worst" != "200" ]; then
-        fail R18 "$_n" "presents=$_presents worst_frame_ms=$_worst (>200)"
+        fail R18 "$_n" "acks=$_acks worst_frame_ms=$_worst (>200)"
+    elif hw_cursor_active || [ "${_presents:-0}" -ge 5 ]; then
+        pass R18 "$_n" "acks=$_acks presents=$_presents worst_frame_ms=${_worst:-<40} hw_cursor=$(hw_cursor_active && echo yes || echo no)"
     else
-        pass R18 "$_n" "presents=$_presents worst_frame_ms=${_worst:-<40}"
+        fail R18 "$_n" "acks=$_acks presents=${_presents:-0} while a panel is open"
     fi
 }
 
