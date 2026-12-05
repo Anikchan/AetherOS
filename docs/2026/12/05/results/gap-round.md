@@ -1,7 +1,9 @@
 # Gap round: dock duplicates, dump regression, and the menu keyboard
 
-- Date: 2026-12-05
-- Image deployed: `47534271203` (sha256 `80d2f5d4…`), software compositor,
+- Date: 2026-12-05/06
+- Final image: `47544130602` (sha256 `8d838c59…`), deployed
+  2026-12-05T18:25:58Z, 18/18 acceptance checks.
+- First image in the round: `47534271203` (sha256 `80d2f5d4…`), software compositor,
   hardware cursor bind-mounted from `47537029575`.
 - Context: after the mouse fix, the full R01–R20 suite ran on the device:
   **15 passed, 5 failed** (R09, R11, R16, R17, R19).
