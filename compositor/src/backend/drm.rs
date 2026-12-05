@@ -153,39 +153,65 @@ pub struct HwCursor {
 #[allow(deprecated)] // the legacy cursor ioctls are the only plane-only path
 impl HwCursor {
     /// Upload the arrow and show it at the top-left, or return why not.
+    ///
+    /// The cursor plane has a minimum size (64x64 on Intel, 256x256 here); a
+    /// 12x19 buffer is rejected with EINVAL. Try the standard sizes and keep
+    /// the first the kernel accepts; the arrow is drawn at the top-left of the
+    /// transparent buffer, so the hotspot stays (0, 0).
     fn new(device: &DrmDevice, crtc: crtc::Handle) -> Result<Self, String> {
-        let (width, height) = (crate::backend::cursor::WIDTH as u32, crate::backend::cursor::HEIGHT as u32);
-        let mut buffer = device
-            .create_dumb_buffer((width, height), DrmFourcc::Argb8888, 32)
-            .map_err(|err| format!("cursor dumb buffer: {err}"))?;
-        {
-            let mut map = device
-                .map_dumb_buffer(&mut buffer)
-                .map_err(|err| format!("cursor map: {err}"))?;
-            // ARGB8888 in memory is B, G, R, A; the arrow mask is R, G, B, A.
-            // `DumbBuffer::pitch` is crate-private; the mapping length gives
-            // the same value (pitch * height).
-            let pitch = map.len() / height as usize;
-            let rgba = crate::backend::cursor::arrow_rgba();
-            for y in 0..height as usize {
-                for x in 0..width as usize {
-                    let src = (y * width as usize + x) * 4;
-                    let dst = y * pitch + x * 4;
-                    map[dst] = rgba[src + 2];
-                    map[dst + 1] = rgba[src + 1];
-                    map[dst + 2] = rgba[src];
-                    map[dst + 3] = rgba[src + 3];
+        let mut last_error = String::from("no cursor size accepted");
+        for (width, height) in [(64u32, 64u32), (128, 128), (256, 256)] {
+            let mut buffer = match device.create_dumb_buffer(
+                (width, height),
+                DrmFourcc::Argb8888,
+                32,
+            ) {
+                Ok(buffer) => buffer,
+                Err(err) => {
+                    last_error = format!("cursor dumb buffer {width}x{height}: {err}");
+                    continue;
+                }
+            };
+            {
+                let mut map = match device.map_dumb_buffer(&mut buffer) {
+                    Ok(map) => map,
+                    Err(err) => {
+                        last_error = format!("cursor map {width}x{height}: {err}");
+                        continue;
+                    }
+                };
+                // Clear to transparent, then copy the 12x19 arrow at (0, 0).
+                // ARGB8888 in memory is B, G, R, A; the arrow mask is R, G, B, A.
+                let pitch = map.len() / height as usize;
+                for byte in map.iter_mut() {
+                    *byte = 0;
+                }
+                let rgba = crate::backend::cursor::arrow_rgba();
+                let arrow_w = crate::backend::cursor::WIDTH as usize;
+                let arrow_h = crate::backend::cursor::HEIGHT as usize;
+                for y in 0..arrow_h {
+                    for x in 0..arrow_w {
+                        let src = (y * arrow_w + x) * 4;
+                        let dst = y * pitch + x * 4;
+                        map[dst] = rgba[src + 2];
+                        map[dst + 1] = rgba[src + 1];
+                        map[dst + 2] = rgba[src];
+                        map[dst + 3] = rgba[src + 3];
+                    }
                 }
             }
+            match device.set_cursor2(crtc, Some(&buffer), (0, 0)) {
+                Ok(()) => {
+                    return Ok(Self {
+                        buffer,
+                        position: (0, 0),
+                        visible: true,
+                    });
+                }
+                Err(err) => last_error = format!("set_cursor2 {width}x{height}: {err}"),
+            }
         }
-        device
-            .set_cursor2(crtc, Some(&buffer), (0, 0))
-            .map_err(|err| format!("set_cursor2: {err}"))?;
-        Ok(Self {
-            buffer,
-            position: (0, 0),
-            visible: true,
-        })
+        Err(last_error)
     }
 
     pub(crate) fn move_to(&mut self, device: &DrmDevice, crtc: crtc::Handle, position: (i32, i32)) {

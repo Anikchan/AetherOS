@@ -1,0 +1,44 @@
+name: compositor-binary
+
+# Fast device-iteration artifact: build only the DRM compositor on the same
+# Ubuntu 22.04 glibc as the image, so a compositor change can be tested on the
+# Dell by bind-mounting the binary instead of rebuilding/flashing the whole
+# image (~1.5 h). The full image remains buildroot-build.yml.
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install DRM build dependencies (same set as post-build.sh)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            pkg-config libfontconfig1-dev libfreetype-dev libxkbcommon-dev \
+            libudev-dev libseat-dev libdrm-dev libgbm-dev libinput-dev \
+            libegl-dev libgles-dev libwayland-dev libpixman-1-dev \
+            libsystemd-dev
+      - name: Cache cargo registry and target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: compositor-cargo-${{ runner.os }}-${{ hashFiles('**/Cargo.lock') }}
+          restore-keys: |
+            compositor-cargo-${{ runner.os }}-
+      - name: Build the DRM compositor
+        run: cargo build --release -p aether-compositor --features drm
+      - name: Report the binary provenance
+        run: |
+          ldd target/release/aether-compositor | grep -E 'libc\.so|libgbm|libinput|libseat' || true
+          sha256sum target/release/aether-compositor
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aether-compositor
+          path: target/release/aether-compositor
+          retention-days: 7
