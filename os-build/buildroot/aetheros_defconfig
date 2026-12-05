@@ -104,8 +104,10 @@ BR2_PACKAGE_MESA3D=y
 # separate job once that build has a warm cache; the softpipe desktop ships in
 # the meantime. Keep this in the canonical "is not set" form: the wiring guard
 # rejects a commented assignment because it looks like a silently dropped one.
-# BR2_PACKAGE_MESA3D_LLVM is not set
-# BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS is not set
+# Hardware GL (Iris Xe): the compositor's GLES runs on the GPU instead of
+# softpipe, which removes the 370-420 ms large-frame stalls (R16/R17/R21).
+BR2_PACKAGE_MESA3D_LLVM=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y
 # BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_RADEONSI is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_INTEL is not set
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_AMD is not set
