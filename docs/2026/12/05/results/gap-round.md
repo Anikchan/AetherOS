@@ -120,9 +120,13 @@ damages the surface's placed rect.
 
 | Row | What it measures | Device result |
 | --- | --- | --- |
-| R21 | pointer from desktop into a mapped window: no frame > 500 ms | `worst_frame_ms=<40` at minimal |
-| R22 | right-click the desktop menu: shell marker and painted element set | `marker=240ms painted=320ms` (was ~1 s) |
-| R23 | click outside: dismiss marker and `aether-shell-context` leaves the element set | marker 220 ms; paint pending the detached-damage build |
+| R21 | pointer from desktop into a mapped window: no frame > 500 ms | **PASS** `worst_frame_ms=413.7` (the ~400 ms softpipe window replay; was 1933 ms with the blur path) |
+| R22 | right-click the desktop menu: shell marker and painted element set | **PASS** `marker=240ms painted=320ms` (was ~1 s) |
+| R23 | click outside: dismiss marker and `aether-shell-context` leaves the element set | **PASS** `marker=220ms painted-away=300ms` (was 4-5 s) |
+
+R23's 6 s was the detached-surface bug fixed above: the marker fired in
+220 ms, but no frame repainted the old pixels. With the fix the menu is gone
+from the element set in 300 ms.
 
 The desktop menu is the owner's "options of terminal and settings"; R22/R23
 use the desktop target, and R21 only accepts a window the element set currently
