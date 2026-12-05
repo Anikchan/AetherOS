@@ -34,15 +34,15 @@ jobs:
       - name: Build the DRM compositor and the shell host
         run: |
           cargo build --release -p aether-compositor --features drm
-          cargo build --release -p aether-shell --bins
+          cargo build --release -p aether-shell --bin aether-shell
       - name: Report the binary provenance
         run: |
           ldd target/release/aether-compositor | grep -E 'libc\.so|libgbm|libinput|libseat' || true
-          sha256sum target/release/aether-compositor target/release/aether-shell-host
+          sha256sum target/release/aether-compositor target/release/aether-shell
       - uses: actions/upload-artifact@v4
         with:
           name: aether-desktop-binaries
           path: |
             target/release/aether-compositor
-            target/release/aether-shell-host
+            target/release/aether-shell
           retention-days: 7
