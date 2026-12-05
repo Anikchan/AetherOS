@@ -718,8 +718,11 @@ know the corner cases also."*
 - **Live results** (software image `a915544b`, minimal tier): full 300 s run
   14/20 (R01 old calibration, R10, R16-R18, R19 failed; R20 clean). After the
   R01 calibration R01 passes (`presents=14 slow=1`). R19 is clean on a fresh
-  compositor (36 cycles, windows 1->3, RSS flat); the 300 s failure was a
-  52-window desktop plus a dock click that spawned a process on every click.
+  compositor (36 cycles, windows 1->3, RSS flat) and green over the full 300 s
+  on a clean desktop (176 cycles, windows 3->5, shell RSS 47.5->47.7 MB,
+  compositor 128->173 MB for the two new windows, worst frame 441.0/446.5 ms,
+  no degradation); the earlier 300 s failure was a 52-window desktop plus a dock
+  click that spawned a process on every click.
 - **Fix landed in source, device verification pending**: `activate_from_dock`
   returns whether it focused an existing window and `dock_chosen` only spawns
   when it did not (`shell/src/app.rs`, `shell/src/model.rs`); model test

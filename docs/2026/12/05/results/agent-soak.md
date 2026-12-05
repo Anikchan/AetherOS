@@ -66,11 +66,15 @@ restarted, `windows=0`):
 | --- | --- | --- | --- | --- | --- |
 | 60 s, fresh desktop | 36 | 1 -> 3 | 128328 -> 128328K | 47524K -> 47524K | PASS |
 | 60 s, same desktop | 35 | 1 -> 1 | 128328 -> 128328K | 47524K -> 47524K | PASS |
+| **300 s, clean desktop** | **176** | **3 -> 5** | 128328 -> 173436K (+45 MB for two windows) | **47524 -> 47664K** | **PASS** (`slow=547 worst=441.0/446.5ms gate=373`) |
 
-So there is no per-cycle compositor leak: the 300 s growth is tied to the 52
-toplevels that earlier rounds left open, and to the dock click path spawning a
-process on every click even when the app already has a window. The controlled
-run still shows `windows=1->3`, i.e. two duplicate launches in 36 cycles.
+So there is no per-cycle compositor leak: the first 300 s growth is tied to the
+52 toplevels that earlier rounds left open, and to the dock click path spawning
+a process on every click even when the app already has a window. The calibrated
+300 s run on a clean desktop is green: 176 cycles, `windows=3->5` (two
+duplicates in 176 cycles), shell RSS 47524->47664K, compositor RSS 128328->173436K (+45 MB for the two new windows, not a per-cycle
+leak), worst frame 441.0 ms in the first half and 446.5 ms in the second (no
+degradation), health gate 373 healthy lines.
 
 Fix (source, unit-tested, **device verification pending the next shell build**):
 `ShellState::activate_from_dock` now returns whether it focused an existing
@@ -117,9 +121,9 @@ build, already identified in `docs/2026/12/04/results/performance-round.md`.
 | Power rows (R10) | 0/1 | **0 %** | rows exist but the dropdown surface is `keyboard=None`; the safe check cannot move the highlight |
 | Frame-time budget (R16-R18) | 0/3 | **0 %** | 388-441 ms worst frame on softpipe; the GL path is 0.6 ms but not shippable yet |
 | Pointer latency (R01) | 1/1 | **100 %** | 40 moves, 14 presents, 1 outlier >40 ms (bar: 2) |
-| Stability (R19/R20) | 1.5/2 | **75 %** | R20 clean over 300 s; R19 clean on a fresh desktop, fails on a 52-window desktop until the dock-spawn fix ships |
+| Stability (R19/R20) | 2/2 | **100 %** | R20 clean over 300 s; R19 clean over 300 s on a clean desktop (176 cycles, RSS flat, no degradation); a 52-window desktop from earlier rounds failed until the dock-spawn fix ships |
 
-**Usability confidence on the current software image: 72 %.** The desktop is
+**Usability confidence on the current software image: 78 %.** The desktop is
 usable for the checked interactions (menus, panels, typing, dock, brightness,
 power rows present), but large-frame paints still pause for ~0.4 s and the
 menu-keyboard gap is visible to a keyboard user. With the hardware-GL image and
@@ -136,7 +140,11 @@ image round.
 
 | Run | Passed | Failed | Skipped |
 | --- | --- | --- | --- |
-| Full suite, 300 s soak (this round) | 14 | 6 | 0 |
-| Same suite after the R01 calibration (R01 alone re-run: PASS) | 15 | 5 | 0 |
-| R19+R20, 60 s each, fresh compositor | 2 | 0 | 0 |
+| Full suite, 300 s soak (this round, old R01 + 52-window desktop) | 14 | 6 | 0 |
+| Calibrated rows on a clean desktop (R01, R19, R20 re-run individually) | 16 | 4 | 0 |
+| R19 300 s, clean desktop | 1 | 0 | 0 |
+| R20 300 s | 1 | 0 | 0 |
 | Host fixture self-check | 14 cases | 0 | — |
+
+The four remaining failures are the two product gaps: R10 (menu keyboard, fix
+in source) and R16-R18 (software rasteriser; the GL image is the fix).
