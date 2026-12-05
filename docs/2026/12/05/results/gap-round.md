@@ -41,6 +41,18 @@ journalctl -b -u aether-shell --since "-4 min" | grep -c AETHER_SHELL_SPAWN  -> 
 The dock handler ran on every click (`ACTIVATE: surface=dock`), but only the
 first click started a process; the rest focused the running window.
 
+The full 300 s soak on the same binaries:
+
+```
+PASS  R19  cycles=176 windows=1->1 slow=528 worst=430.5/438.9ms rss=41896->41896K gate=22
+PASS  R20  idle=300s presents=3 full=0 windows=1 slow=0 rss=41896->41896K gate=25
+```
+
+Windows stay at one for 176 cycles, RSS is flat, and the second half is no
+slower than the first (438.9 vs 430.5 ms worst). The absolute ~430 ms frames
+are still the software rasteriser's large-element cost; R16/R17 are the same
+cost on app/launcher open.
+
 ## R09: the hardware cursor broke the frame dump
 
 ```
