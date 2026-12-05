@@ -747,6 +747,9 @@ check_r02() {
 check_r03() {
     _n="typing reaches the focused app"
     need_channel R03 "$_n" || return
+    # Close any launcher/menu a previous check left open: the launcher covers
+    # the window centre and would swallow the focus click (2026-12-06).
+    reset_ui
     if ! dock_activate; then
         fail R03 "$_n" "no dock app to type into"
         return
@@ -763,8 +766,12 @@ check_r03() {
     press_key "$KEY_L" || true
     press_key "$KEY_S" || true
     press_key "$KEY_ENTER" || true
-    _focus=$(wait_text 'AETHER_COMPOSITOR_FOCUS: surface=window-' "$_from" 3 | tail -1 || true)
-    _last=$(log_after "$_from" | grep 'AETHER_COMPOSITOR_FOCUS' | tail -1 || true)
+    # The compositor's focus marker is the evidence: keys for a toplevel go to
+    # that client, so the shell host never logs them (`AETHER_SHELL_KEY` is
+    # shell-surface only). A click on an already-focused window emits no *new*
+    # FOCUS line, so read the current focus (the last marker overall) rather
+    # than only the lines after the click (2026-12-06).
+    _last=$(log_snapshot | grep 'AETHER_COMPOSITOR_FOCUS' | tail -1 || true)
     case "$_last" in
         *'surface=window-'*)
             _surface=$(printf '%s' "$_last" | sed -n 's/.*surface=\([^ ]*\).*/\1/p')
