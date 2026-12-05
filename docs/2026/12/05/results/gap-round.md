@@ -19,11 +19,17 @@ FAIL  R19  duplicate windows 3->144 in 176 cycles (dock click spawned a new inst
 populates it (the compositor owns the toplevel list). So `activate_from_dock`
 always took the "no window" branch and `dock_chosen` spawned again.
 
-Fix: the app's `running` flag is the shell's real evidence. `launch` already
-sets it, and `activate_from_dock` now returns `true` when the app is running
-even with an empty `windows` list. Regression test:
-`dock_activation_does_not_relaunch_a_running_app` (the existing
-`dock_activation_focuses_existing_window_workspace` still passes).
+The first fix trusted `App::running`; that is also wrong. `desktop.rs` seeds
+`RUNNING_IDS = ["aether-files", "aether-terminal", "aether-browser"]` so the
+dock shows a "running" indicator on a fresh session, and the fix then refused
+to launch those three apps at all (a 36-cycle soak left `windows=0`).
+
+Fix: `ShellState` now carries a `launched: Vec<String>` set. `launch` inserts,
+`close_app` removes, and `activate_from_dock` focuses only an app in that set;
+the launcher path skips the spawn for an already-launched app too. Tests:
+`dock_activation_does_not_relaunch_a_started_app`,
+`a_demo_running_app_still_launches_from_the_dock`, and the pointer test now
+expects one spawn across two taps on the same tile.
 
 ## R09: the hardware cursor broke the frame dump
 
