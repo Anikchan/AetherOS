@@ -104,3 +104,22 @@ below.
 ## Still open
 
 - Browser engine decision (above).
+
+## Deployed suite on `47613109082`: 22/24
+
+| Row | Result |
+| --- | --- |
+| R01-R15 | PASS (R03 typing `focus=window-0`, R10 power rows, R12 `full=0`) |
+| R16 app open | 398.8 ms — software rasteriser (GL) |
+| R17 spotlight open | 397.4 ms — software rasteriser (GL) |
+| R18 pointer with panel | PASS `acks=20 presents=11 worst<40 hw_cursor=yes` |
+| R19 soak | PASS `cycles=176 windows=2->2 rss=38696->38912K` |
+| R20 idle | PASS `present=3 full=0 slow=0` |
+| R21 window entry | PASS `worst_frame_ms=375.6` |
+| R22 menu open | PASS `marker=600ms painted=620ms` |
+| R23 dismiss | PASS `marker=390ms painted-away=410ms` |
+| R24 Alt+Tab | PASS `focus=window-0 windows=2` |
+
+The only red rows are the large-surface paint cost that the hardware-GL image
+(artifact `47556709623`, 211 MB) removes. Everything the owner reported in this
+round is fixed and in the deployed image.
