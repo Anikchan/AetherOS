@@ -55,9 +55,10 @@ Original puppy-face mark, no reused logo:
 - Runtime: `os-build/board/kuttuos/overlay/usr/share/pixmaps/kuttu-logo.svg`
   plus 48/128/512 px PNGs, and an hicolor scalable copy.
 - Preview: `docs/2026/12/06/results/kuttu-logo-512.png`
-- Design: cream puppy face, warm brown ears, teal collar with a gold "K" tag,
-  dark app tile. It is a generic friendly pet face; colours/ears can be
-  adjusted to match Kuttu's real appearance.
+- Design: a 5-month-old Shih Tzu puppy — white head, long brown floppy ears,
+  wide-set black eyes, a white topknot, short white muzzle, tiny tongue, and a
+  teal collar with a gold "K" tag. It is an original drawing matched to the
+  owner's pet Kuttu.
 
 ## Verification
 
