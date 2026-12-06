@@ -310,7 +310,7 @@ mod tests {
 
     #[test]
     fn config_and_state_round_trip() {
-        let dir = std::env::temp_dir().join(format!("aether-limits-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-limits-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let config_path = dir.join("limits.toml");
         let state_path = dir.join("state.json");

@@ -1,4 +1,4 @@
-//! AetherOS Calculator (P4-T11, DA-AC-03).
+//! Kuttu-OS Calculator (P4-T11, DA-AC-03).
 //!
 //! * [`eval`] — recursive-descent expression evaluator with typed errors and
 //!   float-noise-free formatting.

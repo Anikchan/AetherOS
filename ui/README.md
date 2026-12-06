@@ -1,4 +1,4 @@
-# aether-ui — AetherOS design system (P4)
+# kuttu-ui — Kuttu-OS design system (P4)
 
 The shared visual language for the shell and every default app: design tokens
 from D1, original icon geometry, the widget kit, and a headless renderer used to
@@ -31,7 +31,7 @@ Dark theme defaults, all as `Tokens.*`:
 - Motion: `motion-fast` 120 ms, `motion-base` 180 ms.
 - Helpers: `Tokens.space(n)` (4 px grid), `Tokens.tier-opacity(tier)`.
 
-Overrides come from `~/.config/aether/theme/tokens.toml` once the config loader
+Overrides come from `~/.config/kuttu/theme/tokens.toml` once the config loader
 maps them; the schema already lists the keys (`theme.*`) and the settings app
 edits them.
 
@@ -40,10 +40,10 @@ edits them.
 | Widget | Notes |
 | --- | --- |
 | `GlassPanel` | Glass tier panel; degrades from full glass to a solid tinted panel |
-| `AetherButton` | Primary/secondary/disabled, optional leading icon |
+| `KuttuButton` | Primary/secondary/disabled, optional leading icon |
 | `IconButton` | 20–28 px square action with hover/pressed/toggled states |
 | `ToggleSwitch` | Switch with `accessible-checked` |
-| `AetherSlider` | 0..1 slider, `accessible-value` 0..100 |
+| `KuttuSlider` | 0..1 slider, `accessible-value` 0..100 |
 | `SegmentedControl` | String segments, current index |
 | `SearchField` | Two-way text, edited/accepted callbacks |
 | `ListRow` | Icon + title + subtitle + selected state |
@@ -65,9 +65,9 @@ The compositor owns the actual backdrop blur (P3-T02/T05).
 ## Headless rendering
 
 ```rust
-aether_ui::render::init()?;                 // install once
+kuttu_ui::render::init()?;                 // install once
 let ui = SomeApp::new()?;                   // create the component afterwards
-let frame = aether_ui::render::render_png(&ui, 1200, 800, &path)?;
+let frame = kuttu_ui::render::render_png(&ui, 1200, 800, &path)?;
 ```
 
 `render` installs a small `Platform` that creates a `MinimalSoftwareWindow` per
@@ -76,7 +76,7 @@ display server, which is how every P4 screenshot is produced on the macOS host
 and in CI.
 
 ```bash
-cargo run -p aether-ui --example gallery docs/2026/11/23/results/screenshots/ui-gallery.png
+cargo run -p kuttu-ui --example gallery docs/2026/11/23/results/screenshots/ui-gallery.png
 ```
 
 ## Notes for app authors

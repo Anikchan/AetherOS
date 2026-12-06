@@ -471,7 +471,7 @@ impl EventStore {
         }
     }
 
-    /// `$XDG_CONFIG_HOME/aether/calendar/events.json` (or `~/.config/...`).
+    /// `$XDG_CONFIG_HOME/kuttu/calendar/events.json` (or `~/.config/...`).
     pub fn at_config_dir() -> EventStore {
         EventStore::new(config_dir().join("calendar").join("events.json"))
     }
@@ -606,7 +606,7 @@ pub fn now_parts() -> (u32, u32, u32) {
     (now.hour(), now.minute(), now.second())
 }
 
-/// AetherOS config root: `$XDG_CONFIG_HOME/aether` or `~/.config/aether`.
+/// Kuttu-OS config root: `$XDG_CONFIG_HOME/kuttu` or `~/.config/kuttu`.
 pub fn config_dir() -> PathBuf {
     let root = match std::env::var("XDG_CONFIG_HOME") {
         Ok(value) if !value.is_empty() => PathBuf::from(value),
@@ -615,7 +615,7 @@ pub fn config_dir() -> PathBuf {
             Path::new(&home).join(".config")
         }
     };
-    root.join("aether")
+    root.join("kuttu")
 }
 
 #[cfg(test)]
@@ -624,7 +624,7 @@ mod tests {
 
     fn temp_store(tag: &str) -> EventStore {
         let base = std::env::temp_dir().join(format!(
-            "aether-calendar-{tag}-{}-{}",
+            "kuttu-calendar-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

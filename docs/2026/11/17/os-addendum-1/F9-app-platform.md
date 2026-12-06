@@ -56,7 +56,7 @@ Owner question Q11 was answered on 2026-11-17: engines such as Wine are handled 
 
 The store and the "Open with" menu detect macOS packages (`.dmg`, `.pkg`, `.app`). They show this message:
 
-"This is a macOS app. AetherOS cannot run macOS apps. Options: choose a version for Windows or Linux if the developer provides one, use a web version, or use an equivalent app from the store."
+"This is a macOS app. Kuttu-OS cannot run macOS apps. Options: choose a version for Windows or Linux if the developer provides one, use a web version, or use an equivalent app from the store."
 
 Reasoning and the long-term research option are in D7.
 
@@ -66,7 +66,7 @@ Microsoft Office is a Windows program. It is supported through the internal Wind
 
 ## 5.2 Apps the owner develops on macOS
 
-macOS packages (`.dmg`, `.pkg`, `.app`) are not supported (section 5). The owner's own macOS apps must be shipped to AetherOS as cross-platform builds (Windows or Linux targets, Electron, Flutter, Qt, Java, Python, or web) or as native AetherOS bundles. The same launcher, install, update, and uninstall paths then apply (F9 sections 2 and 3). A research track for macOS command-line tools only may open after M5 (D7 section 6); macOS GUI apps are not planned for Personal Edition.
+macOS packages (`.dmg`, `.pkg`, `.app`) are not supported (section 5). The owner's own macOS apps must be shipped to Kuttu-OS as cross-platform builds (Windows or Linux targets, Electron, Flutter, Qt, Java, Python, or web) or as native Kuttu-OS bundles. The same launcher, install, update, and uninstall paths then apply (F9 sections 2 and 3). A research track for macOS command-line tools only may open after M5 (D7 section 6); macOS GUI apps are not planned for Personal Edition.
 
 ## 6. Dependencies
 

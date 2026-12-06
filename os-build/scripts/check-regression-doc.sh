@@ -119,7 +119,7 @@ EOF
 self_test() {
     echo "=== check-regression-doc: self-test ==="
     local tmp status
-    tmp=$(mktemp -d "${TMPDIR:-/tmp}/aether-regression-doc.XXXXXX")
+    tmp=$(mktemp -d "${TMPDIR:-/tmp}/kuttu-regression-doc.XXXXXX")
     trap 'rm -rf "$tmp"' RETURN
 
     # 1. the shipped document passes

@@ -1,4 +1,4 @@
-//! Tab model for the AetherOS browser (P4-T18).
+//! Tab model for the Kuttu-OS browser (P4-T18).
 //!
 //! A tab owns its own back/forward stack. Private tabs never write history or
 //! bookmarks (private window requirement) and are marked so the UI can show it.

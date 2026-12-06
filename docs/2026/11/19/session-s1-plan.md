@@ -1,4 +1,4 @@
-# Session S1 Plan — Critical Path (AetherOS)
+# Session S1 Plan — Critical Path (Kuttu-OS)
 
 - Date: 2026-11-20
 - Owner: Anik
@@ -39,17 +39,17 @@ Own the build verification loop, defconfig, kernel fragment, and boot chains; dr
 6. **P2-T08 Coverage report** — **Done 2026-11-23.** Run on Dell; all PCI/USB/NVMe/Wi-Fi/audio Working. D6 log: `docs/2026/11/23/results/p2-t08-coverage-report.md`.
 7. **P2-T07 Hardware matrix** — **Done 2026-11-23.** `04-test-and-acceptance.md` §6.2 updated with Dell Inspiron 5402 data.
 8. **P2-T02 Graphics (Mesa+Vulkan)** — **Done 2026-11-23.** Merged into defconfig; CI build passes (image 27 MB, all boot chains green, run 45155405768). Boot times: direct 16 s, BIOS 17 s, UEFI 24 s (TCG).
-9. **P2-T03 Wi-Fi/BT** — pending: needs AetherOS on the Dell (bare-metal).
-10. **P2-T04 Audio (PipeWire)** — pending: needs AetherOS on the Dell.
-11. **P2-T05 Input** — pending: needs AetherOS on the Dell.
-12. **P2-T06 Sleep/resume** — pending: needs AetherOS on the Dell (10 cycles).
+9. **P2-T03 Wi-Fi/BT** — pending: needs Kuttu-OS on the Dell (bare-metal).
+10. **P2-T04 Audio (PipeWire)** — pending: needs Kuttu-OS on the Dell.
+11. **P2-T05 Input** — pending: needs Kuttu-OS on the Dell.
+12. **P2-T06 Sleep/resume** — pending: needs Kuttu-OS on the Dell (10 cycles).
 13. **M2 closure** — pending: owner's real machine passes the checklist (04 §6).
 9. **P1-T05 UEFI debug** — **Done.** Fix applied and verified (run 45141636923: S_UEFI_BOOT_OK). Root cause: missing `linuxefi` module in grub-mkimage standalone image on GRUB 2.06 (CI runner); the `linux` command triggered a runtime autoload of `linuxefi.mod` which wasn't on the ESP. Fixed by preferring `linuxefi` over `linux` in `post-image.sh`.
 
 ## Files this session touches
 
-- `os-build/buildroot/aetheros_defconfig`
-- `os-build/kernel/aether.fragment`
+- `os-build/buildroot/kuttuos_defconfig`
+- `os-build/kernel/kuttu.fragment`
 - `os-build/test/ci-boot*.exp`
 - `.github/workflows/buildroot-build.yml`
 - `.github/workflows/kernel-config.yml`
@@ -68,17 +68,17 @@ rootwait + VT/fbcon + getty@tty1 verified in QEMU and on the Dell display).
 - T03 partial: ath10k firmware loaded, `iw dev wlan0 scan` finds 6 SSIDs;
   connect pending credentials; BT adapter up + bluetoothctl present.
 - T05 partial: keyboard + PS/2 mouse + backlight 96000; touchpad is PS/2-only
-  (Ubuntu sees I2C-HID "DLL09D9:00 04F3:3147 Touchpad"; AetherOS only "PS/2
+  (Ubuntu sees I2C-HID "DLL09D9:00 04F3:3147 Touchpad"; Kuttu-OS only "PS/2
   Generic Mouse" — I2C-HID binding needs investigation); webcam /dev/video0
   present; brightness/volume keys manual.
 - Battery ✅ (100%, 24.795 Wh, 46.77%), temp ✅ (55 °C).
 - Pending: Wi-Fi connect (SSID/password), touchpad gestures + key verification,
   external display hot-plug, reboot-to-Windows, M2 closure.
 **Build** 45788955461 ✅ (38 MB, all boot chains). **CI** green (45869439628).
-**Dell** on Ubuntu (192.168.68.112); USB has the latest AetherOS image.
+**Dell** on Ubuntu (192.168.68.112); USB has the latest Kuttu-OS image.
 
 ### Remaining S1 work
-1. Re-boot AetherOS on the Dell; run Wi-Fi connect (needs credentials), touchpad,
+1. Re-boot Kuttu-OS on the Dell; run Wi-Fi connect (needs credentials), touchpad,
    brightness/volume keys, external display, reboot-to-Windows.
 2. Close M2 (04 §6.1 checklist).
 3. Keep the image build green (kernel-config now accepts DRM_I915=m).
@@ -104,10 +104,10 @@ P1-T05 block. Re-estimate P2-P4 here.
 Local verification performed this run:
 - `cargo build --workspace` — pass (0.10s).
 - `cargo test --workspace` — pass (0 tests, 0 failures).
-- `os-build/kernel/aether.fragment` — all 17 P1-required options present (grep-verified), plus P2 additions (sound, cfg80211/mac80211, Bluetooth, input, sleep/resume).
-- `os-build/buildroot/aetheros-p2-additions.defconfig` — created (documented-only merge).
+- `os-build/kernel/kuttu.fragment` — all 17 P1-required options present (grep-verified), plus P2 additions (sound, cfg80211/mac80211, Bluetooth, input, sleep/resume).
+- `os-build/buildroot/kuttuos-p2-additions.defconfig` — created (documented-only merge).
 - Boot chain scripts (`ci-boot*.exp`, `post-image.sh`, `make-bios-image.sh`, `grub.cfg`) — reviewed; internally consistent (partitions, markers, root=/dev/vda2).
-- Kernel-config local validation — **PASS (performed this run)**. Base x86_64 defconfig + `aether.fragment` merged (fragment appended to `.config` then `make ARCH=x86_64 olddefconfig`, since `merge_config.sh` needs GNU sed unavailable on macOS) using `ld.lld` from the rustup toolchain as `LD` (Kconfig only needs a version-reporting linker; config step does not link). All 17 P1-required options present after resolution, plus P2 additions (SND, SND_HDA_INTEL, CFG80211, MAC80211, BT, HIBERNATION, ACPI) also resolved to `=y`. Method recorded for reproducibility; the `kernel-config` CI job remains the authoritative check once billing is restored.
+- Kernel-config local validation — **PASS (performed this run)**. Base x86_64 defconfig + `kuttu.fragment` merged (fragment appended to `.config` then `make ARCH=x86_64 olddefconfig`, since `merge_config.sh` needs GNU sed unavailable on macOS) using `ld.lld` from the rustup toolchain as `LD` (Kconfig only needs a version-reporting linker; config step does not link). All 17 P1-required options present after resolution, plus P2 additions (SND, SND_HDA_INTEL, CFG80211, MAC80211, BT, HIBERNATION, ACPI) also resolved to `=y`. Method recorded for reproducibility; the `kernel-config` CI job remains the authoritative check once billing is restored.
 
 Blocked tasks (recorded, not actionable by S1):
 - P1 build verification (T02/T03/T04/T05/T07) — billing.

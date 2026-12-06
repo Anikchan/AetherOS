@@ -14,7 +14,7 @@ Files:
 
 ## The route used tonight: post-build, not a cargo package
 
-`aetheros_defconfig` sets
+`kuttuos_defconfig` sets
 
 ```
 BR2_ROOTFS_POST_BUILD_SCRIPT="../../post-build.sh"
@@ -28,16 +28,16 @@ after the rootfs overlay, and before the filesystem images are made. That script
 2. installs the same dev packages `ci.yml` uses (`libfontconfig1-dev`,
    `libfreetype-dev`, `libxkbcommon-dev`, `libudev-dev`, `libseat-dev`,
    `libdrm-dev`, `libgbm-dev`, `libinput-dev`),
-3. runs `cargo build --release` for `aether-compositor --features drm`,
-   `aether-shell` (which also produces `aether-greeter`) and the app crates,
+3. runs `cargo build --release` for `kuttu-compositor --features drm`,
+   `kuttu-shell` (which also produces `kuttu-greeter`) and the app crates,
 4. copies each binary from `<repo>/target/release/` to `$TARGET_DIR/usr/bin/`,
-5. writes `/etc/aether/ui-build.txt` in the image (toolchain, features,
-   installed and missing binaries) and prints `AETHER_UI_IMAGE*` markers plus
+5. writes `/etc/kuttu/ui-build.txt` in the image (toolchain, features,
+   installed and missing binaries) and prints `KUTTU_UI_IMAGE*` markers plus
    GitHub annotations.
 
 ### Why not Buildroot's cargo infrastructure
 
-- `aether-compositor` must be built with `--features drm`; the other crates
+- `kuttu-compositor` must be built with `--features drm`; the other crates
   must not be. Buildroot's `cargo-package` infra builds one package with one
   feature set and does not model a 25-member workspace with path dependencies
   cleanly (its cargo support expects a self-contained vendored crate set).
@@ -55,16 +55,16 @@ after the rootfs overlay, and before the filesystem images are made. That script
 
 The migration is contained: replace the `BR2_ROOTFS_POST_BUILD_SCRIPT` line with
 a `$(eval $(cargo-package))` recipe under this directory, carry `binaries.txt`
-over as the install list (`AETHER_UI_CARGO_INSTALL_BINS` or an explicit install
-loop), and keep `aether-session.service` / `aether-shell.service` unchanged
+over as the install list (`KUTTU_UI_CARGO_INSTALL_BINS` or an explicit install
+loop), and keep `kuttu-session.service` / `kuttu-shell.service` unchanged
 because they only reference `/usr/bin/<binary>`.
 
 ## What must stay true
 
 - `binaries.txt` binary names equal the app ids the launcher spawns
   (`/usr/bin/<id>`, `shell/src/model.rs`, `shell/src/search.rs`).
-- The three `core` entries exist: `aether-compositor`, `aether-shell`,
-  `aether-greeter`. If none of them can be produced, `post-build.sh` fails the
+- The three `core` entries exist: `kuttu-compositor`, `kuttu-shell`,
+  `kuttu-greeter`. If none of them can be produced, `post-build.sh` fails the
   image build instead of shipping the old CLI-only image silently.
 - `os-build/scripts/check-ui-image.sh` passes. It runs on macOS (POSIX `sh`,
   no Buildroot needed) and asserts the defconfig symbols, the unit wiring and

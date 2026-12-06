@@ -1,4 +1,4 @@
-# D3 — Process Manager Design (`aether-lifecycled`)
+# D3 — Process Manager Design (`kuttu-lifecycled`)
 
 This document defines the contracts first (section 4), then the behavior (sections 3, 6, and 7). Feature requirements are in F2. Benchmarks are in 04 section 4.
 
@@ -276,7 +276,7 @@ Every action is logged with its reason. Example log line:
 Implemented in `lifecycled/` (S4, P5-T01..T06/T08):
 
 - Identity and one cgroup v2 scope per app, deterministic unit names, v2 layout
-  `aether.slice/aether-apps.slice/` (`identity.rs`).
+  `kuttu.slice/kuttu-apps.slice/` (`identity.rs`).
 - The full section 3 state table encoded once, with every row tested
   (`state.rs`).
 - Section 5 protocol over a Unix socket with 2 s/500 ms acknowledgement
@@ -286,9 +286,9 @@ Implemented in `lifecycled/` (S4, P5-T01..T06/T08):
   PSI reader with the documented reclaim-only fallback (`pressure.rs`).
 - Priority bands, one-kill-per-decision, 2 s storm guard, foreground never
   killed (`policy.rs`), background CPU budget (`budget.rs`).
-- Daemon timers, persistence/restore and metrics (`daemon.rs`); `aetherctl
+- Daemon timers, persistence/restore and metrics (`daemon.rs`); `kuttuctl
   apps suspend|quit` writes the control file with a fixed format.
-- 50-app benchmark and soak harness (`bench/`, `aether-bench`); 62 unit + 2
+- 50-app benchmark and soak harness (`bench/`, `kuttu-bench`); 62 unit + 2
   integration tests, 50-app real-process run passes B1/B3/B4/B5/G-PM2/G-PM4.
 
 Limits: real freeze/reclaim-on-a-process, G-PM1 figures, G-PM3 cgroup values,
@@ -297,7 +297,7 @@ the daemon loop; event-driven `poll()` on the pressure file is still open.
 
 ### 2026-11-26 — gate report and soak baseline (P5-T08)
 
-- `lifecycled/bench/gate-report.py` turns `aether-bench --json` into a D6 gate
+- `lifecycled/bench/gate-report.py` turns `kuttu-bench --json` into a D6 gate
   report for G-PM1 and G-PM5 with explicit `PASS`/`FAIL`/`PENDING`/
   `INCOMPLETE` verdicts; a model host can never produce a gate PASS.
 - `soak-72h.sh` now samples `/proc/meminfo` `MemAvailable` before and after
@@ -309,7 +309,7 @@ the daemon loop; event-driven `poll()` on the pressure file is still open.
   B2_RESTORE_MS=… B6_SHARE=…`. Without those values the gate stays
   `INCOMPLETE`, matching 04 §10.
 - Reporting is durable per cycle: `soak-72h.sh` keeps every
-  `aether-bench --json` under `p5-t08-soak-cycles/cycle-NNN.json`, merges them
+  `kuttu-bench --json` under `p5-t08-soak-cycles/cycle-NNN.json`, merges them
   into `p5-t08-soak.json`, and records the cycle exit code as the fourth
   `p5-t08-soak-samples.tsv` column. `gate-report.py` fails G-PM5 on any failed
   cycle (`No failed soak cycles`), so a soak cannot pass with silent gaps.

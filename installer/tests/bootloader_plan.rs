@@ -7,15 +7,15 @@
 //! project once:
 //!
 //! 1. **Refuse ambiguity.** A missing ESP, a small ESP, an unreadable NVRAM, two
-//!    ESPs, a Windows install whose loader is absent, a stale AetherOS entry and
+//!    ESPs, a Windows install whose loader is absent, a stale Kuttu-OS entry and
 //!    a legacy install over UEFI Windows are all refusals with a message.
 //! 2. **Never reorder the boot order and never delete the Windows entry.** The
 //!    plan guard rejects such a command list even if a future edit adds one.
 
-use aether_installer::disk::{parse_lsblk_json, Disk};
-use aether_installer::{
+use kuttu_installer::disk::{parse_lsblk_json, Disk};
+use kuttu_installer::{
     parse_efibootmgr, plan_bootloader, select_esp, BootError, BootOptions, BootTarget, CommandStep,
-    EspTarget, Firmware, Manager, PartitionTable, AETHER_UKI_PATH, SYSTEMD_BOOT_LOADER,
+    EspTarget, Firmware, Manager, PartitionTable, KUTTU_UKI_PATH, SYSTEMD_BOOT_LOADER,
     WINDOWS_EFI_PATH,
 };
 
@@ -49,7 +49,7 @@ fn uefi_target() -> BootTarget {
         esp: Some(EspTarget {
             partition: esp.number,
             device: disk.device.clone(),
-            mount: "/mnt/aether-esp".into(),
+            mount: "/mnt/kuttu-esp".into(),
             size_bytes: esp.size_bytes,
         }),
         windows_present: true,
@@ -60,7 +60,7 @@ fn uefi_target() -> BootTarget {
         esp_files: Some(vec![
             WINDOWS_EFI_PATH.into(),
             SYSTEMD_BOOT_LOADER.into(),
-            AETHER_UKI_PATH.into(),
+            KUTTU_UKI_PATH.into(),
         ]),
         nvram: Some(parse_efibootmgr(EFIBOOTMGR).unwrap()),
     }
@@ -116,7 +116,7 @@ fn uefi_plan_is_ordered_and_registers_a_verified_entry() {
     // Both systems appear in the menu, and the Windows entry keeps its own path.
     let names: Vec<&str> = plan.files.iter().map(|(name, _)| name.as_str()).collect();
     assert!(names.contains(&"loader/loader.conf"));
-    assert!(names.contains(&"loader/entries/aetheros.conf"));
+    assert!(names.contains(&"loader/entries/kuttuos.conf"));
     assert!(names.contains(&"loader/entries/windows.conf"));
     let windows = &plan
         .files
@@ -138,7 +138,7 @@ fn the_default_uefi_plan_installs_grub_because_that_is_what_the_image_boots() {
         .find(|(name, _)| name == "boot/grub/grub.cfg")
         .expect("grub.cfg on the ESP")
         .1;
-    assert!(cfg.contains("menuentry 'AetherOS'"));
+    assert!(cfg.contains("menuentry 'Kuttu-OS'"));
     assert!(cfg.contains("chainloader \\EFI\\Microsoft\\Boot\\bootmgfw.efi"));
     assert!(plan
         .files
@@ -150,7 +150,7 @@ fn the_default_uefi_plan_installs_grub_because_that_is_what_the_image_boots() {
         .iter()
         .find(|command| command.args.iter().any(|arg| arg == "--create"))
         .unwrap();
-    assert!(create.args.contains(&"\\EFI\\aether\\grubx64.efi".to_string()));
+    assert!(create.args.contains(&"\\EFI\\kuttu\\grubx64.efi".to_string()));
     assert!(plan.guard().is_ok());
 }
 
@@ -226,9 +226,9 @@ fn an_uninspected_esp_is_a_warning_not_a_silent_assumption() {
 }
 
 #[test]
-fn a_stale_aetheros_entry_must_be_replaced_explicitly() {
+fn a_stale_kuttuos_entry_must_be_replaced_explicitly() {
     let stale = format!(
-        "{EFIBOOTMGR}Boot0002* AetherOS\tHD(1,GPT,8f1c0d61-1a4e-4a53-9f0c-2a7f2f5c9f01,0x800,0x80000)/File(\\EFI\\aether\\aetheros-linuxx64.efi)\n"
+        "{EFIBOOTMGR}Boot0002* Kuttu-OS\tHD(1,GPT,8f1c0d61-1a4e-4a53-9f0c-2a7f2f5c9f01,0x800,0x80000)/File(\\EFI\\kuttu\\kuttuos-linuxx64.efi)\n"
     );
     let mut target = uefi_target();
     target.nvram = Some(parse_efibootmgr(&stale).unwrap());
@@ -244,7 +244,7 @@ fn a_stale_aetheros_entry_must_be_replaced_explicitly() {
         ..Default::default()
     };
     let plan = plan_bootloader(&target, &options).unwrap();
-    assert_eq!(plan.deleted_entries, vec!["Boot0002 AetherOS"]);
+    assert_eq!(plan.deleted_entries, vec!["Boot0002 Kuttu-OS"]);
     let deleted_bootnums: Vec<&str> = plan
         .commands
         .iter()
@@ -269,7 +269,7 @@ fn legacy_plan_chainloads_windows_and_never_hides_it_behind_os_prober() {
         .unwrap();
     assert!(grub_install.args.contains(&"--target=i386-pc".into()));
     assert!(grub_install.args.contains(&"/dev/sda".into()));
-    assert!(grub_install.render().contains("--boot-directory=/mnt/aether-root/boot"));
+    assert!(grub_install.render().contains("--boot-directory=/mnt/kuttu-root/boot"));
 
     let cfg = &plan
         .files

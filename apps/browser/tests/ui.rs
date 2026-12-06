@@ -7,9 +7,9 @@ use i_slint_backend_testing::ElementQuery;
 use slint::{ComponentHandle, Model};
 use slint::platform::PointerEventButton;
 
-use aether_browser::engine::NullEngine;
-use aether_browser::store::BrowserStore;
-use aether_browser::{BrowserApp, BrowserController};
+use kuttu_browser::engine::NullEngine;
+use kuttu_browser::store::BrowserStore;
+use kuttu_browser::{BrowserApp, BrowserController};
 
 async fn click(ui: &BrowserApp, label: &str) {
     let handle = ElementQuery::from_root(ui)
@@ -31,7 +31,7 @@ fn browser_chrome_is_interactive() {
     i_slint_backend_testing::init_integration_test_with_system_time();
     slint::spawn_local(async move {
         let root = std::env::temp_dir().join(format!(
-            "aether-browser-ui-{}-{}",
+            "kuttu-browser-ui-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -89,9 +89,9 @@ fn browser_chrome_is_interactive() {
         assert_eq!(ui.get_zoom(), 100);
 
         // --- P4-T18a: media policy reaches the status bar -------------------
-        use aether_media::{Acceleration, MediaCapabilities};
+        use kuttu_media::{Acceleration, MediaCapabilities};
         controller.set_media_capabilities(MediaCapabilities::base());
-        controller.navigate("https://aether.example/clip.mp4");
+        controller.navigate("https://kuttu.example/clip.mp4");
         assert!(
             ui.get_status().to_string().contains("codec bundle"),
             "H.264 mp4 needs the bundle: {}",
@@ -103,14 +103,14 @@ fn browser_chrome_is_interactive() {
             codec_bundle: false,
             drm: false,
         });
-        controller.navigate("https://aether.example/clip.webm");
+        controller.navigate("https://kuttu.example/clip.webm");
         let status = ui.get_status().to_string();
         assert!(status.contains("media: progressive-video"), "{status}");
         assert!(status.contains("VP9 1080p"), "{status}");
         assert!(status.contains("hardware decode"), "{status}");
 
         // A plain page keeps the normal status line.
-        controller.navigate("https://aether.example/docs");
+        controller.navigate("https://kuttu.example/docs");
         assert!(!ui.get_status().to_string().contains("media:"));
 
         let _ = std::fs::remove_dir_all(root);

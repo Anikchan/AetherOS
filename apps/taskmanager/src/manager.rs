@@ -6,10 +6,10 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use aether_lifecycled::daemon::MetricsSnapshot;
-use aether_lifecycled::state::{AppState, Band};
-use aether_powerd::analytics::BatteryAnalytics;
-use aether_powerd::daemon::PowerStatus;
+use kuttu_lifecycled::daemon::MetricsSnapshot;
+use kuttu_lifecycled::state::{AppState, Band};
+use kuttu_powerd::analytics::BatteryAnalytics;
+use kuttu_powerd::daemon::PowerStatus;
 
 use crate::collect::{ProcFs, ProcessSampler, SystemSampler};
 use crate::model::{
@@ -175,7 +175,7 @@ impl ActivityManager {
                     if let Some(app) = metrics
                         .rows
                         .iter()
-                        .find(|app| cgroup.contains(&format!("aether-app-{}", app.id)))
+                        .find(|app| cgroup.contains(&format!("kuttu-app-{}", app.id)))
                     {
                         row.app_state = Some(app.state);
                         row.band = Some(app.band);
@@ -628,11 +628,11 @@ fn apply_cpu_weight(pid: u32, fs: &ProcFs, weight: u32) -> io::Result<()> {
     Ok(())
 }
 
-/// Extract the app ID from `.../aether-app-<id>-<hash>.scope`.
+/// Extract the app ID from `.../kuttu-app-<id>-<hash>.scope`.
 ///
-/// Owned by `aether-lifecycled` (the cgroup authority); re-exported here so the
+/// Owned by `kuttu-lifecycled` (the cgroup authority); re-exported here so the
 /// Activity Manager and the daemons parse scopes with one implementation.
-pub use aether_lifecycled::identity::app_id_from_scope;
+pub use kuttu_lifecycled::identity::app_id_from_scope;
 
 fn scan_startup_dir(dir: &Path, scope: StartupScope) -> Vec<StartupItem> {
     let Ok(entries) = fs::read_dir(dir) else {
@@ -786,7 +786,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-tm-manager-{tag}-{}-{}-{}",
+            "kuttu-tm-manager-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -832,17 +832,17 @@ mod tests {
         let dir = temp_dir("dialog");
         let manager = ActivityManager::new(ProcFs::at(&dir), true);
 
-        let normal = manager.request_end_task(4242, "AetherMail", false);
+        let normal = manager.request_end_task(4242, "KuttuMail", false);
         let dialog = normal.dialog().expect("a dialog is required");
-        assert_eq!(dialog.title, "End “AetherMail”?");
+        assert_eq!(dialog.title, "End “KuttuMail”?");
         assert_eq!(dialog.confirm_label, "End task");
         assert_eq!(dialog.cancel_label, "Cancel");
         assert!(!dialog.hung);
         assert!(dialog.message.contains("Unsaved work"));
 
-        let hung = manager.request_end_task(4242, "AetherMail", true);
+        let hung = manager.request_end_task(4242, "KuttuMail", true);
         let dialog = hung.dialog().expect("a dialog is required");
-        assert_eq!(dialog.title, "Force Quit “AetherMail”?");
+        assert_eq!(dialog.title, "Force Quit “KuttuMail”?");
         assert_eq!(dialog.confirm_label, "Force Quit");
         assert!(dialog.hung);
         assert!(dialog.message.contains("not responding"));
@@ -853,7 +853,7 @@ mod tests {
             EndTaskRequest::Refused { .. }
         ));
         assert!(matches!(
-            manager.request_end_task(std::process::id(), "aether-taskmanager", true),
+            manager.request_end_task(std::process::id(), "kuttu-taskmanager", true),
             EndTaskRequest::Refused { .. }
         ));
         let _ = fs::remove_dir_all(dir);
@@ -897,9 +897,9 @@ mod tests {
         let dir = temp_dir("startup");
         let autostart = dir.join("autostart");
         fs::create_dir_all(&autostart).unwrap();
-        let desktop = autostart.join("aether-mail.desktop");
+        let desktop = autostart.join("kuttu-mail.desktop");
         let mut file = fs::File::create(&desktop).unwrap();
-        writeln!(file, "[Desktop Entry]\nType=Application\nName=Mail\nExec=aether-mail\n").unwrap();
+        writeln!(file, "[Desktop Entry]\nType=Application\nName=Mail\nExec=kuttu-mail\n").unwrap();
 
         let manager = ActivityManager::new(ProcFs::at(dir.join("proc")), true);
         let items = manager.startup_items_at(&autostart, &dir.join("system-autostart"));
@@ -937,17 +937,17 @@ mod tests {
 
     #[test]
     fn app_id_is_extracted_from_scope() {
-        let scope = "/sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-org.example.Mail-3f2a91c4.scope";
+        let scope = "/sys/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-org.example.Mail-3f2a91c4.scope";
         assert_eq!(app_id_from_scope(scope).as_deref(), Some("org.example.Mail"));
         assert!(app_id_from_scope("/system.slice/sshd.service").is_none());
     }
 
     #[test]
     fn lifecycle_states_merge_by_pid() {
-        use aether_lifecycled::daemon::{AppRow, MetricsSnapshot};
+        use kuttu_lifecycled::daemon::{AppRow, MetricsSnapshot};
         let metrics = MetricsSnapshot {
             rows: vec![AppRow {
-                id: aether_lifecycled::AppId::new("org.example.Mail").unwrap(),
+                id: kuttu_lifecycled::AppId::new("org.example.Mail").unwrap(),
                 state: AppState::Suspended,
                 band: Band::Suspended,
                 memory_current: 42,
@@ -959,7 +959,7 @@ mod tests {
             total_memory: 42,
             inactive_memory: 42,
             inactive_share: 1.0,
-            kills: Vec::<aether_lifecycled::daemon::KillRecord>::new(),
+            kills: Vec::<kuttu_lifecycled::daemon::KillRecord>::new(),
         };
         let dir = temp_dir("merge");
         let manager = ActivityManager::new(ProcFs::at(&dir), true);
@@ -979,10 +979,10 @@ mod tests {
         analytics.record_app_energy(1000, "org.example.Mail", 2.0);
         let mut rows = vec![row(10, "browser"), row(11, "mail")];
         rows[0].cgroup = Some(
-            "/aether.slice/aether-apps.slice/aether-app-org.example.Browser-12345678.scope".into(),
+            "/kuttu.slice/kuttu-apps.slice/kuttu-app-org.example.Browser-12345678.scope".into(),
         );
         rows[1].cgroup = Some(
-            "/aether.slice/aether-apps.slice/aether-app-org.example.Mail-12345679.scope".into(),
+            "/kuttu.slice/kuttu-apps.slice/kuttu-app-org.example.Mail-12345679.scope".into(),
         );
         manager.apply_energy_impact(&mut rows, &analytics);
         assert_eq!(rows[0].energy, crate::model::EnergyImpact::High);
@@ -993,9 +993,9 @@ mod tests {
     #[test]
     fn parses_services_and_users() {
         let services = parse_systemctl(
-            "aether-powerd.service loaded active running AetherOS power daemon\n",
+            "kuttu-powerd.service loaded active running Kuttu-OS power daemon\n",
         );
-        assert_eq!(services[0].unit, "aether-powerd.service");
+        assert_eq!(services[0].unit, "kuttu-powerd.service");
         assert_eq!(services[0].sub, "running");
         let users = parse_loginctl("1000 anik seat0\n");
         assert_eq!(users[0].uid, 1000);

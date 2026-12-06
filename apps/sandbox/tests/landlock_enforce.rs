@@ -1,6 +1,6 @@
 //! End-to-end Landlock enforcement test (P6-T04 follow-up).
 //!
-//! Drives the real `aether-landlock` shim binary:
+//! Drives the real `kuttu-landlock` shim binary:
 //! - on every host the shim must refuse (exit 126, program never run) when
 //!   Landlock is unavailable — the fail-closed contract;
 //! - on Linux with Landlock it must allow a granted path and deny one that is
@@ -13,12 +13,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SHIM: &str = env!("CARGO_BIN_EXE_aether-landlock");
+const SHIM: &str = env!("CARGO_BIN_EXE_kuttu-landlock");
 const REFUSED: i32 = 126;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "aether-landlock-it-{tag}-{}-{}",
+        "kuttu-landlock-it-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -195,7 +195,7 @@ fn a_missing_rule_path_refuses_the_launch() {
         fs::set_permissions(&program, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let missing = "/nonexistent/aether/sandbox/path";
+    let missing = "/nonexistent/kuttu/sandbox/path";
     let output = Command::new(SHIM)
         .args(["--ro", "/usr", "--ro", missing])
         .arg("--")

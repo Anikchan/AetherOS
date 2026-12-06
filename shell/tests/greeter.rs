@@ -7,10 +7,10 @@
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use aether_shell::greeter::{GreeterConfig, LoginEvent, LoginSession, Prompt, PromptKind};
-use aether_shell::greeter_app::{GreeterController, Stage};
-use aether_shell::greetd::{ErrorType, GreetdError};
-use aether_shell::GreeterRoot;
+use kuttu_shell::greeter::{GreeterConfig, LoginEvent, LoginSession, Prompt, PromptKind};
+use kuttu_shell::greeter_app::{GreeterController, Stage};
+use kuttu_shell::greetd::{ErrorType, GreetdError};
+use kuttu_shell::GreeterRoot;
 use slint::ComponentHandle;
 
 struct ScriptedSession {
@@ -90,18 +90,18 @@ fn greeter_login_flow_is_driven_by_the_controller() {
             secret_prompt(),
             LoginEvent::Authenticated,
         ]));
-        controller.submit("aether", "hunter2");
+        controller.submit("kuttu", "hunter2");
         assert_eq!(controller.stage(), Stage::Authenticated);
         assert_eq!(
             controller.ui().get_message().to_string(),
             "Starting session…"
         );
         assert!(controller.ui().get_password().is_empty(), "password is not kept");
-        assert_eq!(controller.ui().get_hint().to_string(), "Starting aether-shell");
+        assert_eq!(controller.ui().get_hint().to_string(), "Starting kuttu-shell");
         assert_eq!(controller.submitted_sessions().len(), 1);
         assert_eq!(
             controller.submitted_sessions()[0].0,
-            vec!["aether-shell".to_string()]
+            vec!["kuttu-shell".to_string()]
         );
     }
 
@@ -116,12 +116,12 @@ fn greeter_login_flow_is_driven_by_the_controller() {
             secret_prompt(),
             LoginEvent::Authenticated,
         ]));
-        controller.submit("aether", "wrong");
+        controller.submit("kuttu", "wrong");
         assert_eq!(controller.stage(), Stage::Idle);
         assert!(controller.ui().get_failed());
         assert!(controller.ui().get_message().contains("2 attempt(s) left"));
 
-        controller.submit("aether", "hunter2");
+        controller.submit("kuttu", "hunter2");
         assert_eq!(controller.stage(), Stage::Authenticated);
         assert_eq!(controller.submitted_sessions().len(), 1);
     }
@@ -135,7 +135,7 @@ fn greeter_login_flow_is_driven_by_the_controller() {
             }),
             LoginEvent::Authenticated,
         ]));
-        controller.submit("aether", "");
+        controller.submit("kuttu", "");
         assert_eq!(controller.stage(), Stage::AwaitingVisible);
         controller.submit("anik", "");
         assert_eq!(controller.stage(), Stage::Authenticated);
@@ -146,17 +146,17 @@ fn greeter_login_flow_is_driven_by_the_controller() {
         let controller = controller(ScriptedSession::new(vec![LoginEvent::LockedOut {
             message: "Incorrect password — too many attempts".into(),
         }]));
-        controller.submit("aether", "wrong");
+        controller.submit("kuttu", "wrong");
         assert_eq!(controller.stage(), Stage::LockedOut);
         assert!(controller.ui().get_hint().contains("Too many attempts"));
-        controller.submit("aether", "wrong");
+        controller.submit("kuttu", "wrong");
         assert_eq!(controller.stage(), Stage::LockedOut, "locked out ignores input");
     }
     {
         let controller = controller(ScriptedSession::new(vec![LoginEvent::Unavailable(
             "greetd is not available: /run/greetd-ipc".into(),
         )]));
-        controller.submit("aether", "x");
+        controller.submit("kuttu", "x");
         assert_eq!(controller.stage(), Stage::Idle);
         assert!(controller.ui().get_message().contains("not available"));
     }
@@ -164,7 +164,7 @@ fn greeter_login_flow_is_driven_by_the_controller() {
     // --- greetd refusing start_session returns to the login form ---------
     {
         let controller = controller(ScriptedSession::refused_begin());
-        controller.submit("aether", "x");
+        controller.submit("kuttu", "x");
         assert_eq!(controller.stage(), Stage::Idle);
         assert!(controller.ui().get_failed());
         assert!(controller.ui().get_message().contains("session failed"));
@@ -175,8 +175,8 @@ fn greeter_login_flow_is_driven_by_the_controller() {
     {
         let ui = GreeterRoot::new().unwrap();
         ui.show().unwrap();
-        assert_eq!(ui.get_username().to_string(), "aether");
-        assert_eq!(ui.get_host_label().to_string(), "AetherOS");
+        assert_eq!(ui.get_username().to_string(), "kuttu");
+        assert_eq!(ui.get_host_label().to_string(), "Kuttu-OS");
         let session = scripted_session_starts_without_prompt();
         let controller = GreeterController::new(ui, Box::new(session), GreeterConfig::default());
         assert_eq!(controller.stage(), Stage::Idle);

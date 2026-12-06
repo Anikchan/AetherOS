@@ -1,4 +1,4 @@
-//! URL parsing and normalisation for the AetherOS browser (P4-T18).
+//! URL parsing and normalisation for the Kuttu-OS browser (P4-T18).
 //!
 //! The address bar accepts a URL or a free-text query. Everything unclear is
 //! sent to the default search engine (DuckDuckGo HTML endpoint, no tracking
@@ -163,8 +163,8 @@ mod tests {
             Some(Navigation::Url("https://example.com/".into()))
         );
         assert_eq!(
-            parse_input("https://aether.example/docs?q=1"),
-            Some(Navigation::Url("https://aether.example/docs?q=1".into()))
+            parse_input("https://kuttu.example/docs?q=1"),
+            Some(Navigation::Url("https://kuttu.example/docs?q=1".into()))
         );
     }
 
@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn display_form_hides_the_scheme() {
-        assert_eq!(display_url("https://aether.example/x"), "aether.example/x");
+        assert_eq!(display_url("https://kuttu.example/x"), "kuttu.example/x");
         assert_eq!(display_url("http://localhost:8080/"), "localhost:8080/");
     }
 

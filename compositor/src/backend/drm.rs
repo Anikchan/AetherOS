@@ -48,18 +48,18 @@
 //! surface to the frame damage, so every presented frame starts from a complete
 //! opaque background no matter how small the damage was.
 //!
-//! Env: `AETHER_COMPOSITOR_RUN_SECS` bounds a run (default 12 h) so the exit
+//! Env: `KUTTU_COMPOSITOR_RUN_SECS` bounds a run (default 12 h) so the exit
 //! markers are printed; `scripts/kms-checklist.sh` uses it on the Dell.
-//! `AETHER_COMPOSITOR_DUMP_FRAME=<path>` writes the composed output of one frame
-//! as a PPM (`AETHER_COMPOSITOR_DUMP_FRAME_AFTER`, default 2) — diagnostic
+//! `KUTTU_COMPOSITOR_DUMP_FRAME=<path>` writes the composed output of one frame
+//! as a PPM (`KUTTU_COMPOSITOR_DUMP_FRAME_AFTER`, default 2) — diagnostic
 //! plumbing for pixel-level problems, see [`crate::backend::frame_dump`].
 //!
-//! Markers: `AETHER_COMPOSITOR_DRM_SESSION`, `_DRM_PRIMARY_GPU`, `_DRM_DEVICE`,
+//! Markers: `KUTTU_COMPOSITOR_DRM_SESSION`, `_DRM_PRIMARY_GPU`, `_DRM_DEVICE`,
 //! `_DRM_CONNECTOR`, `_DRM_RENDERER`, `_DRM_OUTPUT`, `_DRM_VBLANK`,
 //! `_DRM_SESSION_EVENT`, `_DRM_HOTPLUG`, `_DRM_STATS`, `_SEAT`, `_INPUT`,
-//! `_INPUT_KEY`, `_INPUT_BUTTON`, `AETHER_COMPOSITOR_SURFACE_ELEMENT`,
-//! `AETHER_COMPOSITOR_DUMP_FRAME`,
-//! `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN`, `AETHER_COMPOSITOR_DUMP_FRAME_FAILED`.
+//! `_INPUT_KEY`, `_INPUT_BUTTON`, `KUTTU_COMPOSITOR_SURFACE_ELEMENT`,
+//! `KUTTU_COMPOSITOR_DUMP_FRAME`,
+//! `KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN`, `KUTTU_COMPOSITOR_DUMP_FRAME_FAILED`.
 //!
 //! [`FrameScheduler`]: crate::FrameScheduler
 //! [`DirectScanout`]: crate::DirectScanout
@@ -116,13 +116,13 @@ use crate::backend::glass_gles::{Backdrop, DrmRenderElement, GlassPasses};
 use crate::glass_shader;
 use crate::glass_shader::GlassSupport;
 use crate::{
-    AetherCompositor, ClientState, Frame, GlassSurface, LayerSurfaceEntry, Rect, WindowId,
+    KuttuCompositor, ClientState, Frame, GlassSurface, LayerSurfaceEntry, Rect, WindowId,
 };
 
 /// Per-frame user data handed to KMS and returned by `frame_submitted`.
 #[derive(Debug, Clone, Copy)]
 pub struct FrameUserData {
-    /// Frame index from the frame scheduler (`AETHER_COMPOSITOR_FRAME: n=`).
+    /// Frame index from the frame scheduler (`KUTTU_COMPOSITOR_FRAME: n=`).
     pub index: u64,
     /// Presentation timestamp in milliseconds since compositor start.
     pub time_ms: u32,
@@ -284,7 +284,7 @@ pub struct DrmBackend {
     /// P3-T05 compiled glass shader programs; `None` when compilation failed,
     /// in which case surfaces are composited without the glass passes.
     pub glass: Option<GlassPasses>,
-    /// One-shot diagnostic PPM dump (`AETHER_COMPOSITOR_DUMP_FRAME`), `None`
+    /// One-shot diagnostic PPM dump (`KUTTU_COMPOSITOR_DUMP_FRAME`), `None`
     /// unless the operator asked for it.
     pub dump: Option<FrameDump>,
     /// Built-in arrow drawn while no client has set a cursor surface. Without
@@ -304,7 +304,7 @@ pub fn run() -> Result<(), String> {
     let (mut session, session_notifier) =
         LibSeatSession::new().map_err(|err| format!("libseat session: {err:?}"))?;
     let seat_name = session.seat();
-    println!("AETHER_COMPOSITOR_DRM_SESSION: seat={seat_name} backend=libseat");
+    println!("KUTTU_COMPOSITOR_DRM_SESSION: seat={seat_name} backend=libseat");
 
     // 2. udev: devices of this seat and the primary GPU among them.
     let udev_backend =
@@ -313,26 +313,26 @@ pub fn run() -> Result<(), String> {
         .device_list()
         .map(|(id, path)| (id, path.to_path_buf()))
         .collect();
-    println!("AETHER_COMPOSITOR_DRM_DEVICE_LIST: count={}", devices.len());
+    println!("KUTTU_COMPOSITOR_DRM_DEVICE_LIST: count={}", devices.len());
     let primary = primary_gpu(&seat_name)
         .map_err(|err| format!("primary gpu: {err}"))?
         .or_else(|| devices.first().map(|(_, path)| path.clone()))
         .ok_or_else(|| {
             format!(
                 "no DRM device on seat {seat_name:?}; run with \
-                 AETHER_COMPOSITOR_BACKEND=headless to start without a GPU"
+                 KUTTU_COMPOSITOR_BACKEND=headless to start without a GPU"
             )
         })?;
     println!(
-        "AETHER_COMPOSITOR_DRM_PRIMARY_GPU: path={}",
+        "KUTTU_COMPOSITOR_DRM_PRIMARY_GPU: path={}",
         primary.display()
     );
 
     // 3. Wayland display and compositor state (no synthetic outputs).
-    let display: Display<AetherCompositor> =
+    let display: Display<KuttuCompositor> =
         Display::new().map_err(|err| format!("Display::new: {err:?}"))?;
     let dh: DisplayHandle = display.handle();
-    let mut state = AetherCompositor::new_for_drm(&dh);
+    let mut state = KuttuCompositor::new_for_drm(&dh);
 
     // 4. Bring up the KMS output and register it with the compositor.
     state.drm = Some(open_device(&mut session, &primary)?);
@@ -342,17 +342,17 @@ pub fn run() -> Result<(), String> {
     };
     state.register_output(&dh, output);
     println!(
-        "AETHER_COMPOSITOR_DRM_OUTPUT: connector={connector_name} mode={}x{} refresh_mhz={}",
+        "KUTTU_COMPOSITOR_DRM_OUTPUT: connector={connector_name} mode={}x{} refresh_mhz={}",
         mode.size.w, mode.size.h, mode.refresh
     );
 
     // 5. Seat: keyboard + pointer, so libinput events have a destination.
-    let mut seat: Seat<AetherCompositor> = state.seat_state.new_wl_seat(&dh, "seat-0");
+    let mut seat: Seat<KuttuCompositor> = state.seat_state.new_wl_seat(&dh, "seat-0");
     seat.add_keyboard(Default::default(), 200, 25)
         .map_err(|err| format!("add_keyboard: {err:?}"))?;
     seat.add_pointer();
     state.seat = Some(seat);
-    println!("AETHER_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
+    println!("KUTTU_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
 
     // 6. libinput over the seat.
     let mut libinput_context = libinput::Libinput::new_with_udev::<
@@ -361,7 +361,7 @@ pub fn run() -> Result<(), String> {
     libinput_context
         .udev_assign_seat(&seat_name)
         .map_err(|_| format!("libinput udev_assign_seat({seat_name})"))?;
-    println!("AETHER_COMPOSITOR_INPUT: backend=libinput seat={seat_name}");
+    println!("KUTTU_COMPOSITOR_INPUT: backend=libinput seat={seat_name}");
 
     // Configure the devices that are already on the seat. libinput queues a
     // device-added event for each of them at seat assignment, and draining the
@@ -372,14 +372,14 @@ pub fn run() -> Result<(), String> {
     configure_seat_devices(&mut libinput_context);
 
     // 7. Event loop: Wayland socket, session, udev, KMS VBlanks, libinput.
-    let mut event_loop: smithay::reexports::calloop::EventLoop<'_, AetherCompositor> =
+    let mut event_loop: smithay::reexports::calloop::EventLoop<'_, KuttuCompositor> =
         smithay::reexports::calloop::EventLoop::try_new()
             .map_err(|err| format!("EventLoop::try_new: {err:?}"))?;
     let signal = event_loop.get_signal();
 
     let socket_source = ListeningSocketSource::with_name("wayland-0")
         .map_err(|err| format!("bind wayland-0: {err:?}"))?;
-    println!("AETHER_COMPOSITOR_SOCKET_READY: wayland-0");
+    println!("KUTTU_COMPOSITOR_SOCKET_READY: wayland-0");
     event_loop
         .handle()
         .insert_source(socket_source, |stream, _, state| {
@@ -387,43 +387,43 @@ pub fn run() -> Result<(), String> {
                 .display_handle
                 .insert_client(stream, Arc::new(ClientState::default()))
             {
-                eprintln!("aether-compositor: insert_client: {err:?}");
+                eprintln!("kuttu-compositor: insert_client: {err:?}");
             }
         })
         .map_err(|err| format!("insert socket source: {err:?}"))?;
 
     // Runtime control channel for the on-device test agent
-    // (`/run/aether/agent.fifo`). Inert unless `AETHER_COMPOSITOR_AGENT=1`.
+    // (`/run/kuttu/agent.fifo`). Inert unless `KUTTU_COMPOSITOR_AGENT=1`.
     if let Err(err) = crate::agent::insert_source(&event_loop.handle()) {
-        println!("AETHER_COMPOSITOR_AGENT: state=error error={err}");
+        println!("KUTTU_COMPOSITOR_AGENT: state=error error={err}");
     }
 
     event_loop
         .handle()
         .insert_source(session_notifier, |event, _, state| match event {
             SessionEvent::PauseSession => {
-                println!("AETHER_COMPOSITOR_DRM_SESSION_EVENT: state=paused");
+                println!("KUTTU_COMPOSITOR_DRM_SESSION_EVENT: state=paused");
                 if let Some(drm) = state.drm.as_mut() {
                     drm.device.pause();
                     if let Some(context) = drm.input_context.as_mut() {
                         context.suspend();
-                        println!("AETHER_COMPOSITOR_INPUT_EVENT: state=suspended");
+                        println!("KUTTU_COMPOSITOR_INPUT_EVENT: state=suspended");
                     }
                 }
             }
             SessionEvent::ActivateSession => {
-                println!("AETHER_COMPOSITOR_DRM_SESSION_EVENT: state=active");
+                println!("KUTTU_COMPOSITOR_DRM_SESSION_EVENT: state=active");
                 if let Some(drm) = state.drm.as_mut() {
                     if let Some(context) = drm.input_context.as_mut() {
                         match context.resume() {
-                            Ok(()) => println!("AETHER_COMPOSITOR_INPUT_EVENT: state=resumed"),
+                            Ok(()) => println!("KUTTU_COMPOSITOR_INPUT_EVENT: state=resumed"),
                             Err(()) => {
-                                println!("AETHER_COMPOSITOR_INPUT_EVENT: state=resume-failed")
+                                println!("KUTTU_COMPOSITOR_INPUT_EVENT: state=resume-failed")
                             }
                         }
                     }
                     if let Err(err) = drm.device.activate(false) {
-                        eprintln!("aether-compositor: drm activate: {err}");
+                        eprintln!("kuttu-compositor: drm activate: {err}");
                     }
                     // Buffers and the queued frame are invalid after a VT
                     // switch: drop the pending frame and rebuild the swapchain.
@@ -442,14 +442,14 @@ pub fn run() -> Result<(), String> {
         .handle()
         .insert_source(udev_backend, |event, _, _state| match event {
             UdevEvent::Added { device_id, path } => println!(
-                "AETHER_COMPOSITOR_DRM_HOTPLUG: added id={device_id} path={}",
+                "KUTTU_COMPOSITOR_DRM_HOTPLUG: added id={device_id} path={}",
                 path.display()
             ),
             UdevEvent::Removed { device_id } => {
-                println!("AETHER_COMPOSITOR_DRM_HOTPLUG: removed id={device_id}")
+                println!("KUTTU_COMPOSITOR_DRM_HOTPLUG: removed id={device_id}")
             }
             UdevEvent::Changed { device_id } => {
-                println!("AETHER_COMPOSITOR_DRM_HOTPLUG: changed id={device_id}")
+                println!("KUTTU_COMPOSITOR_DRM_HOTPLUG: changed id={device_id}")
             }
         })
         .map_err(|err| format!("insert udev source: {err:?}"))?;
@@ -468,7 +468,7 @@ pub fn run() -> Result<(), String> {
         .insert_source(drm_notifier, move |event, _, state| match event {
             DrmEvent::VBlank(crtc) if crtc == drm_crtc => on_vblank(state),
             DrmEvent::VBlank(_) => {}
-            DrmEvent::Error(err) => eprintln!("aether-compositor: drm event error: {err}"),
+            DrmEvent::Error(err) => eprintln!("kuttu-compositor: drm event error: {err}"),
         })
         .map_err(|err| format!("insert drm source: {err:?}"))?;
 
@@ -508,7 +508,7 @@ pub fn run() -> Result<(), String> {
     ) {
         Ok(pair) => Some(pair),
         Err(err) => {
-            eprintln!("aether-compositor: XWayland spawn failed: {err}");
+            eprintln!("kuttu-compositor: XWayland spawn failed: {err}");
             None
         }
     };
@@ -525,7 +525,7 @@ pub fn run() -> Result<(), String> {
                     display_number,
                 } => {
                     state.xwayland_display = Some(display_number);
-                    println!("AETHER_COMPOSITOR_XWAYLAND_DISPLAY: {display_number}");
+                    println!("KUTTU_COMPOSITOR_XWAYLAND_DISPLAY: {display_number}");
                     if let Some(client) = state.xwayland_client.clone() {
                         match smithay::xwayland::xwm::X11Wm::start_wm(
                             lh.clone(),
@@ -534,13 +534,13 @@ pub fn run() -> Result<(), String> {
                         ) {
                             Ok(wm) => state.xwm = Some(wm),
                             Err(err) => {
-                                eprintln!("aether-compositor: X11Wm start failed: {err:?}")
+                                eprintln!("kuttu-compositor: X11Wm start failed: {err:?}")
                             }
                         }
                     }
                 }
                 smithay::xwayland::XWaylandEvent::Error => {
-                    eprintln!("aether-compositor: XWayland error")
+                    eprintln!("kuttu-compositor: XWayland error")
                 }
             })
             .map_err(|err| format!("insert xwayland source: {err:?}"))?;
@@ -551,18 +551,18 @@ pub fn run() -> Result<(), String> {
     // the same approach the headless backend uses.
     let display_ptr = Box::into_raw(Box::new(display));
     DISPLAY_PTR.store(display_ptr as usize, Ordering::SeqCst);
-    // Run deadline: 12 h by default. `AETHER_COMPOSITOR_RUN_SECS` bounds a
+    // Run deadline: 12 h by default. `KUTTU_COMPOSITOR_RUN_SECS` bounds a
     // validation run (used by `scripts/kms-checklist.sh`) so the exit markers
     // (`DRM_STATS`, `GLASS_STATS`, `DONE`) are printed instead of the operator
     // having to kill the process.
-    let run_secs = std::env::var("AETHER_COMPOSITOR_RUN_SECS")
+    let run_secs = std::env::var("KUTTU_COMPOSITOR_RUN_SECS")
         .ok()
         .and_then(|value| value.trim().parse::<u64>().ok())
         .unwrap_or(60 * 60 * 12)
         .max(1);
     state.deadline = Some(Instant::now() + Duration::from_secs(run_secs));
 
-    // Test plumbing: one pointer click from `AETHER_COMPOSITOR_INJECT_POINTER`
+    // Test plumbing: one pointer click from `KUTTU_COMPOSITOR_INJECT_POINTER`
     // (the same env the headless backend reads), so the device can prove the
     // click -> shell router -> launch chain without a human at the touchpad.
     // An unset variable queues nothing.
@@ -570,11 +570,11 @@ pub fn run() -> Result<(), String> {
 
     let result = event_loop.run(Some(Duration::from_millis(4)), &mut state, move |state| {
         let display =
-            unsafe { &mut *(DISPLAY_PTR.load(Ordering::SeqCst) as *mut Display<AetherCompositor>) };
+            unsafe { &mut *(DISPLAY_PTR.load(Ordering::SeqCst) as *mut Display<KuttuCompositor>) };
         let _ = display.dispatch_clients(state);
         let _ = display.flush_clients();
 
-        // The test hooks (`AETHER_COMPOSITOR_INJECT_*`) are drained per tick by
+        // The test hooks (`KUTTU_COMPOSITOR_INJECT_*`) are drained per tick by
         // `frame_tick`, which only the headless loop used to call — so a queued
         // DRM click was logged and never delivered (2026-12-01).
         state.inject_tick();
@@ -589,7 +589,7 @@ pub fn run() -> Result<(), String> {
         // P3-T06/P3-T07: present when the scheduler says a frame is due; an idle
         // desktop submits nothing.
         if let Err(err) = present_if_due(state) {
-            eprintln!("aether-compositor: present: {err}");
+            eprintln!("kuttu-compositor: present: {err}");
         }
 
         // P3-T08 health ticks are shared with the headless backend.
@@ -607,23 +607,23 @@ pub fn run() -> Result<(), String> {
 
     if let Some(drm) = state.drm.as_ref() {
         println!(
-            "AETHER_COMPOSITOR_DRM_STATS: frames_queued={} vblanks={} direct_frames={}",
+            "KUTTU_COMPOSITOR_DRM_STATS: frames_queued={} vblanks={} direct_frames={}",
             drm.frames_queued, drm.vblanks, drm.direct_frames
         );
     }
     if let Some(glass) = state.drm.as_ref().and_then(|drm| drm.glass.as_ref()) {
-        println!("AETHER_COMPOSITOR_GLASS_STATS: {}", glass.stats_line());
+        println!("KUTTU_COMPOSITOR_GLASS_STATS: {}", glass.stats_line());
     }
     println!(
-        "AETHER_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
+        "KUTTU_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
         state.frames.stats_line(Instant::now()),
         state.released_buffers
     );
     println!(
-        "AETHER_COMPOSITOR_SCANOUT_STATS: {}",
+        "KUTTU_COMPOSITOR_SCANOUT_STATS: {}",
         state.scanout.stats_line()
     );
-    println!("AETHER_COMPOSITOR_DONE");
+    println!("KUTTU_COMPOSITOR_DONE");
     Ok(())
 }
 
@@ -642,7 +642,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         DrmDevice::new(drm_fd.clone(), false).map_err(|err| format!("drm device: {err}"))?;
     let cursor = device.cursor_size();
     println!(
-        "AETHER_COMPOSITOR_DRM_DEVICE: path={} atomic={} cursor={}x{}",
+        "KUTTU_COMPOSITOR_DRM_DEVICE: path={} atomic={} cursor={}x{}",
         path.display(),
         device.is_atomic(),
         cursor.w,
@@ -653,7 +653,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
     let (connector_name, connector_handle, drm_mode, crtc) = pick_output(&device)?;
     let output_mode: Mode = drm_mode.into();
     println!(
-        "AETHER_COMPOSITOR_DRM_CONNECTOR: name={connector_name} mode={}x{}@{}mhz crtc={crtc:?}",
+        "KUTTU_COMPOSITOR_DRM_CONNECTOR: name={connector_name} mode={}x{}@{}mhz crtc={crtc:?}",
         output_mode.size.w, output_mode.size.h, output_mode.refresh
     );
 
@@ -671,7 +671,7 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
         .map_err(|err| format!("GlesRenderer::new: {err}"))?;
     let renderer_formats: Vec<_> = renderer.dmabuf_formats().iter().copied().collect();
     println!(
-        "AETHER_COMPOSITOR_DRM_RENDERER: backend=gles render_formats={}",
+        "KUTTU_COMPOSITOR_DRM_RENDERER: backend=gles render_formats={}",
         renderer_formats.len()
     );
 
@@ -688,11 +688,11 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
             };
             if support == GlassSupport::Full {
                 println!(
-                    "AETHER_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders}"
+                    "KUTTU_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders}"
                 );
             } else {
                 println!(
-                    "AETHER_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders} degraded=true tier={}",
+                    "KUTTU_COMPOSITOR_GLASS_SHADER: programs={programs} backend=gles shaders={shaders} degraded=true tier={}",
                     support.tier_name()
                 );
             }
@@ -703,26 +703,26 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
             Some(glass)
         }
         Err(err) => {
-            eprintln!("aether-compositor: glass shaders unavailable: {err:?}");
+            eprintln!("kuttu-compositor: glass shaders unavailable: {err:?}");
             None
         }
     };
 
     // Advertising output. Scale defaults to 1 (the connector's mode in logical
-    // pixels, as before); `AETHER_COMPOSITOR_OUTPUT_SCALE=1.5` or `=2` runs a
+    // pixels, as before); `KUTTU_COMPOSITOR_OUTPUT_SCALE=1.5` or `=2` runs a
     // HiDPI output so the shell is configured in logical pixels and draws into a
     // device-scale buffer. `register_output` prints the resulting
-    // `AETHER_COMPOSITOR_OUTPUT ... scale=/logical=`.
+    // `KUTTU_COMPOSITOR_OUTPUT ... scale=/logical=`.
     let output = Output::new(
         connector_name.clone(),
         PhysicalProperties {
             size: (0, 0).into(),
             subpixel: Subpixel::Unknown,
-            make: "AetherOS".into(),
+            make: "Kuttu-OS".into(),
             model: connector_name.clone(),
         },
     );
-    let output_scale = std::env::var("AETHER_COMPOSITOR_OUTPUT_SCALE")
+    let output_scale = std::env::var("KUTTU_COMPOSITOR_OUTPUT_SCALE")
         .ok()
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|scale| *scale > 0.0)
@@ -764,14 +764,14 @@ fn open_device(session: &mut LibSeatSession, path: &Path) -> Result<DrmBackend, 
     let hw_cursor = match HwCursor::new(&device, crtc) {
         Ok(cursor) => {
             println!(
-                "AETHER_COMPOSITOR_HW_CURSOR: state=ready size={}x{}",
+                "KUTTU_COMPOSITOR_HW_CURSOR: state=ready size={}x{}",
                 crate::backend::cursor::WIDTH,
                 crate::backend::cursor::HEIGHT
             );
             Some(cursor)
         }
         Err(err) => {
-            println!("AETHER_COMPOSITOR_HW_CURSOR: state=unavailable error={err}");
+            println!("KUTTU_COMPOSITOR_HW_CURSOR: state=unavailable error={err}");
             None
         }
     };
@@ -819,7 +819,7 @@ fn pick_output(
         let info = match device.get_connector(*handle, false) {
             Ok(info) => info,
             Err(err) => {
-                eprintln!("aether-compositor: connector {handle:?}: {err}");
+                eprintln!("kuttu-compositor: connector {handle:?}: {err}");
                 continue;
             }
         };
@@ -852,7 +852,7 @@ fn pick_output(
 }
 
 /// Render and queue one frame when the shared frame scheduler says one is due.
-fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
+fn present_if_due(state: &mut KuttuCompositor) -> Result<(), String> {
     // KMS still owns the previous frame: leave the damage queued so the next
     // tick retries instead of failing inside `queue_frame`.
     // A page-flip event that never arrives would otherwise freeze the screen
@@ -872,7 +872,7 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
             .and_then(|drm| drm.pending_since)
             .map(|since| since.elapsed().as_millis())
             .unwrap_or(0);
-        println!("AETHER_COMPOSITOR_DRM_PENDING_TIMEOUT: age_ms={age_ms}");
+        println!("KUTTU_COMPOSITOR_DRM_PENDING_TIMEOUT: age_ms={age_ms}");
         if let Some(drm) = state.drm.as_mut() {
             let frame = drm.pending.take();
             drm.pending_since = None;
@@ -942,7 +942,7 @@ fn present_if_due(state: &mut AetherCompositor) -> Result<(), String> {
         // which is what made the pointer stall between updates.
         Ok(false) => state.complete_frame(&frame),
         Err(err) => {
-            eprintln!("aether-compositor: drm render: {err}");
+            eprintln!("kuttu-compositor: drm render: {err}");
             state.damage_whole_output();
         }
     }
@@ -954,7 +954,7 @@ impl DrmBackend {
     ///
     /// `Ok(true)` = a frame was queued to KMS, `Ok(false)` = nothing visible
     /// changed (the compositor reported an empty frame).
-    fn present(&mut self, state: &mut AetherCompositor, frame: &Frame) -> Result<bool, String> {
+    fn present(&mut self, state: &mut KuttuCompositor, frame: &Frame) -> Result<bool, String> {
         let started = std::time::Instant::now();
         let output_size = self.logical_size();
         let physical_size = self.physical_size();
@@ -1057,7 +1057,7 @@ impl DrmBackend {
                     "none"
                 };
                 println!(
-                    "AETHER_COMPOSITOR_GLASS_SHADER: tier={} blur={} frosted={} frosted_total={} damage_px={} frost_px={} surface_px={} backdrop={} backdrop_px={} backdrop_union_px={}",
+                    "KUTTU_COMPOSITOR_GLASS_SHADER: tier={} blur={} frosted={} frosted_total={} damage_px={} frost_px={} surface_px={} backdrop={} backdrop_px={} backdrop_union_px={}",
                     tier.name(),
                     blur,
                     frosted,
@@ -1082,7 +1082,7 @@ impl DrmBackend {
             self.direct_frames += 1;
             if frame.index <= 5 || frame.index % 120 == 0 {
                 println!(
-                    "AETHER_COMPOSITOR_SCANOUT_FRAME: n={} window={} damage_px={} passes=0",
+                    "KUTTU_COMPOSITOR_SCANOUT_FRAME: n={} window={} damage_px={} passes=0",
                     frame.index,
                     state.scanout.direct_window().unwrap_or(0),
                     frame.damage_pixels
@@ -1132,8 +1132,8 @@ impl DrmBackend {
             match outcome {
                 Ok(marker) => println!("{marker}"),
                 Err(err) => {
-                    eprintln!("aether-compositor: frame dump: {err}");
-                    println!("AETHER_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
+                    eprintln!("kuttu-compositor: frame dump: {err}");
+                    println!("KUTTU_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
                     // One shot: a failed dump is reported once, never retried on
                     // every following frame.
                     if let Some(dump) = self.dump.as_mut() {
@@ -1164,9 +1164,9 @@ impl DrmBackend {
             match outcome {
                 Ok(marker) => println!("{marker}"),
                 Err(err) => {
-                    eprintln!("aether-compositor: agent frame dump: {err}");
+                    eprintln!("kuttu-compositor: agent frame dump: {err}");
                     println!(
-                        "AETHER_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
+                        "KUTTU_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
                         dump.path().display()
                     );
                 }
@@ -1192,7 +1192,7 @@ impl DrmBackend {
             // slow `elements` phase is a surface/glass cost, a slow `render` is
             // rasterisation, a slow `queue` is the KMS flip pipeline.
             println!(
-                "AETHER_COMPOSITOR_FRAME_SLOW: n={} elements_ms={:.1} render_ms={:.1} queue_ms={:.1} total_ms={:.1} damage_px={} tier={} layers={}",
+                "KUTTU_COMPOSITOR_FRAME_SLOW: n={} elements_ms={:.1} render_ms={:.1} queue_ms={:.1} total_ms={:.1} damage_px={} tier={} layers={}",
                 frame.index,
                 elements_ms,
                 render_ms,
@@ -1273,12 +1273,12 @@ fn read_scanout(
 /// Windows and shell-chrome surfaces get a frosted backdrop element drawn
 /// underneath their content (P3-T05); everything else is composited plainly.
 /// Every surface element that is built is reported once through
-/// [`AetherCompositor::note_surface_element`]: a mapped surface that produces no
+/// [`KuttuCompositor::note_surface_element`]: a mapped surface that produces no
 /// element is the 2026-11-29 black screen, and this is the marker that says so.
 fn collect_elements(
     renderer: &mut GlesRenderer,
     mut glass: Option<&mut GlassPasses>,
-    state: &mut AetherCompositor,
+    state: &mut KuttuCompositor,
     output_size: (i32, i32),
     scale: f64,
     damage: &[Rect],
@@ -1447,8 +1447,8 @@ fn collect_elements(
                 // not flood the log.
                 static REPORTED: std::sync::Once = std::sync::Once::new();
                 REPORTED.call_once(|| {
-                    eprintln!("aether-compositor: built-in cursor: {err}");
-                    println!("AETHER_COMPOSITOR_CURSOR_FAILED: {err}");
+                    eprintln!("kuttu-compositor: built-in cursor: {err}");
+                    println!("KUTTU_COMPOSITOR_CURSOR_FAILED: {err}");
                 });
             }
         }
@@ -1468,7 +1468,7 @@ fn collect_elements(
 /// element loop can report each one and still build it through
 /// [`layer_element`]'s geometry rules.
 fn glass_layer_surfaces(
-    state: &AetherCompositor,
+    state: &KuttuCompositor,
     output_size: (i32, i32),
     layers: [Layer; 2],
 ) -> Vec<(WlSurface, String, Rect)> {
@@ -1506,7 +1506,7 @@ fn glass_layer_surfaces(
 fn push_frost(
     renderer: &mut GlesRenderer,
     glass: &mut GlassPasses,
-    state: &AetherCompositor,
+    state: &KuttuCompositor,
     surface: &WlSurface,
     rect: Rect,
     damage: &[Rect],
@@ -1536,7 +1536,7 @@ fn push_frost(
 
 /// Logical rects of the surfaces that receive the glass material, with the
 /// `wl_surface` identity the panel image is keyed by.
-fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<(ObjectId, Rect)> {
+fn glass_surfaces(state: &KuttuCompositor, output_size: (i32, i32)) -> Vec<(ObjectId, Rect)> {
     let mut rects = Vec::new();
     for (index, toplevel) in state.toplevels.iter().enumerate() {
         if !toplevel.alive() {
@@ -1565,7 +1565,7 @@ fn glass_surfaces(state: &AetherCompositor, output_size: (i32, i32)) -> Vec<(Obj
 /// Elements of the layer surfaces in `layers`, back to front.
 fn collect_layers(
     renderer: &mut GlesRenderer,
-    state: &AetherCompositor,
+    state: &KuttuCompositor,
     output_size: (i32, i32),
     scale: f64,
     layers: [Layer; 2],
@@ -1636,7 +1636,7 @@ fn surface_element(
 }
 
 /// Handle one VBlank: the queued frame reached the screen.
-fn on_vblank(state: &mut AetherCompositor) {
+fn on_vblank(state: &mut KuttuCompositor) {
     let Some(drm) = state.drm.as_mut() else {
         return;
     };
@@ -1646,13 +1646,13 @@ fn on_vblank(state: &mut AetherCompositor) {
             if let Some(user_data) = user_data {
                 if user_data.index <= 5 || user_data.index % 120 == 0 {
                     println!(
-                        "AETHER_COMPOSITOR_DRM_VBLANK: n={} time_ms={} total={}",
+                        "KUTTU_COMPOSITOR_DRM_VBLANK: n={} time_ms={} total={}",
                         user_data.index, user_data.time_ms, drm.vblanks
                     );
                 }
             }
         }
-        Err(err) => eprintln!("aether-compositor: frame_submitted: {err:?}"),
+        Err(err) => eprintln!("kuttu-compositor: frame_submitted: {err:?}"),
     }
     // `DrmCompositor` resets the cursor plane on the primary commit; put the
     // hardware arrow back after the flip (two cheap ioctls, not a render).
@@ -1678,7 +1678,7 @@ fn configure_seat_devices(
     context: &mut libinput::Libinput,
 ) {
     if let Err(err) = context.dispatch() {
-        eprintln!("aether-compositor: libinput dispatch: {err}");
+        eprintln!("kuttu-compositor: libinput dispatch: {err}");
         return;
     }
     let mut seen = 0u32;
@@ -1692,16 +1692,16 @@ fn configure_seat_devices(
             seen += 1;
         }
     }
-    println!("AETHER_COMPOSITOR_INPUT_DEVICES: configured={seen}");
+    println!("KUTTU_COMPOSITOR_INPUT_DEVICES: configured={seen}");
 
     // The Dell exposes the same touchpad twice: the modern i2c-hid node
     // ("DLL09D9:00 04F3:3147 Touchpad") and a legacy "PS/2 Generic Mouse" from
     // the i8042 emulation. Both are pointers, so every finger movement arrives
     // twice with different resolutions and the cursor stutters or overshoots —
     // the owner's "sometimes smooth, sometimes huge lag". Disable the legacy
-    // node when a real touchpad is present (AETHER_COMPOSITOR_KEEP_PS2_MOUSE=1
+    // node when a real touchpad is present (KUTTU_COMPOSITOR_KEEP_PS2_MOUSE=1
     // keeps it, e.g. for a machine whose only pointer is the PS/2 one).
-    let keep_ps2 = std::env::var("AETHER_COMPOSITOR_KEEP_PS2_MOUSE")
+    let keep_ps2 = std::env::var("KUTTU_COMPOSITOR_KEEP_PS2_MOUSE")
         .map(|value| matches!(value.trim(), "1" | "on" | "true" | "yes"))
         .unwrap_or(false);
     let names: Vec<String> = devices.iter().map(|device| device.name().to_string()).collect();
@@ -1712,23 +1712,23 @@ fn configure_seat_devices(
             if name.contains("PS/2 Generic Mouse") {
                 match device.config_send_events_set_mode(libinput::SendEventsMode::DISABLED) {
                     Ok(()) => println!(
-                        "AETHER_COMPOSITOR_INPUT_DEVICE: device={name} disabled=duplicate-of-touchpad"
+                        "KUTTU_COMPOSITOR_INPUT_DEVICE: device={name} disabled=duplicate-of-touchpad"
                     ),
                     Err(error) => println!(
-                        "AETHER_COMPOSITOR_INPUT_DEVICE: device={name} disable-failed error={error:?}"
+                        "KUTTU_COMPOSITOR_INPUT_DEVICE: device={name} disable-failed error={error:?}"
                     ),
                 }
             }
         }
     }
     println!(
-        "AETHER_COMPOSITOR_INPUT_POLICY: tap=enabled dwt={} speed={}",
-        if std::env::var("AETHER_COMPOSITOR_INPUT_DWT").is_ok() {
+        "KUTTU_COMPOSITOR_INPUT_POLICY: tap=enabled dwt={} speed={}",
+        if std::env::var("KUTTU_COMPOSITOR_INPUT_DWT").is_ok() {
             "on"
         } else {
             "off"
         },
-        std::env::var("AETHER_COMPOSITOR_POINTER_SPEED").unwrap_or_else(|_| "1.3".to_string())
+        std::env::var("KUTTU_COMPOSITOR_POINTER_SPEED").unwrap_or_else(|_| "1.3".to_string())
     );
 }
 
@@ -1736,7 +1736,7 @@ fn configure_seat_devices(
 ///
 /// libinput ships with **tap-to-click disabled**, and the Dell's touchpad is a
 /// clickpad whose surface has no separate buttons: before this, the desktop
-/// received motion (`AETHER_COMPOSITOR_POINTER`) and **zero** button events, so
+/// received motion (`KUTTU_COMPOSITOR_POINTER`) and **zero** button events, so
 /// a tap never became a click and every dock tile and tray button looked dead
 /// (owner: "click does not work, only some UI is there but nothing work").
 /// Clickfinger is also set where supported: one finger = left, two = right,
@@ -1745,13 +1745,13 @@ fn configure_pointer_device(device: &libinput::Device) {
     let name = device.name().to_string();
     let mut owned = device.clone();
     if !owned.has_capability(libinput::DeviceCapability::Pointer) {
-        println!("AETHER_COMPOSITOR_INPUT_DEVICE: device={name} capability=none");
+        println!("KUTTU_COMPOSITOR_INPUT_DEVICE: device={name} capability=none");
         return;
     }
     let fingers = owned.config_tap_finger_count();
     let accel_height = owned.config_accel_profile();
     if fingers == 0 {
-        println!("AETHER_COMPOSITOR_INPUT_DEVICE: device={name} tap=unsupported");
+        println!("KUTTU_COMPOSITOR_INPUT_DEVICE: device={name} tap=unsupported");
         return;
     }
     let tap = owned.config_tap_set_enabled(true).is_ok();
@@ -1771,8 +1771,8 @@ fn configure_pointer_device(device: &libinput::Device) {
     // disabled while it believes a key is held, and a latched key state (or a
     // slow key repeat) then leaves the pointer dead for minutes at a time —
     // exactly the "sometimes icons do not respond" report. Opt in with
-    // AETHER_COMPOSITOR_INPUT_DWT=1.
-    let dwt_wanted = std::env::var("AETHER_COMPOSITOR_INPUT_DWT")
+    // KUTTU_COMPOSITOR_INPUT_DWT=1.
+    let dwt_wanted = std::env::var("KUTTU_COMPOSITOR_INPUT_DWT")
         .map(|value| matches!(value.trim(), "1" | "on" | "true" | "yes"))
         .unwrap_or(false);
     let dwt = if owned.config_dwt_is_available() {
@@ -1781,13 +1781,13 @@ fn configure_pointer_device(device: &libinput::Device) {
         false
     };
     println!(
-        "AETHER_COMPOSITOR_INPUT_TAP: device={name} tap={} fingers={fingers} drag={drag} drag_lock={drag_lock} click_method={click_method} dwt={dwt} accel={accel_height:?}",
+        "KUTTU_COMPOSITOR_INPUT_TAP: device={name} tap={} fingers={fingers} drag={drag} drag_lock={drag_lock} click_method={click_method} dwt={dwt} accel={accel_height:?}",
         if tap { "enabled" } else { "failed" }
     );
 }
 
 /// Feed one libinput event into the Wayland seat.
-fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputInputBackend>) {
+fn process_input_event(state: &mut KuttuCompositor, event: InputEvent<LibinputInputBackend>) {
     let Some(seat) = state.seat.clone() else {
         return;
     };
@@ -1804,7 +1804,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             let keycode = event.key_code();
             let key_state = event.state();
             if key_state == KeyState::Pressed {
-                println!("AETHER_COMPOSITOR_INPUT_KEY: code={keycode:?} state=pressed");
+                println!("KUTTU_COMPOSITOR_INPUT_KEY: code={keycode:?} state=pressed");
             }
             // libinput keycodes are XKB (evdev + 8); the shortcut needs evdev.
             let evdev = keycode.raw().saturating_sub(8);
@@ -1828,11 +1828,11 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
                 .map(|output| output.current_scale().fractional_scale())
                 .unwrap_or(1.0);
             let delta = event.delta();
-            // `AETHER_COMPOSITOR_POINTER_SPEED` scales the touchpad delta: the
+            // `KUTTU_COMPOSITOR_POINTER_SPEED` scales the touchpad delta: the
             // owner reported the pointer as "slow" on this pad, whose libinput
             // default is 1:1 with adaptive acceleration. 1.3 is a modest,
             // reversible default; 1.0 restores the raw behaviour.
-            let speed = std::env::var("AETHER_COMPOSITOR_POINTER_SPEED")
+            let speed = std::env::var("KUTTU_COMPOSITOR_POINTER_SPEED")
                 .ok()
                 .and_then(|value| value.trim().parse::<f64>().ok())
                 .filter(|speed| *speed > 0.0 && *speed < 10.0)
@@ -1841,7 +1841,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             let location = clamp_to_output(state, state.pointer_location + delta);
             // Shared with the headless test hook: hit-test (layer chrome first),
             // forward `wl_pointer` with surface-local coordinates and log
-            // `AETHER_COMPOSITOR_POINTER`.
+            // `KUTTU_COMPOSITOR_POINTER`.
             state.pointer_move_to(location, event.time_msec());
             // No-op when the arrow is on the hardware cursor plane; otherwise
             // damage the 32x32 box so the composited arrow repaints.
@@ -1860,7 +1860,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             let button = event.button_code();
             let button_state = event.state();
             println!(
-                "AETHER_COMPOSITOR_INPUT_BUTTON: button={button} state={}",
+                "KUTTU_COMPOSITOR_INPUT_BUTTON: button={button} state={}",
                 if button_state == ButtonState::Pressed {
                     "pressed"
                 } else {
@@ -1899,7 +1899,7 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
 }
 
 /// Clamp the pointer into the primary output's **logical** area.
-fn clamp_to_output(state: &AetherCompositor, location: Point<f64, Logical>) -> Point<f64, Logical> {
+fn clamp_to_output(state: &KuttuCompositor, location: Point<f64, Logical>) -> Point<f64, Logical> {
     let Some(output) = state.outputs.first() else {
         return location;
     };

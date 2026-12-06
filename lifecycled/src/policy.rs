@@ -17,7 +17,7 @@ use crate::state::{
     can_transition, AppProcess, AppState, Band, ProtectReason, TransitionError,
 };
 
-/// Where the machine gets power from. The daemon maps `aether-powerd` events
+/// Where the machine gets power from. The daemon maps `kuttu-powerd` events
 /// to this type so the lifecycle crate stays independent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -220,7 +220,7 @@ impl LifecyclePolicy {
         self.source = source;
     }
 
-    /// Apply a background policy received from `aether-powerd`.
+    /// Apply a background policy received from `kuttu-powerd`.
     pub fn set_background_policy(&mut self, grace: Duration, hibernate_after: Duration) {
         match self.source {
             PowerSourceKind::Ac => self.config.grace_period_ac = grace,

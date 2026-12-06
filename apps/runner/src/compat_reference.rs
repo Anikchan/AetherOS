@@ -19,12 +19,12 @@ use std::path::{Path, PathBuf};
 use crate::compat::CheckKind;
 use crate::compat_harness::{HarnessCheck, HarnessSlot, HarnessSpec};
 
-/// Probe helper contract: `aether-compat-probe <check> [--exe EXE] …` exits 0
+/// Probe helper contract: `kuttu-compat-probe <check> [--exe EXE] …` exits 0
 /// when the behaviour works and non-zero with a one-line reason when it does
 /// not. It is the only command in the spec that is not a stock tool.
-pub const PROBE_HELPER: &str = "aether-compat-probe";
+pub const PROBE_HELPER: &str = "kuttu-compat-probe";
 /// Where the reference machine keeps the vendor installers.
-pub const DEFAULT_PAYLOAD_DIR: &str = "/var/lib/aether/compat/payload";
+pub const DEFAULT_PAYLOAD_DIR: &str = "/var/lib/kuttu/compat/payload";
 
 /// One representative program for a compatibility slot.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,7 +116,7 @@ pub const SLOT_APPS: [SlotApp; 40] = [
     app("Duplicati", "Duplicati", "Duplicati.msi", "drive_c/Program Files/Duplicati/Duplicati.GUI.TrayIcon.exe", "Duplicati", None, "Backup utility"),
 ];
 
-/// Stable app id for a slot, for example `com.aether.compat.browser-app-1`.
+/// Stable app id for a slot, for example `com.kuttu.compat.browser-app-1`.
 pub fn app_id(slot_name: &str) -> String {
     let slug: String = slot_name
         .chars()
@@ -129,7 +129,7 @@ pub fn app_id(slot_name: &str) -> String {
         })
         .collect();
     let slug = slug.trim_matches('-').replace("--", "-");
-    format!("com.aether.compat.{slug}")
+    format!("com.kuttu.compat.{slug}")
 }
 
 fn slug(slot_name: &str) -> String {
@@ -151,7 +151,7 @@ pub fn slot(slot_name: &str, app: &SlotApp, payload_dir: &Path) -> HarnessSlot {
             timeout_secs: 900,
             ..HarnessCheck::new(
                 CheckKind::Install,
-                "aether-runner",
+                "kuttu-runner",
                 vec![
                     "windows".into(),
                     "install".into(),
@@ -168,7 +168,7 @@ pub fn slot(slot_name: &str, app: &SlotApp, payload_dir: &Path) -> HarnessSlot {
             timeout_secs: 180,
             ..HarnessCheck::new(
                 CheckKind::Launch,
-                "aether-runner",
+                "kuttu-runner",
                 vec!["launch".into(), id.clone()],
             )
         },
@@ -312,8 +312,8 @@ mod tests {
         for (built, entry) in spec.slots.iter().zip(db.entries.iter()) {
             assert_eq!(&built.name, &entry.name);
             let id = app_id(&built.name);
-            assert!(aether_pkg::manifest::AppId::new(id.clone()).is_ok(), "{id}");
-            assert!(id.starts_with("com.aether.compat."));
+            assert!(kuttu_pkg::manifest::AppId::new(id.clone()).is_ok(), "{id}");
+            assert!(id.starts_with("com.kuttu.compat."));
         }
     }
 
@@ -341,9 +341,9 @@ mod tests {
             .iter()
             .find(|check| check.check == CheckKind::Install)
             .unwrap();
-        assert_eq!(install.program, "aether-runner");
+        assert_eq!(install.program, "kuttu-runner");
         assert!(install.args.iter().any(|arg| arg == "/payload/ChromeSetup.exe"));
-        assert!(install.args.iter().any(|arg| arg == "com.aether.compat.browser-app-1"));
+        assert!(install.args.iter().any(|arg| arg == "com.kuttu.compat.browser-app-1"));
         assert!(install.args.iter().any(|arg| arg.ends_with("chrome.exe")));
         assert_eq!(install.timeout_secs, 900);
         let launch = first
@@ -351,7 +351,7 @@ mod tests {
             .iter()
             .find(|check| check.check == CheckKind::Launch)
             .unwrap();
-        assert_eq!(launch.args, vec!["launch".to_string(), "com.aether.compat.browser-app-1".into()]);
+        assert_eq!(launch.args, vec!["launch".to_string(), "com.kuttu.compat.browser-app-1".into()]);
     }
 
     #[test]

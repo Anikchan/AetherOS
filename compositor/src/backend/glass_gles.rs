@@ -229,7 +229,7 @@ impl GlassPasses {
         // are GLSL ES 1.00, which an ES3 context accepts too, so this only has
         // to be evidence, not a code path.
         if let Some(info) = context_info(renderer) {
-            println!("AETHER_COMPOSITOR_GL_CONTEXT: {info}");
+            println!("KUTTU_COMPOSITOR_GL_CONTEXT: {info}");
         }
         let down = compile(renderer, ShaderProgram::KawaseDownsample);
         let up = compile(renderer, ShaderProgram::KawaseUpsample);
@@ -241,12 +241,12 @@ impl GlassPasses {
         ] {
             if let Err(err) = result {
                 eprintln!(
-                    "aether-compositor: glass {} unavailable: {err:?}",
+                    "kuttu-compositor: glass {} unavailable: {err:?}",
                     program.name()
                 );
                 if let Some(log) = shader_log(renderer, program) {
                     println!(
-                        "AETHER_COMPOSITOR_GLASS_SHADERLOG: program={} {log}",
+                        "KUTTU_COMPOSITOR_GLASS_SHADERLOG: program={} {log}",
                         program.name()
                     );
                 }
@@ -283,7 +283,7 @@ impl GlassPasses {
         self.support
     }
 
-    /// The one-shot `AETHER_COMPOSITOR_GLASS_DEGRADED` marker for this context,
+    /// The one-shot `KUTTU_COMPOSITOR_GLASS_DEGRADED` marker for this context,
     /// `None` when every program compiled. The caller prints it once, at
     /// start-up.
     pub fn degraded_marker(&self) -> Option<String> {
@@ -401,7 +401,7 @@ impl GlassPasses {
             }
             Err(err) => {
                 self.failures += 1;
-                eprintln!("aether-compositor: glass backdrop: {err:?}");
+                eprintln!("kuttu-compositor: glass backdrop: {err:?}");
                 None
             }
         }
@@ -470,7 +470,7 @@ impl GlassPasses {
             Ok(image) => image,
             Err(err) => {
                 self.failures += 1;
-                eprintln!("aether-compositor: glass image: {err:?}");
+                eprintln!("kuttu-compositor: glass image: {err:?}");
                 return None;
             }
         };
@@ -559,7 +559,7 @@ impl GlassPasses {
                 Ok(texture) => texture,
                 Err(err) => {
                     self.failures += 1;
-                    eprintln!("aether-compositor: glass target: {err:?}");
+                    eprintln!("kuttu-compositor: glass target: {err:?}");
                     return None;
                 }
             };
@@ -568,7 +568,7 @@ impl GlassPasses {
                 // missing program must degrade, not panic.
                 self.failures += 1;
                 eprintln!(
-                    "aether-compositor: glass {} program unavailable",
+                    "kuttu-compositor: glass {} program unavailable",
                     stage.program.name()
                 );
                 return None;
@@ -582,7 +582,7 @@ impl GlassPasses {
                 &stage_uniforms(stage),
             ) {
                 self.failures += 1;
-                eprintln!("aether-compositor: glass {}: {err:?}", stage.program.name());
+                eprintln!("kuttu-compositor: glass {}: {err:?}", stage.program.name());
                 return None;
             }
             // The pass sampled the previous stage: it can go back to the pool.
@@ -602,7 +602,7 @@ impl GlassPasses {
             // pass, so this is a "cannot happen"), but an unwritten image must
             // never reach the screen.
             self.failures += 1;
-            eprintln!("aether-compositor: glass chain produced no image");
+            eprintln!("kuttu-compositor: glass chain produced no image");
             return None;
         };
         let at = Point::<i32, Physical>::from((
@@ -611,7 +611,7 @@ impl GlassPasses {
         ));
         if let Err(err) = blit_strip(renderer, &mut image, &strip, at) {
             self.failures += 1;
-            eprintln!("aether-compositor: glass blit: {err:?}");
+            eprintln!("kuttu-compositor: glass blit: {err:?}");
             self.scratch.entry(size).or_default().push(strip);
             return None;
         }
@@ -640,7 +640,7 @@ impl GlassPasses {
         })
     }
 
-    /// One-line marker with the counters, for `AETHER_COMPOSITOR_GLASS_SHADER`.
+    /// One-line marker with the counters, for `KUTTU_COMPOSITOR_GLASS_SHADER`.
     pub fn stats_line(&self) -> String {
         format!(
             "surfaces={} passes={} textures={} failures={} frosted_px={} surface_px={} backdrop_px={} backdrop_union_px={}",
@@ -865,7 +865,7 @@ fn context_info(renderer: &mut GlesRenderer) -> Option<String> {
 /// `ShaderCompileError` survives. This probe reproduces the same three variants
 /// (the define marker substituted exactly like `texture_program` does, i.e.
 /// *all* occurrences) and captures `glGetShaderInfoLog` into
-/// `AETHER_COMPOSITOR_GLASS_SHADERLOG`, so the next failure names its line.
+/// `KUTTU_COMPOSITOR_GLASS_SHADERLOG`, so the next failure names its line.
 fn shader_log(renderer: &mut GlesRenderer, program: ShaderProgram) -> Option<String> {
     use smithay::backend::renderer::gles::ffi;
 

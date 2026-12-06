@@ -1,17 +1,17 @@
 [package]
-name = "aether-shell"
-description = "AetherOS desktop shell: menu bar, dock, launcher, control centre, notifications, lock screen, overview and settings (P4)."
+name = "kuttu-shell"
+description = "Kuttu-OS desktop shell: menu bar, dock, launcher, control centre, notifications, lock screen, overview and settings (P4)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "aether-shell"
+name = "kuttu-shell"
 path = "src/main.rs"
 
 [[bin]]
-name = "aether-greeter"
-path = "src/bin/aether-greeter.rs"
+name = "kuttu-greeter"
+path = "src/bin/kuttu-greeter.rs"
 
 [features]
 default = []
@@ -25,10 +25,10 @@ slint-build.workspace = true
 
 [dependencies]
 slint.workspace = true
-aether-ui.workspace = true
-aether-config = { path = "../config" }
+kuttu-ui.workspace = true
+kuttu-config = { path = "../config" }
 # P4 launch path: the apps-side id -> executable -> argv contract.
-aether-launcher-registry = { path = "../apps/launcher-registry" }
+kuttu-launcher-registry = { path = "../apps/launcher-registry" }
 # Keyboard: the shell compiles the user's layout with the same parser the
 # compositor uses (libxkbcommon, already in the workspace through smithay)
 # instead of a hand-written `us` table. The crate is the binding only; the

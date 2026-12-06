@@ -13,11 +13,11 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::{ComponentHandle, Model};
 use slint::platform::PointerEventButton;
 
-use aether_shell::auth::LocalCredentials;
-use aether_shell::config::{Category, SettingsStore};
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::auth::LocalCredentials;
+use kuttu_shell::config::{Category, SettingsStore};
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 /// Mock services that can be inspected after the controller consumed the box.
 #[derive(Default)]
@@ -62,7 +62,7 @@ impl Services for SharedServices {
 
 fn temp_config_root(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-test-{tag}-{}-{}",
+        "kuttu-shell-test-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -111,7 +111,7 @@ fn shell_surfaces_are_interactive() {
 
         // --- menu bar -----------------------------------------------------
         let ui = controller.ui();
-        assert_eq!(ui.get_active_app().to_string(), "AetherOS");
+        assert_eq!(ui.get_active_app().to_string(), "Kuttu-OS");
         assert!(ui.get_clock().to_string().contains(':'));
         assert_eq!(ui.get_wifi(), true);
         // A tray item opens its panel (2026-12-01 owner report: the tray looked
@@ -126,7 +126,7 @@ fn shell_surfaces_are_interactive() {
             .log
             .borrow()
             .iter()
-            .any(|line| line == "AETHER_SHELL_TRAY: item=wifi action=open"));
+            .any(|line| line == "KUTTU_SHELL_TRAY: item=wifi action=open"));
         click(ui, "Wi-Fi").await;
         assert_eq!(controller.state().wifi, false, "the quick tile toggles state");
         assert!(calls.borrow().contains(&"wifi false".to_string()));
@@ -147,16 +147,16 @@ fn shell_surfaces_are_interactive() {
         assert_eq!(controller.state().overlay, Overlay::None);
 
         // --- dock ---------------------------------------------------------
-        click(ui, "AetherPad").await;
+        click(ui, "KuttuPad").await;
         {
             let state = controller.state();
-            assert_eq!(state.active_app, "AetherPad");
+            assert_eq!(state.active_app, "KuttuPad");
             assert!(
-                state.apps.iter().any(|app| app.id == "aether-text" && app.running),
+                state.apps.iter().any(|app| app.id == "kuttu-text" && app.running),
                 "launching from the dock marks the app running"
             );
         }
-        assert_eq!(ui.get_active_app().to_string(), "AetherPad");
+        assert_eq!(ui.get_active_app().to_string(), "KuttuPad");
 
         // --- launcher -----------------------------------------------------
         click(ui, "Notifications").await; // opens the notification centre
@@ -278,7 +278,7 @@ fn shell_surfaces_are_interactive() {
         click(ui, "Unlock").await;
         assert!(ui.get_lock_error().to_string().contains("Incorrect"));
         assert_eq!(controller.state().overlay, Overlay::Lock);
-        password.set_accessible_value("aether");
+        password.set_accessible_value("kuttu");
         click(ui, "Unlock").await;
         assert_eq!(controller.state().overlay, Overlay::None, "correct password unlocks");
         assert!(ui.get_lock_error().to_string().is_empty());
@@ -289,7 +289,7 @@ fn shell_surfaces_are_interactive() {
         let window_title = controller.state().windows[0].title.clone();
         click(ui, &window_title).await;
         assert_eq!(controller.state().overlay, Overlay::None);
-        assert_eq!(controller.state().active_app, "AetherPad");
+        assert_eq!(controller.state().active_app, "KuttuPad");
 
         // --- keyboard shortcuts -------------------------------------------
         controller.handle_shortcut("escape");
@@ -318,16 +318,16 @@ fn shell_surfaces_are_interactive() {
                 .state()
                 .apps
                 .iter()
-                .any(|app| app.id == "aether-text" && app.running),
-            "AetherPad is running before the close"
+                .any(|app| app.id == "kuttu-text" && app.running),
+            "KuttuPad is running before the close"
         );
-        controller.close_app("aether-text");
+        controller.close_app("kuttu-text");
         assert!(
             controller
                 .state()
                 .apps
                 .iter()
-                .any(|app| app.id == "aether-text" && !app.running),
+                .any(|app| app.id == "kuttu-text" && !app.running),
             "closing clears app.running"
         );
         assert!(
@@ -335,14 +335,14 @@ fn shell_surfaces_are_interactive() {
                 .state()
                 .windows
                 .iter()
-                .any(|window| window.app == "aether-text"),
+                .any(|window| window.app == "kuttu-text"),
             "closing removes its windows"
         );
-        assert_ne!(ui.get_active_app().to_string(), "AetherPad");
+        assert_ne!(ui.get_active_app().to_string(), "KuttuPad");
         assert_eq!(
             ui.get_apps()
                 .iter()
-                .filter(|app| app.name == "AetherPad")
+                .filter(|app| app.name == "KuttuPad")
                 .count(),
             1,
             "the dock still lists the app, just not as running"

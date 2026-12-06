@@ -117,7 +117,7 @@ impl HookRunner for LuaCliRunner {
         let mut child = Command::new(&self.binary)
             .arg(script)
             .arg(event.as_str())
-            .env("AETHER_EVENT", event.as_str())
+            .env("KUTTU_EVENT", event.as_str())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
@@ -329,7 +329,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-hooks-{tag}-{}-{}-{}",
+            "kuttu-hooks-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

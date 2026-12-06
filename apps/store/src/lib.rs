@@ -3,7 +3,7 @@
 //!
 //! The index points at bundles on disk (a local repository or a mounted
 //! download cache); no network code is implied. Installing delegates to
-//! `aether-pkg`, so permissions and checksums behave exactly as on the CLI.
+//! `kuttu-pkg`, so permissions and checksums behave exactly as on the CLI.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -13,8 +13,8 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use aether_pkg::manifest::{read_manifest, AppId, PackageManifest};
-use aether_pkg::{
+use kuttu_pkg::manifest::{read_manifest, AppId, PackageManifest};
+use kuttu_pkg::{
     InstallError, InstallOutcome, Installer, PackageInstaller, Paths,
 };
 
@@ -74,7 +74,7 @@ impl StoreIndex {
             if !entry.file_type().is_dir() {
                 continue;
             }
-            if !entry.path().join(aether_pkg::MANIFEST_NAME).exists() {
+            if !entry.path().join(kuttu_pkg::MANIFEST_NAME).exists() {
                 continue;
             }
             let manifest = read_manifest(entry.path())
@@ -141,8 +141,8 @@ impl Store {
         Self { paths, index }
     }
 
-    pub fn installed(&self) -> Vec<aether_pkg::InstalledApp> {
-        aether_pkg::Registry::load(&self.paths.registry)
+    pub fn installed(&self) -> Vec<kuttu_pkg::InstalledApp> {
+        kuttu_pkg::Registry::load(&self.paths.registry)
             .list()
             .into_iter()
             .cloned()
@@ -231,14 +231,14 @@ pub fn version_cmp(a: &str, b: &str) -> std::cmp::Ordering {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_pkg::manifest::{compute_files, write_manifest, PackageKind};
+    use kuttu_pkg::manifest::{compute_files, write_manifest, PackageKind};
     use std::io::Write;
 
     pub(crate) fn temp_root(tag: &str) -> PathBuf {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-store-{tag}-{}-{}-{}",
+            "kuttu-store-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -308,7 +308,7 @@ mod tests {
 
         let installed = store.install("org.example.Text", Vec::new()).unwrap();
         assert!(matches!(installed, InstallOutcome::Installed(_)));
-        let app = aether_pkg::Registry::load(&paths.registry)
+        let app = kuttu_pkg::Registry::load(&paths.registry)
             .list()
             .into_iter()
             .next()

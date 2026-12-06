@@ -1,6 +1,6 @@
 # F4 — Customization (Unix-Style)
 
-Owner components: `aether-confd` (configuration daemon), `aetherctl` (command-line tool), Lua runtime for hooks, settings app (`aether-settings`).
+Owner components: `kuttu-confd` (configuration daemon), `kuttuctl` (command-line tool), Lua runtime for hooks, settings app (`kuttu-settings`).
 
 ## 1. Principles
 
@@ -53,11 +53,11 @@ pinned = ["org.mozilla.firefox", "com.nexa.terminal", "org.gnome.TextEditor"]
 | CUS-01 | Layered configuration | MVP | Defaults, system overrides, and user overrides (section 1). |
 | CUS-02 | Config validation | MVP | Schema check on save. Errors show file, line, and key. Last valid config stays active. |
 | CUS-03 | Theme tokens | MVP | Colors, radii, blur strength, tint, font, and spacing in one file (D1 section 5). |
-| CUS-04 | Live reload | v1 | `aetherctl reload` or automatic reload on save. |
+| CUS-04 | Live reload | v1 | `kuttuctl reload` or automatic reload on save. |
 | CUS-05 | Keybindings file | MVP | Remap any shell shortcut. Conflicts are reported. |
 | CUS-06 | Dock and menu bar layout file | MVP | Position, pinned items, and menu items are set by file. |
 | CUS-07 | Shell and terminal choice | MVP | Default shell (bash, zsh, or fish) and default terminal app. |
-| CUS-08 | `aetherctl` command-line tool | MVP (basic), v1 (full) | Commands in section 6. |
+| CUS-08 | `kuttuctl` command-line tool | MVP (basic), v1 (full) | Commands in section 6. |
 | CUS-09 | Lua hooks | v1 | Scripts run on events (for example, on login, on focus change, on Wi-Fi connect). Sandboxed with a time limit. |
 | CUS-10 | Extension API | Later | Shell extensions can add menu bar items and launcher actions. Signed or local only. |
 | CUS-11 | Reset to defaults | MVP | Reset one file, one section, or everything. |
@@ -71,19 +71,19 @@ pinned = ["org.mozilla.firefox", "com.nexa.terminal", "org.gnome.TextEditor"]
 - Each hook has a time limit (default 200 ms) and no direct filesystem write access outside `~/.config/nexa/`.
 - A failing hook is disabled and reported in the activity log. It does not stop the shell.
 
-## 6. `aetherctl` Commands (MVP)
+## 6. `kuttuctl` Commands (MVP)
 
 | Command | Purpose |
 | --- | --- |
-| `aetherctl config get <key>` | Print a value |
-| `aetherctl config set <key> <value>` | Set a value and validate it |
-| `aetherctl config reset <key or file>` | Reset to default |
-| `aetherctl config check` | Validate all files |
-| `aetherctl reload` | Reload configuration |
-| `aetherctl apps list` | List running apps and their states (F2) |
-| `aetherctl apps suspend <app-id>` | Suspend an app |
-| `aetherctl apps quit <app-id>` | Quit an app |
-| `aetherctl version` | Show OS and component versions |
+| `kuttuctl config get <key>` | Print a value |
+| `kuttuctl config set <key> <value>` | Set a value and validate it |
+| `kuttuctl config reset <key or file>` | Reset to default |
+| `kuttuctl config check` | Validate all files |
+| `kuttuctl reload` | Reload configuration |
+| `kuttuctl apps list` | List running apps and their states (F2) |
+| `kuttuctl apps suspend <app-id>` | Suspend an app |
+| `kuttuctl apps quit <app-id>` | Quit an app |
+| `kuttuctl version` | Show OS and component versions |
 
 ## 7. Dependencies
 
@@ -96,7 +96,7 @@ pinned = ["org.mozilla.firefox", "com.nexa.terminal", "org.gnome.TextEditor"]
 | --- | --- | --- |
 | CUS-AC-01 | Changing `dock.toml` position moves the dock without restart | Not tested |
 | CUS-AC-02 | Invalid TOML shows file, line, and key; previous settings remain active | Not tested |
-| CUS-AC-03 | `aetherctl config set` and `get` round-trip a value | Not tested |
+| CUS-AC-03 | `kuttuctl config set` and `get` round-trip a value | Not tested |
 | CUS-AC-04 | Reset of one file restores the default values | Not tested |
 | CUS-AC-05 | Every settings screen maps to a file key (automated check) | Not tested |
 | CUS-AC-06 | A Lua hook that runs past its time limit is stopped and reported | Not tested |
@@ -110,7 +110,7 @@ pinned = ["org.mozilla.firefox", "com.nexa.terminal", "org.gnome.TextEditor"]
 
 F15's optional packs are installed and removed from **Settings → Features**
 (sidebar index `Category::FEATURES_INDEX` in `shell/src/config.rs`). The page is
-presentation only: the rules live in `aether-config`'s `FeatureManager`
+presentation only: the rules live in `kuttu-config`'s `FeatureManager`
 (S4-owned, used read-only here — `shell/src/features.rs` wraps it).
 
 - **One row per pack A–G** with name, description, status pill
@@ -126,8 +126,8 @@ presentation only: the rules live in `aether-config`'s `FeatureManager`
 - **Enabled** packs can be disabled with the row switch (state stays
   installed) and removed with **Remove**, which clears the pack's state so
   nothing is left behind (G-OPT3).
-- Every change is written to `~/.config/aether/features/features.toml` — the
-  same file `aetherctl features list|install|remove|disable|enable` reads and
+- Every change is written to `~/.config/kuttu/features/features.toml` — the
+  same file `kuttuctl features list|install|remove|disable|enable` reads and
   writes, so the CLI and the GUI never diverge.
 - Unknown packs and remove-before-install errors are reported in the page, not
   swallowed.
@@ -138,9 +138,9 @@ Acceptance:
 | --- | --- | --- |
 | OPT-AC-01 | Pack catalog lists every pack with status | Pass (headless, 2026-11-26) — 7 rows, status and pill asserted |
 | OPT-AC-02 | Cost (disk, idle CPU, memory) is visible before install | Pass (headless) — unit and surface tests assert the labels |
-| OPT-AC-03 | Install and remove work and persist | Pass (headless) — file written and reloaded; `aetherctl` reads the same path |
+| OPT-AC-03 | Install and remove work and persist | Pass (headless) — file written and reloaded; `kuttuctl` reads the same path |
 | OPT-AC-04 | An install that breaks the idle budget is refused with the reason | Pass (headless) — `OverBudget` message shown, pack stays uninstalled |
 | OPT-AC-05 | Disable keeps a pack installed; removal clears its state | Pass (headless) |
 
 Evidence: `shell/tests/features.rs`, `shell/src/features.rs` unit tests and the
-`shell-features` screenshot from `aether-shell --render`.
+`shell-features` screenshot from `kuttu-shell --render`.

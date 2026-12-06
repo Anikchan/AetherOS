@@ -217,7 +217,7 @@ impl SleepController for SystemdSleep {
     }
 }
 
-/// Writes the background policy for `aether-lifecycled` to a runtime file.
+/// Writes the background policy for `kuttu-lifecycled` to a runtime file.
 /// The lifecycle daemon reads it on the next poll; a direct socket is a
 /// follow-up integration task (documented in `powerd/README.md`).
 #[derive(Debug, Clone)]
@@ -230,7 +230,7 @@ impl FileBackgroundSink {
         let dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/run/user/1000"))
-            .join("aether");
+            .join("kuttu");
         Self::at(dir.join("background-policy.json"))
     }
 

@@ -3,7 +3,7 @@
 //!
 //! The window itself accepts the chord while it has focus; opening the window
 //! from anywhere is the compositor's job, so the same binding is published as
-//! JSON (`aether-taskmanager --shortcut`) for the shell to register instead of
+//! JSON (`kuttu-taskmanager --shortcut`) for the shell to register instead of
 //! being hard-coded in two places.
 
 use serde::{Deserialize, Serialize};

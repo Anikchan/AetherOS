@@ -14,12 +14,12 @@
 //! outcome back from `iw dev <iface> link` on the next refresh.
 //!
 //! Test/ops seams (all optional, all read at call time):
-//! * `AETHER_SHELL_WIFI_IFACE` — interface name (default: a `wlan*` in
+//! * `KUTTU_SHELL_WIFI_IFACE` — interface name (default: a `wlan*` in
 //!   `/sys/class/net`).
-//! * `AETHER_SHELL_WIFI_SCAN_FILE` — file with `iw dev <iface> scan` output.
-//! * `AETHER_SHELL_WIFI_LINK_FILE` — file with `iw dev <iface> link` output.
-//! * `AETHER_SHELL_BT_DEVICES_FILE` — file with `bluetoothctl devices` output.
-//! * `AETHER_SHELL_WIFI_BACKEND` — `none`, `wpa_supplicant` or `iwd`, to force
+//! * `KUTTU_SHELL_WIFI_SCAN_FILE` — file with `iw dev <iface> scan` output.
+//! * `KUTTU_SHELL_WIFI_LINK_FILE` — file with `iw dev <iface> link` output.
+//! * `KUTTU_SHELL_BT_DEVICES_FILE` — file with `bluetoothctl devices` output.
+//! * `KUTTU_SHELL_WIFI_BACKEND` — `none`, `wpa_supplicant` or `iwd`, to force
 //!   the backend instead of probing `PATH`.
 
 use std::io::{Read, Write};
@@ -102,7 +102,7 @@ pub fn in_path(name: &str) -> bool {
 /// The supplicant this image has. `PATH` is the only source of truth: a
 /// packaged-but-absent binary has to read as "no backend" on the device.
 pub fn wifi_backend() -> WifiBackend {
-    if let Ok(forced) = std::env::var("AETHER_SHELL_WIFI_BACKEND") {
+    if let Ok(forced) = std::env::var("KUTTU_SHELL_WIFI_BACKEND") {
         return match forced.trim() {
             "none" | "" => WifiBackend::None,
             "iwd" => WifiBackend::Iwd,
@@ -121,7 +121,7 @@ pub fn wifi_backend() -> WifiBackend {
 /// The wireless interface: an explicit override first, then a `wlan*` entry in
 /// `/sys/class/net` (the `iw dev` order is not stable, sysfs is).
 pub fn wifi_interface() -> Option<String> {
-    if let Ok(name) = std::env::var("AETHER_SHELL_WIFI_IFACE") {
+    if let Ok(name) = std::env::var("KUTTU_SHELL_WIFI_IFACE") {
         if !name.trim().is_empty() {
             return Some(name.trim().to_string());
         }
@@ -259,7 +259,7 @@ fn override_text(variable: &str) -> Option<String> {
 
 /// Association state for the panel.
 pub fn wifi_link(iface: Option<&str>) -> WifiLink {
-    if let Some(text) = override_text("AETHER_SHELL_WIFI_LINK_FILE") {
+    if let Some(text) = override_text("KUTTU_SHELL_WIFI_LINK_FILE") {
         return parse_iw_link(&text);
     }
     let Some(iface) = iface else {
@@ -274,7 +274,7 @@ pub fn wifi_link(iface: Option<&str>) -> WifiLink {
 /// List SSIDs. The cached scan (`scan dump`) is instant and is what the panel
 /// shows when it opens; only an empty cache pays for a fresh scan.
 pub fn scan_wifi(iface: &str) -> Result<Vec<WifiNetwork>, String> {
-    if let Some(text) = override_text("AETHER_SHELL_WIFI_SCAN_FILE") {
+    if let Some(text) = override_text("KUTTU_SHELL_WIFI_SCAN_FILE") {
         return Ok(parse_iw_scan(&text));
     }
     if let Ok((stdout, false)) = run_bounded(&["iw", "dev", iface, "scan", "dump"], LIST_TIMEOUT) {
@@ -362,7 +362,7 @@ pub fn wpa_escape(value: &str) -> String {
 pub fn wpa_conf(ssid: &str, psk: &str) -> String {
     let mut out = String::from("ctrl_interface=/run/wpa_supplicant\n");
     out.push_str(&format!(
-        "# AetherOS control-centre network (rewritten on every join)\n\
+        "# Kuttu-OS control-centre network (rewritten on every join)\n\
          network={{\n    ssid=\"{}\"\n",
         wpa_escape(ssid)
     ));
@@ -391,7 +391,7 @@ pub fn connect_script(iface: &str, conf: &Path, log: &Path) -> String {
     let log = sh_quote(&log.to_string_lossy());
     format!(
         "exec >>{log} 2>&1\n\
-         echo \"AETHER_SHELL_NET_CONNECT: start iface={iface_raw}\"\n\
+         echo \"KUTTU_SHELL_NET_CONNECT: start iface={iface_raw}\"\n\
          for pid in $(pidof wpa_supplicant 2>/dev/null); do kill \"$pid\" 2>/dev/null; done\n\
          sleep 1\n\
          if wpa_supplicant -B -i {iface} -c {conf} -D nl80211; then :; else \
@@ -403,7 +403,7 @@ pub fn connect_script(iface: &str, conf: &Path, log: &Path) -> String {
          \x20 sleep 1\n\
          done\n\
          if command -v udhcpc >/dev/null 2>&1; then udhcpc -i {iface} -t 8 -T 3 -q -n; fi\n\
-         echo \"AETHER_SHELL_NET_CONNECT: done i=$i\"\n"
+         echo \"KUTTU_SHELL_NET_CONNECT: done i=$i\"\n"
     )
 }
 
@@ -518,7 +518,7 @@ pub fn parse_bluetoothctl_devices(text: &str) -> Vec<BtDevice> {
 
 /// Known devices from `bluetoothctl devices`.
 pub fn bluetooth_devices() -> Result<Vec<BtDevice>, String> {
-    if let Some(text) = override_text("AETHER_SHELL_BT_DEVICES_FILE") {
+    if let Some(text) = override_text("KUTTU_SHELL_BT_DEVICES_FILE") {
         return Ok(parse_bluetoothctl_devices(&text));
     }
     if !bluetooth_backend() {
@@ -557,7 +557,7 @@ pub fn pair_device(mac: &str) -> Result<(), String> {
 
 /// Everything the control centre needs for the Bluetooth section.
 pub fn bluetooth_snapshot() -> BtSnapshot {
-    let available = bluetooth_backend() || std::env::var_os("AETHER_SHELL_BT_DEVICES_FILE").is_some();
+    let available = bluetooth_backend() || std::env::var_os("KUTTU_SHELL_BT_DEVICES_FILE").is_some();
     if !available {
         return BtSnapshot {
             devices: Vec::new(),
@@ -729,8 +729,8 @@ BSS 04:a1:51:12:34:59 (on wlan0)
 
     #[test]
     fn the_connect_script_keeps_the_passphrase_out() {
-        let script = connect_script("wlan0", Path::new("/var/lib/aether/wifi.conf"), Path::new("/var/lib/aether/wifi.log"));
-        assert!(script.contains("wpa_supplicant -B -i 'wlan0' -c '/var/lib/aether/wifi.conf'"));
+        let script = connect_script("wlan0", Path::new("/var/lib/kuttu/wifi.conf"), Path::new("/var/lib/kuttu/wifi.log"));
+        assert!(script.contains("wpa_supplicant -B -i 'wlan0' -c '/var/lib/kuttu/wifi.conf'"));
         assert!(script.contains("udhcpc"));
         assert!(!script.contains("psk"), "no passphrase in the script: {script}");
     }

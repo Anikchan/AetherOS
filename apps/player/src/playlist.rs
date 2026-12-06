@@ -34,7 +34,7 @@ impl Track {
     ) -> Track {
         let id = id.into();
         Track {
-            uri: format!("file:///home/aether/Music/{id}.flac"),
+            uri: format!("file:///home/kuttu/Music/{id}.flac"),
             id,
             title: title.into(),
             artist: artist.into(),
@@ -376,8 +376,8 @@ mod tests {
 
     fn demo_tracks() -> Vec<Track> {
         vec![
-            Track::new("glass", "Glass Horizon", "Aether Ensemble", "Quiet Machines", 232),
-            Track::new("slow", "Slow Orbit", "Aether Ensemble", "Quiet Machines", 198),
+            Track::new("glass", "Glass Horizon", "Kuttu Ensemble", "Quiet Machines", 232),
+            Track::new("slow", "Slow Orbit", "Kuttu Ensemble", "Quiet Machines", 198),
             Track::new("neon", "Neon Rain", "Mira Voss", "Night Signals", 254),
             Track::new("deep", "Deep Field", "Mira Voss", "Night Signals", 301),
             Track::new("drift", "Drift", "Kite & Co", "Paper Skies", 187),

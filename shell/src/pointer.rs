@@ -13,7 +13,7 @@
 //! [`crate::wayland`] feeds the events it reads off `wl_pointer` into
 //! [`PointerRouter::route`]; `shell/tests/pointer_click.rs` drives the same
 //! function with a synthetic dock click, so the host and the test share one
-//! path. The compositor's headless hook (`AETHER_COMPOSITOR_INJECT_POINTER`)
+//! path. The compositor's headless hook (`KUTTU_COMPOSITOR_INJECT_POINTER`)
 //! replays a single action per run — one motion, optionally with a click — so
 //! the motion-then-press-then-release sequence is covered here at the router
 //! boundary, where [`PointerGesture`] decides it.
@@ -64,7 +64,7 @@ impl PointerEvent {
         )
     }
 
-    /// `AETHER_SHELL_POINTER: surface=<ns> x=<n> y=<n> button=<n|none>` plus
+    /// `KUTTU_SHELL_POINTER: surface=<ns> x=<n> y=<n> button=<n|none>` plus
     /// the press/release state and the window position.
     pub fn line(&self) -> String {
         let (button, state) = match self.kind {
@@ -76,7 +76,7 @@ impl PointerEvent {
         };
         let (x, y) = self.window();
         format!(
-            "AETHER_SHELL_POINTER: surface={} x={} y={} button={button} state={state} window={},{}",
+            "KUTTU_SHELL_POINTER: surface={} x={} y={} button={button} state={state} window={},{}",
             self.surface, self.local.0 as i32, self.local.1 as i32, x as i32, y as i32
         )
     }
@@ -297,7 +297,7 @@ impl PointerRouter {
         event.line()
     }
 
-    /// What the pointer is over, if anything (`AETHER_SHELL_POINTER_STATE`).
+    /// What the pointer is over, if anything (`KUTTU_SHELL_POINTER_STATE`).
     pub fn current(&self) -> Option<(&'static str, (f64, f64))> {
         self.last
     }
@@ -309,7 +309,7 @@ mod tests {
 
     fn event(kind: PointerKind) -> PointerEvent {
         PointerEvent {
-            surface: "aether-shell-dock",
+            surface: "kuttu-shell-dock",
             local: (261.0, 32.0),
             placement: (600, 1016),
             kind,
@@ -324,22 +324,22 @@ mod tests {
         assert_eq!(moved.window(), (861.0, 1048.0));
         assert_eq!(
             moved.line(),
-            "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=none \
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=none \
              state=motion window=861,1048"
         );
         assert_eq!(
             event(PointerKind::Press(BTN_LEFT)).line(),
-            "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=272 \
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=272 \
              state=press window=861,1048"
         );
         assert!(event(PointerKind::Leave).line().starts_with(
-            "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=none state=leave"
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=none state=leave"
         ));
     }
 
     fn at(x: f64, y: f64, kind: PointerKind) -> PointerEvent {
         PointerEvent {
-            surface: "aether-shell-dock",
+            surface: "kuttu-shell-dock",
             local: (x, y),
             placement: (0, 0),
             kind,
@@ -411,7 +411,7 @@ mod tests {
         let mut gesture = PointerGesture::new();
         gesture.decide(at(20.0, 20.0, PointerKind::Press(BTN_LEFT)));
         let release = PointerEvent {
-            surface: "aether-shell-launcher",
+            surface: "kuttu-shell-launcher",
             ..at(20.0, 20.0, PointerKind::Release(BTN_LEFT))
         };
         assert_eq!(gesture.decide(release), PointerDecision::Cancel);

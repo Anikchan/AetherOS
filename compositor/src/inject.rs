@@ -3,14 +3,14 @@
 //! The headless backend has no input device, so a key can never reach a
 //! `wl_keyboard` there — which is exactly the path the shell's keyboard handling
 //! needs to be proven against (`shell/src/keys.rs`, F1 SHL-18). Setting
-//! `AETHER_COMPOSITOR_INJECT_KEYS` to a comma-separated list of **evdev**
+//! `KUTTU_COMPOSITOR_INJECT_KEYS` to a comma-separated list of **evdev**
 //! keycodes makes the compositor:
 //!
 //! 1. advertise a `wl_seat` with a keyboard and a pointer (there is no device to
 //!    do it otherwise), and
 //! 2. replay the keycodes, one per frame tick, into whatever surface currently
 //!    holds keyboard focus, logging
-//!    `AETHER_COMPOSITOR_KEY_INJECTED: evdev=<n> focus=<surface|none>`.
+//!    `KUTTU_COMPOSITOR_KEY_INJECTED: evdev=<n> focus=<surface|none>`.
 //!
 //! This is test plumbing, not a feature: it is only read by [`run_headless`],
 //! the DRM backend ignores it, and an unset variable leaves the headless backend
@@ -19,20 +19,20 @@
 //! [`run_headless`]: crate::run_headless
 
 /// Environment variable that enables headless key injection (evdev codes).
-pub const INJECT_KEYS_ENV: &str = "AETHER_COMPOSITOR_INJECT_KEYS";
+pub const INJECT_KEYS_ENV: &str = "KUTTU_COMPOSITOR_INJECT_KEYS";
 
 /// Environment variable that enables one headless pointer click.
-pub const INJECT_POINTER_ENV: &str = "AETHER_COMPOSITOR_INJECT_POINTER";
+pub const INJECT_POINTER_ENV: &str = "KUTTU_COMPOSITOR_INJECT_POINTER";
 
 /// Test-only pacing between injected keys, in milliseconds. Unset keeps the
 /// device cadence (one key per frame interval); a focus test sets it so it can
 /// move keyboard focus between two keys.
-pub const INJECT_KEY_INTERVAL_ENV: &str = "AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS";
+pub const INJECT_KEY_INTERVAL_ENV: &str = "KUTTU_COMPOSITOR_INJECT_KEY_INTERVAL_MS";
 
 /// Test-only pacing between injected pointer actions, in milliseconds. The
 /// device default is 400 ms; a test that must wait for the shell to map a
 /// context menu before its click sets this higher.
-pub const INJECT_POINTER_INTERVAL_ENV: &str = "AETHER_COMPOSITOR_INJECT_POINTER_INTERVAL_MS";
+pub const INJECT_POINTER_INTERVAL_ENV: &str = "KUTTU_COMPOSITOR_INJECT_POINTER_INTERVAL_MS";
 
 /// Largest evdev keycode accepted (`KEY_MAX` is `0x2ff`).
 const MAX_EVDEV: u32 = 0x2ff;
@@ -61,7 +61,7 @@ pub struct PointerAction {
     pub button: Option<u32>,
 }
 
-/// Parse `AETHER_COMPOSITOR_INJECT_POINTER` (`x=600,y=1050,button=1`).
+/// Parse `KUTTU_COMPOSITOR_INJECT_POINTER` (`x=600,y=1050,button=1`).
 ///
 /// `x` and `y` are required output logical coordinates; `button` is optional
 /// and `1` (BTN_LEFT) when omitted but a click was asked for... it is not: an
@@ -73,7 +73,7 @@ pub struct PointerAction {
 ///
 /// One action per boot is enough to prove a single click, but the desktop
 /// chrome needs several (logo, a menu title, the tray) and every reboot costs
-/// minutes. `AETHER_COMPOSITOR_INJECT_POINTER="x=18,y=14,button=1|x=1774,y=14,button=1"`
+/// minutes. `KUTTU_COMPOSITOR_INJECT_POINTER="x=18,y=14,button=1|x=1774,y=14,button=1"`
 /// replays them 400 ms apart. A single action behaves exactly as before.
 ///
 /// `+` is the separator to use on a kernel command line: GRUB treats `;` **and**

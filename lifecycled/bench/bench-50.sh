@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # P5-T08 — 50-app benchmark driver (04 section 4, gates B1..B6, G-PM1/G-PM2/
-# G-PM4). Runs on AetherOS (real cgroups) or on the dev host (modelled memory,
+# G-PM4). Runs on Kuttu-OS (real cgroups) or on the dev host (modelled memory,
 # policy-level checks only). Evidence is written in D6 format.
 #
 # Reference-machine run:
@@ -16,8 +16,8 @@ GATE_REPORT="$OUT_DIR/p5-t08-bench-gate.md"
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 mkdir -p "$OUT_DIR"
-echo "aether-bench: apps=$APPS cycles=$CYCLES"
-aether-bench \
+echo "kuttu-bench: apps=$APPS cycles=$CYCLES"
+kuttu-bench \
   --apps "$APPS" \
   --cycles "$CYCLES" \
   --report "$REPORT" \

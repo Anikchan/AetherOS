@@ -501,7 +501,7 @@ impl AlarmStore {
         }
     }
 
-    /// `$XDG_CONFIG_HOME/aether/calendar/alarms.json` (or `~/.config/...`).
+    /// `$XDG_CONFIG_HOME/kuttu/calendar/alarms.json` (or `~/.config/...`).
     pub fn at_config_dir() -> AlarmStore {
         AlarmStore::new(crate::calendar::config_dir().join("calendar").join("alarms.json"))
     }
@@ -793,7 +793,7 @@ mod tests {
 
     fn temp_alarm_store(tag: &str) -> AlarmStore {
         let base = std::env::temp_dir().join(format!(
-            "aether-alarms-{tag}-{}-{}",
+            "kuttu-alarms-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

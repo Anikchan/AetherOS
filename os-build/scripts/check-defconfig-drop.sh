@@ -35,7 +35,7 @@
 #   check-defconfig-drop.sh --self-test
 #
 # Options:
-#   --defconfig PATH   defconfig to read (default: os-build/buildroot/aetheros_defconfig)
+#   --defconfig PATH   defconfig to read (default: os-build/buildroot/kuttuos_defconfig)
 #   --quiet            only print problems and the one-line verdict
 #   --json             machine-readable result on stdout
 #   --self-test        prove the guard catches each failure mode (fixtures, no
@@ -52,7 +52,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT_DIR="$(cd "$SCRIPT_DIR/../.." && pwd)"
-DEFAULT_DEFCONFIG="$ROOT_DIR/os-build/buildroot/aetheros_defconfig"
+DEFAULT_DEFCONFIG="$ROOT_DIR/os-build/buildroot/kuttuos_defconfig"
 
 CONFIG=""
 DEFCONFIG=""
@@ -206,7 +206,7 @@ run_check() {
 
             if (failed) {
                 print "check-defconfig-drop: FAIL — " (nd + ndi) " requested symbol(s) did not survive; the image would build without them."
-                print "  Fix the dependency in the defconfig (os-build/buildroot/aetheros_defconfig) or drop the line."
+                print "  Fix the dependency in the defconfig (os-build/buildroot/kuttuos_defconfig) or drop the line."
                 exit 1
             }
             if (quiet != "1")
@@ -278,11 +278,11 @@ EOF
     # 4. Clean case: booleans and string values all survive.
     cat > "$tmp/d4" <<'EOF'
 BR2_x86_64=y
-BR2_ROOTFS_OVERLAY="../../board/aetheros/overlay"
+BR2_ROOTFS_OVERLAY="../../board/kuttuos/overlay"
 EOF
     cat > "$tmp/c4" <<'EOF'
 BR2_x86_64=y
-BR2_ROOTFS_OVERLAY="../../board/aetheros/overlay"
+BR2_ROOTFS_OVERLAY="../../board/kuttuos/overlay"
 EOF
     out="$(run_check "$tmp/c4" "$tmp/d4" 1 0)"; rc=$?
     if [ "$rc" != "0" ]; then echo "self-test FAIL 4: clean config reported as failure"; echo "$out"; failures=$((failures + 1)); fi
@@ -304,10 +304,10 @@ EOF
 
     # 6. A changed non-bool value is a warning, not a failure.
     cat > "$tmp/d6" <<'EOF'
-BR2_ROOTFS_OVERLAY="../../board/aetheros/overlay"
+BR2_ROOTFS_OVERLAY="../../board/kuttuos/overlay"
 EOF
     cat > "$tmp/c6" <<'EOF'
-BR2_ROOTFS_OVERLAY="../../board/aetheros/overlay/"
+BR2_ROOTFS_OVERLAY="../../board/kuttuos/overlay/"
 EOF
     out="$(run_check "$tmp/c6" "$tmp/d6" 1 0)"; rc=$?
     if [ "$rc" != "0" ] || ! printf '%s' "$out" | grep -q '^CHANGED'; then

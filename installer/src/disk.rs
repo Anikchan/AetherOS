@@ -22,7 +22,7 @@ pub enum PartitionTable {
 #[serde(rename_all = "lowercase")]
 pub enum OperatingSystem {
     Windows,
-    AetherOs,
+    KuttuOs,
     Linux,
     Efi,
     Other,
@@ -70,10 +70,10 @@ impl Disk {
             .find(|partition| partition.os == OperatingSystem::Efi)
     }
 
-    pub fn aetheros_partitions(&self) -> Vec<&Partition> {
+    pub fn kuttuos_partitions(&self) -> Vec<&Partition> {
         self.partitions
             .iter()
-            .filter(|partition| partition.os == OperatingSystem::AetherOs)
+            .filter(|partition| partition.os == OperatingSystem::KuttuOs)
             .collect()
     }
 
@@ -236,7 +236,7 @@ fn classify(row: &LsblkRow) -> OperatingSystem {
     } else if fs == "ntfs" || type_name.contains("microsoft basic data") {
         OperatingSystem::Windows
     } else if fs == "ext4" && mount.starts_with("/") {
-        OperatingSystem::AetherOs
+        OperatingSystem::KuttuOs
     } else if fs.starts_with("ext") || fs == "btrfs" || fs == "xfs" {
         OperatingSystem::Linux
     } else {
@@ -452,7 +452,7 @@ mod tests {
     }
     #[test]
     fn windows_mount_probe_reads_markers() {
-        let dir = std::env::temp_dir().join(format!("aether-win-probe-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-win-probe-{}", std::process::id()));
         let _ = fs::create_dir_all(dir.join("Windows/System32/Windows"));
         fs::write(dir.join("hiberfil.sys"), "x").unwrap();
         let info = inspect_windows_mount(&dir).unwrap();

@@ -4,13 +4,13 @@
 //! `wl_pointer.set_cursor`, and a freshly started compositor has no client
 //! cursor surface at all. Without a fallback the panel shows no pointer, which
 //! is what the 2026-11-29 device run looked like — the touchpad worked
-//! (`AETHER_COMPOSITOR_POINTER` lines) but nothing moved on screen.
+//! (`KUTTU_COMPOSITOR_POINTER` lines) but nothing moved on screen.
 //!
 //! The bitmap is a 12×19 arrow drawn from a literal mask: an opaque black
 //! outline with a white fill, transparent elsewhere, hotspot at the top-left
 //! pixel (the tip). It is uploaded once per backend as a
 //! [`MemoryRenderBuffer`] and drawn with [`Kind::Cursor`], so moving the pointer
-//! only damages the cursor box ([`AetherCompositor::damage_pointer`]).
+//! only damages the cursor box ([`KuttuCompositor::damage_pointer`]).
 //!
 //! [`Kind::Cursor`]: smithay::backend::renderer::element::Kind::Cursor
 

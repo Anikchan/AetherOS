@@ -228,7 +228,7 @@ pub fn default_probes() -> Vec<HealthProbe> {
         HealthProbe::required(
             "update-state",
             ProbeKind::PathExists {
-                path: "/var/lib/aether/update".into(),
+                path: "/var/lib/kuttu/update".into(),
             },
         ),
         HealthProbe::optional(
@@ -559,7 +559,7 @@ mod tests {
         assert_eq!(service.attempts(), 1);
 
         // A fresh process (the CLI) reloads the state and continues.
-        let dir = std::env::temp_dir().join(format!("aether-health-retry-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-health-retry-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.json");
         service.state.save(&path).unwrap();
@@ -592,7 +592,7 @@ mod tests {
             HealthProbe::required(
                 "missing",
                 ProbeKind::PathExists {
-                    path: "/nonexistent/aether-health-probe".into(),
+                    path: "/nonexistent/kuttu-health-probe".into(),
                 },
             ),
             HealthProbe::required(
@@ -692,7 +692,7 @@ mod tests {
     #[test]
     fn report_round_trips() {
         let report = report(false);
-        let dir = std::env::temp_dir().join(format!("aether-health-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-health-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("report.json");
         report.save(&path).unwrap();

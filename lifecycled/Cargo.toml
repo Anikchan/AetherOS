@@ -1,9 +1,9 @@
 [package]
-name = "aether-lifecycled"
+name = "kuttu-lifecycled"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS lifecycle daemon: app identity, suspension, hibernation and pressure-driven killer (P5, D3)"
+description = "Kuttu-OS lifecycle daemon: app identity, suspension, hibernation and pressure-driven killer (P5, D3)"
 
 [dependencies]
 libc = "0.2"

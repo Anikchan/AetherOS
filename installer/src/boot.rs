@@ -1,7 +1,7 @@
 //! Boot menu entries (P8-T04, F5 INS-06).
 //!
 //! systemd-boot reads `loader/loader.conf` and one file per entry. Windows
-//! keeps its own boot manager; AetherOS only adds an entry and never modifies
+//! keeps its own boot manager; Kuttu-OS only adds an entry and never modifies
 //! the Windows files.
 
 use serde::{Deserialize, Serialize};
@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EntryKind {
-    AetherOs,
+    KuttuOs,
     Windows,
 }
 
@@ -23,11 +23,11 @@ pub struct BootEntry {
 }
 
 impl BootEntry {
-    pub fn aetheros(title: &str) -> Self {
+    pub fn kuttuos(title: &str) -> Self {
         Self {
             title: title.to_string(),
-            kind: EntryKind::AetherOs,
-            efi_path: "\\EFI\\aether\\aetheros-linuxx64.efi".into(),
+            kind: EntryKind::KuttuOs,
+            efi_path: "\\EFI\\kuttu\\kuttuos-linuxx64.efi".into(),
             options: "quiet loglevel=3".into(),
         }
     }
@@ -44,7 +44,7 @@ impl BootEntry {
     /// File name in `loader/entries/`.
     pub fn entry_id(&self) -> String {
         match self.kind {
-            EntryKind::AetherOs => "aetheros".into(),
+            EntryKind::KuttuOs => "kuttuos".into(),
             EntryKind::Windows => "windows".into(),
         }
     }
@@ -55,14 +55,14 @@ impl BootEntry {
             self.title,
             self.efi_path
         );
-        if self.kind == EntryKind::AetherOs {
+        if self.kind == EntryKind::KuttuOs {
             out.push_str(&format!("options {}\n", self.options));
         }
         out
     }
 }
 
-/// `loader.conf` with AetherOS as the default and a visible timeout.
+/// `loader.conf` with Kuttu-OS as the default and a visible timeout.
 pub fn render_loader_conf(default: &str, timeout_secs: u32) -> String {
     format!(
         "default {default}.conf\ntimeout {timeout_secs}\nconsole-mode max\neditor no\n"
@@ -92,20 +92,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn aetheros_and_windows_entries_are_rendered() {
+    fn kuttuos_and_windows_entries_are_rendered() {
         let entries = vec![
-            BootEntry::aetheros("AetherOS"),
+            BootEntry::kuttuos("Kuttu-OS"),
             BootEntry::windows("Windows Boot Manager"),
         ];
-        let files = render_menu(&entries, "aetheros", 5);
+        let files = render_menu(&entries, "kuttuos", 5);
         assert_eq!(files.len(), 3);
         let loader = &files[0].1;
-        assert!(loader.contains("default aetheros.conf"));
+        assert!(loader.contains("default kuttuos.conf"));
         assert!(loader.contains("timeout 5"));
         assert!(loader.contains("editor no"));
-        let aether = &files[1].1;
-        assert!(aether.contains("title AetherOS"));
-        assert!(aether.contains("\\EFI\\aether\\aetheros-linuxx64.efi"));
+        let kuttu = &files[1].1;
+        assert!(kuttu.contains("title Kuttu-OS"));
+        assert!(kuttu.contains("\\EFI\\kuttu\\kuttuos-linuxx64.efi"));
         let windows = &files[2].1;
         assert!(windows.contains("Windows Boot Manager"));
         assert!(windows.contains("\\EFI\\Microsoft\\Boot\\bootmgfw.efi"));
@@ -114,7 +114,7 @@ mod tests {
 
     #[test]
     fn entry_ids_are_stable() {
-        assert_eq!(BootEntry::aetheros("x").entry_id(), "aetheros");
+        assert_eq!(BootEntry::kuttuos("x").entry_id(), "kuttuos");
         assert_eq!(BootEntry::windows("x").entry_id(), "windows");
     }
 

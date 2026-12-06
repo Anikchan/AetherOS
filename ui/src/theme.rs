@@ -56,7 +56,7 @@ impl Tier {
     }
 }
 
-/// Appearance settings resolved from `~/.config/aether/theme/tokens.toml`.
+/// Appearance settings resolved from `~/.config/kuttu/theme/tokens.toml`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Appearance {
     Dark,

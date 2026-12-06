@@ -11,7 +11,7 @@
 //!   primary plane through GBM + EGL/GLES, with libinput reading evdev through
 //!   a libseat-managed udev seat.
 //!
-//! Selection is driven by `AETHER_COMPOSITOR_BACKEND`
+//! Selection is driven by `KUTTU_COMPOSITOR_BACKEND`
 //! (`headless` | `drm` | `kms` | `auto`, default `auto`). The resolution logic
 //! in [`select_backend`] is pure so it unit-tests on any host, including a
 //! machine without a GPU; a DRM run itself is hardware-gated and is never
@@ -31,7 +31,7 @@ pub mod cursor;
 
 /// One-shot PPM frame dump for the DRM backend (diagnostic, see the module
 /// docs). Host-compilable on purpose: the encoder is covered by
-/// `cargo test -p aether-compositor` even though the GL path is not.
+/// `cargo test -p kuttu-compositor` even though the GL path is not.
 pub mod frame_dump;
 
 /// Flip a back-to-front element stack into the **front-to-back** order Smithay
@@ -56,7 +56,7 @@ pub fn front_to_back<E>(mut elements: Vec<E>) -> Vec<E> {
 }
 
 /// Environment variable that selects the output backend.
-pub const BACKEND_ENV: &str = "AETHER_COMPOSITOR_BACKEND";
+pub const BACKEND_ENV: &str = "KUTTU_COMPOSITOR_BACKEND";
 
 /// Which output backend this process runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -68,7 +68,7 @@ pub enum BackendKind {
 }
 
 impl BackendKind {
-    /// Stable name used in the `AETHER_COMPOSITOR_BACKEND` marker and docs.
+    /// Stable name used in the `KUTTU_COMPOSITOR_BACKEND` marker and docs.
     pub const fn as_str(self) -> &'static str {
         match self {
             Self::Headless => "headless",
@@ -87,7 +87,7 @@ impl BackendKind {
     }
 }
 
-/// Resolve `AETHER_COMPOSITOR_BACKEND` into a backend.
+/// Resolve `KUTTU_COMPOSITOR_BACKEND` into a backend.
 ///
 /// Rules (all covered by the `p3_t09_backend_selection` tests):
 ///
@@ -126,7 +126,7 @@ pub fn select_backend(
     }
 }
 
-/// True when an explicitly unparsable `AETHER_COMPOSITOR_BACKEND` value was
+/// True when an explicitly unparsable `KUTTU_COMPOSITOR_BACKEND` value was
 /// given, so the caller can warn instead of silently ignoring a typo.
 pub fn is_unknown_backend(requested: Option<&str>) -> bool {
     match requested.map(str::trim).filter(|value| !value.is_empty()) {
@@ -141,7 +141,7 @@ pub fn is_unknown_backend(requested: Option<&str>) -> bool {
 /// Whether this machine exposes a DRM device node (`/dev/dri/card*`).
 ///
 /// Only used to break the `auto` tie; a false negative simply means the
-/// operator has to pass `AETHER_COMPOSITOR_BACKEND=drm`.
+/// operator has to pass `KUTTU_COMPOSITOR_BACKEND=drm`.
 pub fn drm_available() -> bool {
     #[cfg(target_os = "linux")]
     {

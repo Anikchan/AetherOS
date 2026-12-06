@@ -1,4 +1,4 @@
-//! AetherOS Images (P4-T12, DA-AC-04).
+//! Kuttu-OS Images (P4-T12, DA-AC-04).
 //!
 //! [`viewer`] decodes PNG/JPEG/GIF/BMP and owns the zoom, fit, rotate, flip,
 //! folder-order and thumbnail-cache rules. This module maps them to Slint and
@@ -383,7 +383,7 @@ impl ImagesController {
     /// Generate a small album in a temporary folder so the rendered frame
     /// shows a real decode, real thumbnails and a fitted image.
     pub fn demo() -> Result<Self, String> {
-        let root = std::env::temp_dir().join("aether-images-demo");
+        let root = std::env::temp_dir().join("kuttu-images-demo");
         let _ = std::fs::remove_dir_all(&root);
         build_demo_album(&root)?;
         let controller = Self::new()?;

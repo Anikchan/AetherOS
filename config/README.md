@@ -1,26 +1,26 @@
-# aether-config — configuration, theme, keybindings, hooks, feature packs (P7)
+# kuttu-config — configuration, theme, keybindings, hooks, feature packs (P7)
 
 Files first (F4): every setting is a TOML key registered in `src/schema.rs`.
-Layers: `/usr/share/aether/defaults` → `/etc/aether` → `~/.config/aether`
+Layers: `/usr/share/kuttu/defaults` → `/etc/kuttu` → `~/.config/kuttu`
 (later wins). Invalid files are reported and skipped, so the last valid
 configuration stays active.
 
 ## Commands
 
 ```bash
-aetherctl config get dock.position
-aetherctl config set dock.position left
-aetherctl config reset dock.position
-aetherctl config reset --file shell/dock.toml
-aetherctl config reset --all
-aetherctl config check
-aetherctl reload
-aetherctl theme show
-aetherctl keybindings list|check
-aetherctl hooks list|run on_login
-aetherctl features list|preview D|install D|remove D|disable D
-aetherctl apps list|suspend APP-ID|quit APP-ID
-aetherctl version
+kuttuctl config get dock.position
+kuttuctl config set dock.position left
+kuttuctl config reset dock.position
+kuttuctl config reset --file shell/dock.toml
+kuttuctl config reset --all
+kuttuctl config check
+kuttuctl reload
+kuttuctl theme show
+kuttuctl keybindings list|check
+kuttuctl hooks list|run on_login
+kuttuctl features list|preview D|install D|remove D|disable D
+kuttuctl apps list|suspend APP-ID|quit APP-ID
+kuttuctl version
 ```
 
 `--root DIR` points at a test configuration root (`DIR/defaults`, `DIR/system`,
@@ -30,7 +30,7 @@ aetherctl version
 
 | File | Keys |
 |---|---|
-| `aether.toml` | locale, timezone, effects tier |
+| `kuttu.toml` | locale, timezone, effects tier |
 | `shell/dock.toml` | position, icon size, magnification, auto-hide, pinned apps |
 | `shell/menubar.toml` | position, clock, tray |
 | `shell/launcher.toml` | search sources |
@@ -51,7 +51,7 @@ the shell without restart; an invalid change never replaces the active tokens.
 
 Hooks run with the system `lua` interpreter and a 200 ms limit. A timeout or
 non-zero exit disables the hook and records it in `hooks-disabled.json`; the
-shell keeps running. `aetherctl hooks enable NAME` re-enables it.
+shell keeps running. `kuttuctl hooks enable NAME` re-enables it.
 
 ## Feature packs (F15)
 

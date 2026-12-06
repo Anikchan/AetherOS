@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn empty_query_lists_apps() {
-        let apps = vec![app("a", "AetherPad", false), app("f", "Files", true)];
+        let apps = vec![app("a", "KuttuPad", false), app("f", "Files", true)];
         let hits = search("", &apps, &[]);
         assert_eq!(hits.len(), 2);
         assert_eq!(hits[1].subtitle, "Running");
@@ -317,7 +317,7 @@ mod tests {
 
     #[test]
     fn subsequence_matches_late() {
-        let score = score_match("apd", "AetherPad").unwrap();
+        let score = score_match("kpd", "KuttuPad").unwrap();
         assert_eq!(score, 5);
     }
 
@@ -331,7 +331,7 @@ mod tests {
 
     #[test]
     fn app_name_with_digits_is_not_a_calculation() {
-        assert!(search("AetherPad", &[app("t", "AetherPad", false)], &[]).len() == 1);
+        assert!(search("KuttuPad", &[app("t", "KuttuPad", false)], &[]).len() == 1);
         assert!(!looks_like_calculation("12"));
         assert!(!looks_like_calculation("Route 66"));
     }

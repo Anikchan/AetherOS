@@ -53,18 +53,18 @@ impl Default for PowerdConfig {
                 std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state"))
             })
             .unwrap_or_else(|| PathBuf::from("/var/lib"))
-            .join("aether/powerd");
+            .join("kuttu/powerd");
         let config_dir = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| {
                 std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config"))
             })
             .unwrap_or_else(|| PathBuf::from("/etc"))
-            .join("aether/power");
+            .join("kuttu/power");
         let runtime = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/run/user/1000"))
-            .join("aether");
+            .join("kuttu");
         Self {
             state_dir: state.clone(),
             dry_run: false,
@@ -581,7 +581,7 @@ mod tests {
 
     fn unique_dir() -> std::path::PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-powerd-{}-{}",
+            "kuttu-powerd-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -760,7 +760,7 @@ mod tests {
             }
         }
         let dir = std::env::temp_dir().join(format!(
-            "aether-powerd-nobat-{}-{}",
+            "kuttu-powerd-nobat-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -799,7 +799,7 @@ mod tests {
             std::fs::write(
                 &snapshot,
                 format!(
-                    "{}\norg.aether.Browser {rx} {tx}\n",
+                    "{}\norg.kuttu.Browser {rx} {tx}\n",
                     crate::pack_d::NETWORK_SNAPSHOT_HEADER
                 ),
             )
@@ -813,7 +813,7 @@ mod tests {
             daemon
                 .pack_d_network()
                 .history()
-                .totals_for("org.aether.Browser", 0),
+                .totals_for("org.kuttu.Browser", 0),
             (2_000, 100)
         );
         // The early return still persists on the 300 s cadence.
@@ -845,7 +845,7 @@ mod tests {
             std::fs::write(
                 &snapshot,
                 format!(
-                    "{}\norg.aether.Browser {rx} {tx}\n",
+                    "{}\norg.kuttu.Browser {rx} {tx}\n",
                     crate::pack_d::NETWORK_SNAPSHOT_HEADER
                 ),
             )
@@ -863,7 +863,7 @@ mod tests {
             daemon
                 .pack_d_network()
                 .history()
-                .totals_for("org.aether.Browser", 0),
+                .totals_for("org.kuttu.Browser", 0),
             (4_000, 1_000)
         );
 
@@ -871,7 +871,7 @@ mod tests {
         daemon.persist(1_300);
         let history_path = daemon.config().pack_d_history_path.clone();
         let loaded = crate::pack_d::load_history(&history_path).unwrap();
-        assert_eq!(loaded.totals_for("org.aether.Browser", 0), (4_000, 1_000));
+        assert_eq!(loaded.totals_for("org.kuttu.Browser", 0), (4_000, 1_000));
     }
 
     #[test]

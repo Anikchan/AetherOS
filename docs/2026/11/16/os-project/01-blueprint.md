@@ -46,7 +46,7 @@ The owner ranked these areas as most important. The order below is the build pri
 ### Out of scope (for now)
 - Running macOS applications (see 02-feasibility-and-legal.md).
 - Apple Silicon Macs (Q5). Windows-on-ARM laptops (open question Q8).
-- Running Windows inside AetherOS. A virtual machine is not needed for dual boot.
+- Running Windows inside Kuttu-OS. A virtual machine is not needed for dual boot.
 - Android apps are not part of the core. They are an optional pack after Personal Edition core (addendum 2 F12; Q6 and Q18 to Q22).
 - Server and enterprise editions.
 - Writing our own kernel. We use the Linux kernel.
@@ -112,12 +112,12 @@ Each decision is recorded as an ADR in D2, section 9. Status is Proposed until t
 
 ## 7. Success Metrics
 
-1. Personal Edition: the owner installs AetherOS beside Windows 11, boots either OS, and returns to Windows without data loss (10 of 10 cycles).
+1. Personal Edition: the owner installs Kuttu-OS beside Windows 11, boots either OS, and returns to Windows without data loss (10 of 10 cycles).
 2. Boot to desktop ≤ 10 s target (15 s limit) on a reference 4 GB SSD machine.
 3. The 50-app benchmark passes (04 section 4).
 4. The battery benchmark passes (04 section 11.2).
 5. Image ≤ 512 MB; target ≤ 400 MB.
-6. The owner uses AetherOS as the daily driver for 30 consecutive days.
+6. The owner uses Kuttu-OS as the daily driver for 30 consecutive days.
 
 ## 8. Risks
 

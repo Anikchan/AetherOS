@@ -28,7 +28,7 @@ pub fn launch_mode(args: &[String]) -> LaunchMode {
     }
 }
 
-/// `AETHER_SHELL_REDUCE_MOTION` as exported by the shell's a11y env (`1`/`true`/`on`).
+/// `KUTTU_SHELL_REDUCE_MOTION` as exported by the shell's a11y env (`1`/`true`/`on`).
 pub fn reduce_motion_from(value: Option<&str>) -> bool {
     matches!(
         value.map(str::trim),
@@ -36,15 +36,15 @@ pub fn reduce_motion_from(value: Option<&str>) -> bool {
     )
 }
 
-/// The shell exports [`reduce_motion_from`]`(AETHER_SHELL_REDUCE_MOTION)` for apps.
+/// The shell exports [`reduce_motion_from`]`(KUTTU_SHELL_REDUCE_MOTION)` for apps.
 pub fn reduce_motion() -> bool {
-    reduce_motion_from(std::env::var("AETHER_SHELL_REDUCE_MOTION").ok().as_deref())
+    reduce_motion_from(std::env::var("KUTTU_SHELL_REDUCE_MOTION").ok().as_deref())
 }
 
 /// Marker logged on every live refresh so a headless test can assert the timer
 /// ticked. The window prints it once per tick while visible.
 pub fn refresh_marker(tick: u64, rows: usize) -> String {
-    format!("AETHER_TM_WINDOW: refresh={tick} rows={rows}")
+    format!("KUTTU_TM_WINDOW: refresh={tick} rows={rows}")
 }
 
 #[cfg(test)]
@@ -58,7 +58,7 @@ mod tests {
     #[test]
     fn no_flags_open_the_window() {
         assert_eq!(launch_mode(&[]), LaunchMode::Window);
-        // `--launch aether-taskmanager` arrives empty: the registry stripped it.
+        // `--launch kuttu-taskmanager` arrives empty: the registry stripped it.
     }
 
     #[test]
@@ -72,7 +72,7 @@ mod tests {
             args(&["--pack-d-history", "/tmp/history.json"]),
             args(&[
                 "--service-action",
-                "aether-demo.service",
+                "kuttu-demo.service",
                 "restart",
                 "--yes",
             ]),
@@ -98,9 +98,9 @@ mod tests {
     fn refresh_marker_is_stable() {
         assert_eq!(
             refresh_marker(1, 42),
-            "AETHER_TM_WINDOW: refresh=1 rows=42".to_string()
+            "KUTTU_TM_WINDOW: refresh=1 rows=42".to_string()
         );
-        assert_eq!(refresh_marker(0, 0), "AETHER_TM_WINDOW: refresh=0 rows=0");
+        assert_eq!(refresh_marker(0, 0), "KUTTU_TM_WINDOW: refresh=0 rows=0");
         assert_eq!(REFRESH_INTERVAL.as_secs(), 1);
     }
 }

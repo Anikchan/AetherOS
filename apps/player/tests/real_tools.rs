@@ -6,15 +6,15 @@
 //! the other half: it needs GStreamer installed (`brew install gstreamer`,
 //! `apt-get install gstreamer1.0-tools gstreamer1.0-plugins-base
 //! gstreamer1.0-plugins-good gstreamer1.0-plugins-ugly`) and then, for every
-//! codec family the base image ships (`aether_media::BASE_AUDIO_CODECS` /
+//! codec family the base image ships (`kuttu_media::BASE_AUDIO_CODECS` /
 //! `BASE_VIDEO_CODECS`):
 //!
 //! 1. builds a real fixture file with `gst-launch-1.0` (encode side),
 //! 2. probes it with the real `gst-discoverer-1.0` through
-//!    [`aether_player::GstDiscoverer`] and asserts the duration/codec it
+//!    [`kuttu_player::GstDiscoverer`] and asserts the duration/codec it
 //!    reports, and that the file is **not** blocked by the codec policy,
 //! 3. plays it with the real `gst-play-1.0` through
-//!    [`aether_player::GStreamerEngine`] and asserts the pipeline exits 0.
+//!    [`kuttu_player::GStreamerEngine`] and asserts the pipeline exits 0.
 //!
 //! The only substitution is the audio/video sink: the test `PATH` carries a
 //! two-line wrapper that adds `--audiosink=fakesink --videosink=fakesink` and
@@ -25,16 +25,16 @@
 //! When GStreamer is missing the test prints a `SKIP` line and passes.
 //!
 //! ```text
-//! cargo test -p aether-player --test real_tools -- --nocapture
+//! cargo test -p kuttu-player --test real_tools -- --nocapture
 //! ```
 
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use aether_player::codec::{GstDiscoverer, MediaProbe};
-use aether_player::engine::Engine;
-use aether_player::{EngineError, GStreamerEngine};
+use kuttu_player::codec::{GstDiscoverer, MediaProbe};
+use kuttu_player::engine::Engine;
+use kuttu_player::{EngineError, GStreamerEngine};
 
 /// One fixture to generate, probe and play.
 struct Format {
@@ -48,7 +48,7 @@ struct Format {
     expect_caps: &'static str,
 }
 
-/// The base image's audio codecs (`aether_media::BASE_AUDIO_CODECS`) and a
+/// The base image's audio codecs (`kuttu_media::BASE_AUDIO_CODECS`) and a
 /// representative of every base video codec (`BASE_VIDEO_CODECS`).
 const FORMATS: &[Format] = &[
     Format {
@@ -97,7 +97,7 @@ const FORMATS: &[Format] = &[
 
 fn temp_dir() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-player-realtools-{}-{}",
+        "kuttu-player-realtools-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -139,7 +139,7 @@ fn generate(gst_launch: &Path, pipeline: &str, out: &Path) -> Result<(), String>
 
 /// A `gst-play-1.0` wrapper that adds a null sink and records the exit status.
 ///
-/// `AETHER_GST_PLAY_LOG` is baked in, so the real adapter still runs the real
+/// `KUTTU_GST_PLAY_LOG` is baked in, so the real adapter still runs the real
 /// player binary; only the audio/video device is replaced.
 fn write_play_wrapper(dir: &Path, real: &Path, log: &Path) -> PathBuf {
     let bin = dir.join("bin");

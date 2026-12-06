@@ -29,7 +29,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `compositor/`,
 | 4 | P5-T04 Freeze/hibernate (cgroup.freeze, memory.reclaim, zram) | Done (logic+tests); hardware run pending | G-PM3 needs reference machine |
 | 5 | P5-T05 Pressure-driven killer + priority bands | Done (policy+tests); hardware run pending | G-PM4 policy-level pass |
 | 6 | P5-T06 Exceptions + background task budget | Done (logic+tests) | 10-min audio run needs hardware |
-| 7 | P5-T07 Activity Manager + spike S7 | Core Done (2026-11-23); UI + hardware gates pending | `apps/taskmanager`; S7 verdict needs AetherOS |
+| 7 | P5-T07 Activity Manager + spike S7 | Core Done (2026-11-23); UI + hardware gates pending | `apps/taskmanager`; S7 verdict needs Kuttu-OS |
 | 8 | P5-T08 50-app benchmark + 72 h soak harness | 50-app real-process run PASS (2026-11-23); 72 h soak pending hardware | `lifecycled/bench/`, report in results/ |
 | 9 | P5-T09 powerd policy engine | Done (2026-11-23) | G-BAT3 policy-verified; hardware timed run pending |
 | 10 | P5-T10 Runtime PM tuner + revert | Done (2026-11-23) | revert/exclusion tested; kernel-log watcher follow-up |
@@ -41,11 +41,11 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `compositor/`,
 | 16 | P5-T16 Battery analytics (spike S8) | Done (2026-11-23) | cycle count fallback tested; hardware check pending |
 | 17 | P5-T17 Screen time (basic) | Done (2026-11-23) | screen-on/per-app/pickups/notifications/gaps |
 | 18 | P6-T01 Package format + manifest inspector | Done (2026-11-23) | `apps/pkg`; checksums + inspector |
-| 19 | P6-T02 Native bundle install & run | Core Done (2026-11-23) | atomic install/registry; sandboxed launch on AetherOS |
+| 19 | P6-T02 Native bundle install & run | Core Done (2026-11-23) | atomic install/registry; sandboxed launch on Kuttu-OS |
 | 20 | P6-T03 AppImage runner | Core Done (2026-11-23) | inferred manifest + exec bit + plan |
 | 21 | P6-T04 Sandbox + permission broker | Core Done (2026-11-23) | bwrap enforcement, denied persists; Landlock follow-up |
 | 22 | P6-T05/T06 Windows engine packaging + installer flow | Partial (2026-11-23) | discovery, prefixes, payload install; engine packaging pending |
-| 23 | P6-T07/T08 Cross-platform bundles, macOS detector | Done (2026-11-23) | `aether-samples` 3 bundles verified; macOS alternative message |
+| 23 | P6-T07/T08 Cross-platform bundles, macOS detector | Done (2026-11-23) | `kuttu-samples` 3 bundles verified; macOS alternative message |
 | 24 | P6-T09 Software app (basic) | Core Done (2026-11-23) | scan/search/install/update/remove; UI = S3 |
 | 25 | P6-T10 Compatibility database | Schema+gate Done; results untested (2026-11-23) | 40 slots, gate A/B>=30 OPEN |
 | 26 | P7/P8/P9/P10 startable items | P7/P8 core + Packs E/G + P9 update state machine + checksums/firewall/guides/fuzz Done (2026-11-23); live image/RAUC wiring/hardware/72 h soak pending | evidence in results/ |
@@ -68,7 +68,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `compositor/`,
   contract checks. Evidence:
   `docs/2026/11/27/results/pack-d-recorders-service-executor-s4.md`.
   Hardware-gated: eBPF attach/map dump, DRM validation on the reference GPUs,
-  and the confirmed `busctl`/polkit path on AetherOS.
+  and the confirmed `busctl`/polkit path on Kuttu-OS.
 - 2026-11-27 (round 2): Activity Manager table tabs (App history, Startup apps,
   Users, Details, Services) and seccomp as the final sandbox layer. 91 tests
   across taskmanager + sandbox. Evidence:
@@ -135,7 +135,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `compositor/`,
   G-BAT1/G-BAT2 and timed G-BAT3; TM-AC-01/04/05/06/07 and G-TM1/G-TM2;
   Windows engine packaging and the 40-app results; live image (P8-T01),
   Secure Boot (P8-T05), RAUC wiring (P9-T01), LUKS (P9-T03), nft syntax check
-  on AetherOS (P9-T04), signing (P9-T05), full fuzzing campaign (P9-T06),
+  on Kuttu-OS (P9-T04), signing (P9-T05), full fuzzing campaign (P9-T06),
   hardware matrix/tuning/30-day dogfood/release (P10).
 - **Parallel work untouched:** S1 (kernel/buildroot/UEFI), S2 (compositor),
   S3 (shell/apps/features) files were not modified; `Cargo.lock` left to the

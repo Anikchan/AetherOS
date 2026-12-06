@@ -425,8 +425,8 @@ impl PlayerController {
 /// Demo queue used by the screenshot renderer and the first-run experience.
 pub fn demo_playlist(seed: u64) -> Playlist {
     let tracks = [
-        Track::new("glass-horizon", "Glass Horizon", "Aether Ensemble", "Quiet Machines", 232),
-        Track::new("slow-orbit", "Slow Orbit", "Aether Ensemble", "Quiet Machines", 198),
+        Track::new("glass-horizon", "Glass Horizon", "Kuttu Ensemble", "Quiet Machines", 232),
+        Track::new("slow-orbit", "Slow Orbit", "Kuttu Ensemble", "Quiet Machines", 198),
         Track::new("neon-rain", "Neon Rain", "Mira Voss", "Night Signals", 254),
         Track::new("deep-field", "Deep Field", "Mira Voss", "Night Signals", 301),
         Track::new("drift", "Drift", "Kite & Co", "Paper Skies", 187),

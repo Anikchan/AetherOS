@@ -1,18 +1,18 @@
 //! P3-T08 headless acceptance test — no-hang design.
 //!
-//! Boots the real `aether-compositor` binary three times (sequentially, because
+//! Boots the real `kuttu-compositor` binary three times (sequentially, because
 //! the scenarios share the process-global Wayland environment) with a short
 //! watchdog configuration and checks the state machine end to end:
 //!
 //! 1. **responsive app** — the client dispatches its events and pongs, so the
-//!    log shows `AETHER_COMPOSITOR_PING` and `AETHER_COMPOSITOR_PONG`; a frame
-//!    that waits in the damage queue produces `AETHER_COMPOSITOR_FRAME_GAP`;
+//!    log shows `KUTTU_COMPOSITOR_PING` and `KUTTU_COMPOSITOR_PONG`; a frame
+//!    that waits in the damage queue produces `KUTTU_COMPOSITOR_FRAME_GAP`;
 //! 2. **hung app** — the client stops dispatching, the ping is not answered and
-//!    the compositor prints `AETHER_COMPOSITOR_APP_STATE: … state=not_responding`
+//!    the compositor prints `KUTTU_COMPOSITOR_APP_STATE: … state=not_responding`
 //!    (the G-NH2 signal the shell turns into "Not responding"); a late pong
 //!    then recovers it (`state=responsive recovered=true`) without a restart;
 //! 3. **shell watchdog** — a layer-shell surface stops committing and the
-//!    compositor logs `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout`, then
+//!    compositor logs `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout`, then
 //!    `state=ok recovered=true` when the shell commits again.
 //!
 //! Real hardware adds nothing here: the ping/pong exchange is pure protocol.
@@ -34,10 +34,10 @@ use wayland_protocols::xdg::shell::client::{xdg_surface, xdg_toplevel, xdg_wm_ba
 use wayland_protocols_wlr::layer_shell::v1::client::{zwlr_layer_shell_v1, zwlr_layer_surface_v1};
 
 const TEST_ENV: &[(&str, &str)] = &[
-    ("AETHER_COMPOSITOR_PING_INTERVAL_MS", "100"),
-    ("AETHER_COMPOSITOR_PING_TIMEOUT_MS", "400"),
-    ("AETHER_COMPOSITOR_FRAME_GAP_MS", "0"),
-    ("AETHER_COMPOSITOR_SHELL_WATCHDOG_MS", "300"),
+    ("KUTTU_COMPOSITOR_PING_INTERVAL_MS", "100"),
+    ("KUTTU_COMPOSITOR_PING_TIMEOUT_MS", "400"),
+    ("KUTTU_COMPOSITOR_FRAME_GAP_MS", "0"),
+    ("KUTTU_COMPOSITOR_SHELL_WATCHDOG_MS", "300"),
 ];
 
 #[derive(Default)]
@@ -204,24 +204,24 @@ fn responsive_app_is_pinged() {
     // this toplevel instead of assuming client 0.
     let client = toplevel_client(&runtime_dir);
     assert!(
-        log.contains(&format!("AETHER_COMPOSITOR_PING: client={client}")),
+        log.contains(&format!("KUTTU_COMPOSITOR_PING: client={client}")),
         "no ping sent to client {client}:\n{log}"
     );
     assert!(
-        log.contains(&format!("AETHER_COMPOSITOR_PONG: client={client}"))
+        log.contains(&format!("KUTTU_COMPOSITOR_PONG: client={client}"))
             && log.contains("recovered=false"),
         "responsive client {client} did not pong:\n{log}"
     );
     assert!(
-        !log.contains(&format!("AETHER_COMPOSITOR_APP_STATE: client={client} state=not_responding")),
+        !log.contains(&format!("KUTTU_COMPOSITOR_APP_STATE: client={client} state=not_responding")),
         "a responsive client must not be marked hung:\n{log}"
     );
     // Frame-gap logger: with a 0 ms threshold any damaged frame is a gap.
     assert!(
-        log.contains("AETHER_COMPOSITOR_FRAME_GAP: ms="),
+        log.contains("KUTTU_COMPOSITOR_FRAME_GAP: ms="),
         "frame-gap logger never ran:\n{log}"
     );
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- responsive log ---\n{log}");
     }
     drop(buffer);
@@ -264,7 +264,7 @@ fn hung_app_is_marked_not_responding_and_recovers() {
     let client = toplevel_client(&runtime_dir);
     let log = wait_for_log(
         &runtime_dir,
-        &format!("AETHER_COMPOSITOR_APP_STATE: client={client} state=not_responding"),
+        &format!("KUTTU_COMPOSITOR_APP_STATE: client={client} state=not_responding"),
         Duration::from_secs(5),
     );
     assert!(
@@ -281,10 +281,10 @@ fn hung_app_is_marked_not_responding_and_recovers() {
     }
     let log = wait_for_log(
         &runtime_dir,
-        &format!("AETHER_COMPOSITOR_APP_STATE: client={client} state=responsive recovered=true"),
+        &format!("KUTTU_COMPOSITOR_APP_STATE: client={client} state=responsive recovered=true"),
         Duration::from_secs(5),
     );
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- hung log ---\n{log}");
     }
     drop(buffer);
@@ -310,7 +310,7 @@ fn shell_watchdog_reports_a_stalled_shell() {
         &wl_surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-shell-watchdog".to_string(),
+        "kuttu-shell-watchdog".to_string(),
         &qh,
         (),
     );
@@ -335,7 +335,7 @@ fn shell_watchdog_reports_a_stalled_shell() {
     std::thread::sleep(Duration::from_millis(800));
     wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout",
+        "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout",
         Duration::from_secs(5),
     );
 
@@ -345,10 +345,10 @@ fn shell_watchdog_reports_a_stalled_shell() {
     queue.roundtrip(&mut state).expect("shell recovery commit");
     let log = wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true",
+        "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true",
         Duration::from_secs(5),
     );
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- shell log ---\n{log}");
     }
     drop(buffer);
@@ -367,12 +367,12 @@ fn connect(runtime_dir: &Path) {
 fn toplevel_client(runtime_dir: &Path) -> String {
     let log = wait_for_log(
         runtime_dir,
-        "AETHER_COMPOSITOR_XDG_TOPLEVEL:",
+        "KUTTU_COMPOSITOR_XDG_TOPLEVEL:",
         Duration::from_secs(5),
     );
     let line = log
         .lines()
-        .find(|line| line.starts_with("AETHER_COMPOSITOR_XDG_TOPLEVEL:"))
+        .find(|line| line.starts_with("KUTTU_COMPOSITOR_XDG_TOPLEVEL:"))
         .expect("xdg toplevel marker");
     line.split_whitespace()
         .find_map(|field| field.strip_prefix("client="))
@@ -406,7 +406,7 @@ struct CompositorProcess {
 impl CompositorProcess {
     fn start(name: &str, env: &[(&str, &str)]) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p3-t08-{name}-{}",
+            "kuttu-p3-t08-{name}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&runtime_dir);
@@ -417,16 +417,16 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_aether-compositor"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"));
         command
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "15000")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "15000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr));
         for (key, value) in env {
             command.env(key, value);
         }
-        let mut child = command.spawn().expect("spawn aether-compositor");
+        let mut child = command.spawn().expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

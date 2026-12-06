@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Grade a sequence of composed-frame PPM dumps for the 2026-11-29 blink.
 
-The owner reported "Aether loads some UI but side and middle components keep
+The owner reported "Kuttu loads some UI but side and middle components keep
 flashing" and, after the pointer fix, "in the middle and right edge there are
 boxes which does not show anything". One frame cannot show either: this script
-compares every frame of an `AETHER_COMPOSITOR_DUMP_FRAME_EVERY` sequence and
+compares every frame of an `KUTTU_COMPOSITOR_DUMP_FRAME_EVERY` sequence and
 reports, per frame, whether the menu bar band and the dock rect hold panel
 pixels or are indistinguishable from the wallpaper.
 
@@ -22,7 +22,7 @@ Usage:
 Exit status is 0 when the finding matches `--expect` (default: report only),
 1 otherwise, so a device run can assert "stable" after a fix.
 
-It reads binary PPM (P6), the format `AETHER_COMPOSITOR_DUMP_FRAME` writes, and
+It reads binary PPM (P6), the format `KUTTU_COMPOSITOR_DUMP_FRAME` writes, and
 needs nothing but the Python standard library.
 """
 

@@ -2,15 +2,15 @@
 //!
 //! Boots the real compositor and the real layer-shell host, then injects a
 //! right click on the dock and on the desktop. The compositor forwards every
-//! button and publishes what the right click hit (`AETHER_COMPOSITOR_CONTEXT`);
-//! the shell follows that journal line, maps its own `aether-shell-context`
+//! button and publishes what the right click hit (`KUTTU_COMPOSITOR_CONTEXT`);
+//! the shell follows that journal line, maps its own `kuttu-shell-context`
 //! layer surface at the pointer and paints the menu. A following left click on
-//! a row must pick it and log `AETHER_SHELL_CONTEXT: target=<...> item=<row>`.
+//! a row must pick it and log `KUTTU_SHELL_CONTEXT: target=<...> item=<row>`.
 //!
 //! The four injected actions are 4 s apart so the shell can create, configure
 //! and paint the menu surface between the right click and the row click even
 //! when one software-rendered shell iteration takes over a second
-//! (`AETHER_COMPOSITOR_INJECT_POINTER_INTERVAL_MS`).
+//! (`KUTTU_COMPOSITOR_INJECT_POINTER_INTERVAL_MS`).
 //! Needs no DRM/GPU: the same headless compositor the other handshake tests use.
 
 use std::fs;
@@ -20,18 +20,18 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 fn compositor_binary() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("AETHER_COMPOSITOR_BIN") {
+    if let Ok(path) = std::env::var("KUTTU_COMPOSITOR_BIN") {
         let path = PathBuf::from(path);
         return path.exists().then_some(path);
     }
-    let shell = PathBuf::from(env!("CARGO_BIN_EXE_aether-shell"));
-    let candidate = shell.parent()?.join("aether-compositor");
+    let shell = PathBuf::from(env!("CARGO_BIN_EXE_kuttu-shell"));
+    let candidate = shell.parent()?.join("kuttu-compositor");
     candidate.exists().then_some(candidate)
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
     // Short on purpose: a unix socket path must stay under SUN_LEN.
-    std::env::temp_dir().join(format!("aether-ctx-{tag}-{}", std::process::id()))
+    std::env::temp_dir().join(format!("kuttu-ctx-{tag}-{}", std::process::id()))
 }
 
 struct CompositorProcess {
@@ -50,15 +50,15 @@ impl CompositorProcess {
         let err = fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr");
         let mut child = Command::new(binary)
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_GRACE_MS", "60000")
-            .env("AETHER_COMPOSITOR_INJECT_POINTER", pointer)
-            .env("AETHER_COMPOSITOR_INJECT_POINTER_AFTER", "2")
-            .env("AETHER_COMPOSITOR_INJECT_POINTER_INTERVAL_MS", "4000")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "60000")
+            .env("KUTTU_COMPOSITOR_INJECT_POINTER", pointer)
+            .env("KUTTU_COMPOSITOR_INJECT_POINTER_AFTER", "2")
+            .env("KUTTU_COMPOSITOR_INJECT_POINTER_INTERVAL_MS", "4000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(err))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
         let socket = runtime_dir.join("wayland-0");
         let deadline = Instant::now() + Duration::from_secs(15);
         while Instant::now() < deadline {
@@ -96,7 +96,7 @@ const CLICKS: &str =
 #[test]
 fn right_click_opens_the_context_menu_and_a_row_click_reports_it() {
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_CONTEXT_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_CONTEXT_SKIPPED: no kuttu-compositor binary");
         return;
     };
     let compositor = CompositorProcess::start(&binary, CLICKS);
@@ -104,7 +104,7 @@ fn right_click_opens_the_context_menu_and_a_row_click_reports_it() {
     let shots = temp_dir("shots");
     let _ = fs::remove_dir_all(&shots);
 
-    let output = Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args([
             "--connect",
             "--hold-ms",
@@ -117,13 +117,13 @@ fn right_click_opens_the_context_menu_and_a_row_click_reports_it() {
         .env("XDG_RUNTIME_DIR", &compositor.runtime_dir)
         .env("WAYLAND_DISPLAY", "wayland-0")
         .output()
-        .expect("run aether-shell --connect");
+        .expect("run kuttu-shell --connect");
 
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = fs::read_to_string(&journal_path).unwrap_or_default();
-    if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
-        println!("--- aether-shell --connect ---\n{stdout}\n{stderr}");
+    if std::env::var_os("KUTTU_SHELL_TEST_LOG").is_some() {
+        println!("--- kuttu-shell --connect ---\n{stdout}\n{stderr}");
         println!("--- compositor journal ---\n{journal}");
         println!(
             "--- compositor stderr ---\n{}",
@@ -134,8 +134,8 @@ fn right_click_opens_the_context_menu_and_a_row_click_reports_it() {
 
     // The compositor forwarded the right clicks and named what they hit.
     for marker in [
-        "AETHER_COMPOSITOR_CONTEXT: target=dock x=861 y=1048",
-        "AETHER_COMPOSITOR_CONTEXT: target=desktop x=50 y=600",
+        "KUTTU_COMPOSITOR_CONTEXT: target=dock x=861 y=1048",
+        "KUTTU_COMPOSITOR_CONTEXT: target=desktop x=50 y=600",
     ] {
         assert!(
             journal.contains(marker),
@@ -146,34 +146,34 @@ fn right_click_opens_the_context_menu_and_a_row_click_reports_it() {
     // The shell opened the menu at the pointer and painted it in its own
     // committed layer surface (never the 28 px menu bar).
     assert!(
-        stdout.contains("AETHER_SHELL_CONTEXT: target=dock action=open x=861 y=1016 rows=2"),
+        stdout.contains("KUTTU_SHELL_CONTEXT: target=dock action=open x=861 y=1016 rows=2"),
         "the dock menu opened at the clamped pointer position:\n{stdout}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_CONTEXT: target=desktop action=open x=50 y=600 rows=2"),
+        stdout.contains("KUTTU_SHELL_CONTEXT: target=desktop action=open x=50 y=600 rows=2"),
         "the desktop menu opened at the pointer:\n{stdout}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_FIRST_PAINT: name=context mapped=true buffer=240x240"),
+        stdout.contains("KUTTU_SHELL_LAYER_FIRST_PAINT: name=context mapped=true buffer=240x240"),
         "the context menu is painted in its own layer surface:\n{stdout}"
     );
     assert!(
-        journal.contains("AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-context"),
+        journal.contains("KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=kuttu-shell-context"),
         "the compositor bound the context layer surface:\n{journal}"
     );
 
     // A left click on a row picks it, with the exact owner-visible marker.
     assert!(
-        stdout.contains("AETHER_SHELL_CONTEXT: target=dock item=Open"),
+        stdout.contains("KUTTU_SHELL_CONTEXT: target=dock item=Open"),
         "the dock menu's Open row was chosen:\n{stdout}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_CONTEXT: target=desktop item=Settings"),
+        stdout.contains("KUTTU_SHELL_CONTEXT: target=desktop item=Settings"),
         "the desktop menu's Settings row was chosen:\n{stdout}"
     );
     // The menu closed after the row click.
     assert!(
-        stdout.contains("AETHER_SHELL_CONTEXT: target=dock action=dismiss"),
+        stdout.contains("KUTTU_SHELL_CONTEXT: target=dock action=dismiss"),
         "the menu dismissed after choosing:\n{stdout}"
     );
 

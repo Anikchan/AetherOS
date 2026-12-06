@@ -1,26 +1,26 @@
-//! `aether-taskmanager` — Activity Manager core CLI (P5-T07, F13).
+//! `kuttu-taskmanager` — Activity Manager core CLI (P5-T07, F13).
 //!
 //! The Slint window is a thin binding over this CLI: every metric, action and
 //! export below is the same code the window calls.
 //!
 //! Usage:
-//!   aether-taskmanager --once [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS]
-//!   aether-taskmanager --tui [--interval SECS]
-//!   aether-taskmanager --accuracy-contract
-//!   aether-taskmanager --spike-s7 [--sys-root PATH] [--report PATH]
-//!   aether-taskmanager --end-task PID [--force] [--yes]
-//!   aether-taskmanager --efficiency PID on|off [--yes]
-//!   aether-taskmanager --export PATH [--format csv|json|text]
-//!   aether-taskmanager --startup-list | --startup-disable FILE | --startup-enable FILE
-//!   aether-taskmanager --services | --users
-//!   aether-taskmanager --energy-contract
-//!   aether-taskmanager --service-actions
-//!   aether-taskmanager --service-action UNIT start|stop|restart [--yes]
-//!   aether-taskmanager --polkit-policy
-//!   aether-taskmanager --pack-d-contract
-//!   aether-taskmanager --shortcut [--windows-profile]
-//!   aether-taskmanager --tab processes|performance|battery|sensors
-//!   aether-taskmanager --render DIR
+//!   kuttu-taskmanager --once [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS]
+//!   kuttu-taskmanager --tui [--interval SECS]
+//!   kuttu-taskmanager --accuracy-contract
+//!   kuttu-taskmanager --spike-s7 [--sys-root PATH] [--report PATH]
+//!   kuttu-taskmanager --end-task PID [--force] [--yes]
+//!   kuttu-taskmanager --efficiency PID on|off [--yes]
+//!   kuttu-taskmanager --export PATH [--format csv|json|text]
+//!   kuttu-taskmanager --startup-list | --startup-disable FILE | --startup-enable FILE
+//!   kuttu-taskmanager --services | --users
+//!   kuttu-taskmanager --energy-contract
+//!   kuttu-taskmanager --service-actions
+//!   kuttu-taskmanager --service-action UNIT start|stop|restart [--yes]
+//!   kuttu-taskmanager --polkit-policy
+//!   kuttu-taskmanager --pack-d-contract
+//!   kuttu-taskmanager --shortcut [--windows-profile]
+//!   kuttu-taskmanager --tab processes|performance|battery|sensors
+//!   kuttu-taskmanager --render DIR
 //!
 //! `--yes` is required for real signals and nice changes; without it actions
 //! run in dry-run mode and print what they would do.
@@ -31,21 +31,21 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use aether_lifecycled::daemon::MetricsSnapshot;
-use aether_powerd::analytics::BatteryAnalytics;
+use kuttu_lifecycled::daemon::MetricsSnapshot;
+use kuttu_powerd::analytics::BatteryAnalytics;
 
-use aether_taskmanager::collect::ProcFs;
-use aether_taskmanager::launch::{
+use kuttu_taskmanager::collect::ProcFs;
+use kuttu_taskmanager::launch::{
     launch_mode, refresh_marker, reduce_motion, LaunchMode, REFRESH_INTERVAL,
 };
-use aether_taskmanager::manager::{ActivityManager, EndTaskOutcome};
-use aether_taskmanager::model::{
+use kuttu_taskmanager::manager::{ActivityManager, EndTaskOutcome};
+use kuttu_taskmanager::model::{
     BatteryView, ExportFormat, PerformanceHistory, ProcessRow, SensorReading, ServiceRow,
     StartupItem, SystemSample, Tab, UserSession,
 };
-use aether_taskmanager::pack_d::{AppCpuTime, AppNetworkHistory};
-use aether_taskmanager::s7;
-use aether_taskmanager::window::{ActivityManagerWindow, RENDER_HEIGHT, RENDER_WIDTH};
+use kuttu_taskmanager::pack_d::{AppCpuTime, AppNetworkHistory};
+use kuttu_taskmanager::s7;
+use kuttu_taskmanager::window::{ActivityManagerWindow, RENDER_HEIGHT, RENDER_WIDTH};
 
 #[derive(Default)]
 struct Args {
@@ -163,9 +163,9 @@ fn parse_args(argv: Vec<String>) -> Args {
             }
             "--render" => args.render = Some(PathBuf::from(value("--render"))),
             "-h" | "--help" => {
-                println!("usage: aether-taskmanager [--once|--tui|--spike-s7|--end-task PID|--efficiency PID on|off|--render DIR] [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS] [--proc-root DIR] [--dry-run]");
-                println!("       aether-taskmanager --energy-contract | --accuracy-contract | --service-actions | --service-action UNIT start|stop|restart [--yes] | --polkit-policy | --pack-d-contract");
-                println!("       aether-taskmanager --pack-d-history PATH --tab app-history");
+                println!("usage: kuttu-taskmanager [--once|--tui|--spike-s7|--end-task PID|--efficiency PID on|off|--render DIR] [--json] [--limit N] [--sort cpu|memory] [--sample-window SECS] [--proc-root DIR] [--dry-run]");
+                println!("       kuttu-taskmanager --energy-contract | --accuracy-contract | --service-actions | --service-action UNIT start|stop|restart [--yes] | --polkit-policy | --pack-d-contract");
+                println!("       kuttu-taskmanager --pack-d-history PATH --tab app-history");
                 std::process::exit(0);
             }
             other => {
@@ -192,7 +192,7 @@ fn epoch_ms() -> u64 {
 fn take_snapshot(
     manager: &mut ActivityManager,
     args: &Args,
-) -> std::io::Result<aether_taskmanager::Snapshot> {
+) -> std::io::Result<kuttu_taskmanager::Snapshot> {
     let window = Duration::from_secs_f64(args.sample_window.max(0.0));
     if window.is_zero() {
         manager.refresh(epoch_ms())
@@ -217,12 +217,12 @@ fn sort_rows(rows: &mut [ProcessRow], key: Option<&str>) {
 /// The accuracy footer the text modes print: the same sentence the window's
 /// footer shows, so the CLI cannot describe the numbers differently.
 fn accuracy_footer(manager: &ActivityManager) -> String {
-    aether_taskmanager::footer_note(&manager.cpu_formula())
+    kuttu_taskmanager::footer_note(&manager.cpu_formula())
 }
 
 fn main() {
-    let startup = aether_launcher_registry::handle_launch_arg(
-        "aether-taskmanager",
+    let startup = kuttu_launcher_registry::handle_launch_arg(
+        "kuttu-taskmanager",
         std::env::args().skip(1),
     );
     if let Some(code) = startup.exit {
@@ -233,46 +233,46 @@ fn main() {
     let mode = launch_mode(&startup.rest);
     let args = parse_args(startup.rest);
     if args.energy_contract {
-        let contract = aether_taskmanager::EnergyImpact::contract();
+        let contract = kuttu_taskmanager::EnergyImpact::contract();
         println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
         return;
     }
     if args.accuracy_contract {
-        let contract = aether_taskmanager::AccuracyContract::published();
+        let contract = kuttu_taskmanager::AccuracyContract::published();
         println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
         return;
     }
     if args.service_actions {
-        let contract = aether_taskmanager::ServiceActionContract::default();
+        let contract = kuttu_taskmanager::ServiceActionContract::default();
         println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
         return;
     }
     if let Some((unit, action_key)) = &args.service_action {
-        let Some(action) = aether_taskmanager::ServiceAction::from_key(action_key) else {
+        let Some(action) = kuttu_taskmanager::ServiceAction::from_key(action_key) else {
             eprintln!("unknown service action: {action_key} (start, stop, restart)");
             std::process::exit(2);
         };
-        let mut prompt = aether_taskmanager::ServiceActionPrompt::new();
+        let mut prompt = kuttu_taskmanager::ServiceActionPrompt::new();
         match prompt.request(unit, action) {
-            aether_taskmanager::ServiceActionRequest::Confirm { plan } => {
+            kuttu_taskmanager::ServiceActionRequest::Confirm { plan } => {
                 println!("{}", plan.prompt.title);
                 println!("{}", plan.prompt.message);
                 println!("{}", plan.prompt.detail);
                 println!("command: {}", plan.command_line());
                 println!(
                     "bus: {}",
-                    aether_taskmanager::systemd_argv(&plan).join(" ")
+                    kuttu_taskmanager::systemd_argv(&plan).join(" ")
                 );
                 if args.yes {
                     // The explicit confirm: only now does the plan reach the
-                    // systemd D-Bus executor (hardware-gated on AetherOS).
-                    let executor = aether_taskmanager::SystemdDbusExecutor::system();
+                    // systemd D-Bus executor (hardware-gated on Kuttu-OS).
+                    let executor = kuttu_taskmanager::SystemdDbusExecutor::system();
                     match prompt.confirm(&executor) {
-                        aether_taskmanager::ServiceActionOutcome::Executed { output, .. } => {
+                        kuttu_taskmanager::ServiceActionOutcome::Executed { output, .. } => {
                             println!("{output}");
                             println!("SERVICE_ACTION_EXECUTED");
                         }
-                        aether_taskmanager::ServiceActionOutcome::Failed { reason, .. } => {
+                        kuttu_taskmanager::ServiceActionOutcome::Failed { reason, .. } => {
                             eprintln!("failed: {reason}");
                             println!("SERVICE_ACTION_FAILED");
                             std::process::exit(1);
@@ -289,7 +289,7 @@ fn main() {
                     println!("SERVICE_ACTION_PLAN_OK");
                 }
             }
-            aether_taskmanager::ServiceActionRequest::Refused { reason, .. } => {
+            kuttu_taskmanager::ServiceActionRequest::Refused { reason, .. } => {
                 eprintln!("refused: {reason}");
                 println!("SERVICE_ACTION_REFUSED");
                 std::process::exit(1);
@@ -300,19 +300,19 @@ fn main() {
     if args.polkit_policy {
         print!(
             "{}",
-            aether_taskmanager::polkit_policy_xml(
-                &aether_taskmanager::ServiceActionContract::default()
+            kuttu_taskmanager::polkit_policy_xml(
+                &kuttu_taskmanager::ServiceActionContract::default()
             )
         );
         return;
     }
     if args.pack_d_contract {
-        let contract = aether_taskmanager::PackDContract::published();
+        let contract = kuttu_taskmanager::PackDContract::published();
         println!("{}", serde_json::to_string_pretty(&contract).unwrap_or_default());
         return;
     }
     if args.shortcut {
-        let binding = aether_taskmanager::ShortcutBinding::default();
+        let binding = kuttu_taskmanager::ShortcutBinding::default();
         let mut payload = serde_json::to_value(&binding).unwrap_or_default();
         if let Some(object) = payload.as_object_mut() {
             object.insert(
@@ -407,8 +407,8 @@ fn main() {
                 "{} {} {} {}",
                 if item.enabled { "enabled " } else { "disabled" },
                 match item.scope {
-                    aether_taskmanager::model::StartupScope::User => "user  ",
-                    aether_taskmanager::model::StartupScope::System => "system",
+                    kuttu_taskmanager::model::StartupScope::User => "user  ",
+                    kuttu_taskmanager::model::StartupScope::System => "system",
                 },
                 item.name,
                 item.desktop_file
@@ -460,12 +460,12 @@ fn main() {
     let analytics = args.power_history.as_ref().and_then(|path| {
         BatteryAnalytics::load(path).ok()
     });
-    // The Pack D hourly buckets written by aether-powerd, so the App history
+    // The Pack D hourly buckets written by kuttu-powerd, so the App history
     // network column shows history the daemon recorded while the window was shut.
     let pack_d_network = args
         .pack_d_history
         .as_ref()
-        .and_then(|path| aether_powerd::pack_d::load_history(path).ok());
+        .and_then(|path| kuttu_powerd::pack_d::load_history(path).ok());
 
     let apply_context = |manager: &mut ActivityManager, rows: &mut Vec<_>| {
         if let Some(metrics) = &lifecycle {
@@ -477,7 +477,7 @@ fn main() {
     };
 
     if let Some(name) = args.tab.as_deref() {
-        let tab = aether_taskmanager::model::Tab::from_key(name).unwrap_or_else(|| {
+        let tab = kuttu_taskmanager::model::Tab::from_key(name).unwrap_or_else(|| {
             eprintln!(
                 "unknown tab: {name} (processes, performance, battery, sensors, app-history, startup-apps, users, details, services)"
             );
@@ -491,45 +491,45 @@ fn main() {
                 eprintln!("sampling unavailable ({error}); printing tab fallbacks");
                 (
                     Vec::new(),
-                    aether_taskmanager::SystemSample::default(),
-                    aether_taskmanager::PerformanceHistory::default(),
+                    kuttu_taskmanager::SystemSample::default(),
+                    kuttu_taskmanager::PerformanceHistory::default(),
                 )
             }
         };
         apply_context(&mut manager, &mut rows);
         match tab {
-            aether_taskmanager::model::Tab::Processes => {
+            kuttu_taskmanager::model::Tab::Processes => {
                 sort_rows(&mut rows, args.sort.as_deref());
                 print!("{}", ActivityManager::performance_text(&system));
                 println!();
                 print!("{}", ActivityManager::export(&rows, ExportFormat::Text));
                 println!("{}", accuracy_footer(&manager));
             }
-            aether_taskmanager::model::Tab::Performance => {
+            kuttu_taskmanager::model::Tab::Performance => {
                 print!(
                     "{}",
-                    aether_taskmanager::performance_report(
-                        &aether_taskmanager::performance_view(&system, &history)
+                    kuttu_taskmanager::performance_report(
+                        &kuttu_taskmanager::performance_view(&system, &history)
                     )
                 );
             }
-            aether_taskmanager::model::Tab::Battery => {
+            kuttu_taskmanager::model::Tab::Battery => {
                 let status = args
                     .battery_status
                     .as_ref()
                     .and_then(|path| manager.battery_view(path));
-                let view = aether_taskmanager::battery_view(
+                let view = kuttu_taskmanager::battery_view(
                     status.as_ref().or(system.battery.as_ref()),
                     analytics.as_ref(),
                     epoch_ms() / 1000,
                 );
-                print!("{}", aether_taskmanager::battery_report(&view));
+                print!("{}", kuttu_taskmanager::battery_report(&view));
             }
-            aether_taskmanager::model::Tab::Sensors => {
+            kuttu_taskmanager::model::Tab::Sensors => {
                 let sensors =
-                    aether_taskmanager::collect::read_sensors(&roots.sys_root);
-                let view = aether_taskmanager::sensors_view(&sensors, &system);
-                print!("{}", aether_taskmanager::sensors_report(&view));
+                    kuttu_taskmanager::collect::read_sensors(&roots.sys_root);
+                let view = kuttu_taskmanager::sensors_view(&sensors, &system);
+                print!("{}", kuttu_taskmanager::sensors_report(&view));
             }
             other => {
                 let view = table_for(
@@ -539,7 +539,7 @@ fn main() {
                     analytics.as_ref(),
                     pack_d_network.as_ref(),
                 );
-                print!("{}", aether_taskmanager::table_report(&view));
+                print!("{}", kuttu_taskmanager::table_report(&view));
             }
         }
         return;
@@ -576,7 +576,7 @@ fn main() {
                     row.pid,
                     row.state,
                     row.cpu_percent,
-                    aether_taskmanager::manager::human_bytes(row.memory_bytes),
+                    kuttu_taskmanager::manager::human_bytes(row.memory_bytes),
                     row.energy.label()
                 );
             }
@@ -638,8 +638,8 @@ fn main() {
                 "cpu_formula": formula.expression(),
                 "clock_ticks_per_second": formula.clock_ticks_per_second,
                 "window_secs": manager.sampler_window_secs(),
-                "convention": aether_taskmanager::CPU_CONVENTION,
-                "footer": aether_taskmanager::footer_note(&formula),
+                "convention": kuttu_taskmanager::CPU_CONVENTION,
+                "footer": kuttu_taskmanager::footer_note(&formula),
             },
             "cgroup_memory": snapshot.system.cgroup_memory,
             "battery": args.battery_status.as_ref().and_then(|path| manager.battery_view(path)),
@@ -671,21 +671,21 @@ fn current_uid() -> u32 {
 /// Services from the data the Activity Manager already collects.
 fn table_for(
     manager: &ActivityManager,
-    tab: aether_taskmanager::model::Tab,
-    rows: &[aether_taskmanager::ProcessRow],
+    tab: kuttu_taskmanager::model::Tab,
+    rows: &[kuttu_taskmanager::ProcessRow],
     analytics: Option<&BatteryAnalytics>,
-    network: Option<&aether_taskmanager::AppNetworkHistory>,
-) -> aether_taskmanager::TableView {
-    use aether_taskmanager::model::Tab;
+    network: Option<&kuttu_taskmanager::AppNetworkHistory>,
+) -> kuttu_taskmanager::TableView {
+    use kuttu_taskmanager::model::Tab;
     match tab {
         Tab::AppHistory => {
-            aether_taskmanager::app_history_view(analytics, None, network, epoch_ms() / 1000)
+            kuttu_taskmanager::app_history_view(analytics, None, network, epoch_ms() / 1000)
         }
-        Tab::StartupApps => aether_taskmanager::startup_view(&manager.startup_items()),
-        Tab::Users => aether_taskmanager::users_view(&manager.users(), current_uid()),
-        Tab::Details => aether_taskmanager::details_view(rows),
-        Tab::Services => aether_taskmanager::services_view(&manager.services()),
-        _ => aether_taskmanager::TableView::default(),
+        Tab::StartupApps => kuttu_taskmanager::startup_view(&manager.startup_items()),
+        Tab::Users => kuttu_taskmanager::users_view(&manager.users(), current_uid()),
+        Tab::Details => kuttu_taskmanager::details_view(rows),
+        Tab::Services => kuttu_taskmanager::services_view(&manager.services()),
+        _ => kuttu_taskmanager::TableView::default(),
     }
 }
 
@@ -723,9 +723,9 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
     let (mut rows, system, mut history) = match snapshot {
         Some(snapshot) => (snapshot.rows, Some(snapshot.system), snapshot.history),
         None => (
-            aether_taskmanager::demo_rows(),
-            Some(aether_taskmanager::demo_system()),
-            aether_taskmanager::PerformanceHistory::default(),
+            kuttu_taskmanager::demo_rows(),
+            Some(kuttu_taskmanager::demo_system()),
+            kuttu_taskmanager::PerformanceHistory::default(),
         ),
     };
     let analytics = args
@@ -737,9 +737,9 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
             // Battery tab shows the contract-driven energy table.
             let now = epoch_ms() / 1000;
             let mut analytics = BatteryAnalytics::new(64);
-            analytics.record_app_energy(now - 600, "org.aether.Browser", 18.4);
-            analytics.record_app_energy(now - 900, "org.aether.Player", 4.1);
-            analytics.record_app_energy(now - 1_200, "org.aether.Files", 0.6);
+            analytics.record_app_energy(now - 600, "org.kuttu.Browser", 18.4);
+            analytics.record_app_energy(now - 900, "org.kuttu.Player", 4.1);
+            analytics.record_app_energy(now - 1_200, "org.kuttu.Files", 0.6);
             Some(analytics)
         });
     if let Some(analytics) = &analytics {
@@ -750,14 +750,14 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
     let sample_system = system.clone().unwrap_or_default();
     if history.cpu.is_empty() {
         // Evidence render on a host without /proc: draw the demo series.
-        history = aether_taskmanager::demo_history(&sample_system);
+        history = kuttu_taskmanager::demo_history(&sample_system);
     }
     let status = args
         .battery_status
         .as_ref()
         .and_then(|path| manager.battery_view(path))
         .or_else(|| sample_system.battery.clone())
-        .or(Some(aether_taskmanager::BatteryView {
+        .or(Some(kuttu_taskmanager::BatteryView {
             percent: 79.0,
             charging: false,
             power_w: Some(9.8),
@@ -767,9 +767,9 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
             temperature_c: Some(30.5),
         }));
     let sensors = {
-        let live = aether_taskmanager::collect::read_sensors(&ProcFs::system().sys_root);
+        let live = kuttu_taskmanager::collect::read_sensors(&ProcFs::system().sys_root);
         if live.is_empty() {
-            aether_taskmanager::demo_sensors()
+            kuttu_taskmanager::demo_sensors()
         } else {
             live
         }
@@ -778,26 +778,26 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
     let startup = {
         let live = manager.startup_items();
         if live.is_empty() {
-            aether_taskmanager::demo_startup()
+            kuttu_taskmanager::demo_startup()
         } else {
             live
         }
     };
-    // Pack D history for the App history render: the buckets aether-powerd
+    // Pack D history for the App history render: the buckets kuttu-powerd
     // wrote when given, otherwise demo data built by the real integrators so
     // the screenshot shows the contract's CPU/network columns.
     let recorded_network = args
         .pack_d_history
         .as_ref()
-        .and_then(|path| aether_powerd::pack_d::load_history(path).ok());
+        .and_then(|path| kuttu_powerd::pack_d::load_history(path).ok());
     let (pack_d_cpu, pack_d_network) = match recorded_network {
-        Some(network) => (aether_taskmanager::demo_pack_d().0, network),
-        None => aether_taskmanager::demo_pack_d(),
+        Some(network) => (kuttu_taskmanager::demo_pack_d().0, network),
+        None => kuttu_taskmanager::demo_pack_d(),
     };
     let services = {
         let live = manager.services();
         if live.is_empty() {
-            aether_taskmanager::demo_services()
+            kuttu_taskmanager::demo_services()
         } else {
             live
         }
@@ -805,7 +805,7 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
     let (users, users_current_uid) = {
         let live = manager.users();
         if live.is_empty() {
-            let demo = aether_taskmanager::demo_users();
+            let demo = kuttu_taskmanager::demo_users();
             // Mark the demo's first session as the current one so the evidence
             // render shows that state.
             let uid = demo.first().map(|session| session.uid).unwrap_or(0);
@@ -838,43 +838,43 @@ fn window_data(args: &Args, manager: &mut ActivityManager) -> WindowData {
 fn bind_window(window: &ActivityManagerWindow, tab: Tab, data: &WindowData, windows_profile: bool) {
     window.bind_tabs(&data.tabs, tab);
     window.bind_shortcut(
-        &aether_taskmanager::ShortcutBinding::default(),
+        &kuttu_taskmanager::ShortcutBinding::default(),
         windows_profile,
     );
     window.bind(&data.rows, Some(&data.system), &data.query);
     match tab {
         Tab::Performance => {
-            window.bind_performance(&aether_taskmanager::performance_view(
+            window.bind_performance(&kuttu_taskmanager::performance_view(
                 &data.system,
                 &data.history,
             ));
         }
         Tab::Battery => {
-            window.bind_battery(&aether_taskmanager::battery_view(
+            window.bind_battery(&kuttu_taskmanager::battery_view(
                 data.status.as_ref().or(data.system.battery.as_ref()),
                 data.analytics.as_ref(),
                 epoch_ms() / 1000,
             ));
         }
         Tab::Sensors => {
-            window.bind_sensors(&aether_taskmanager::sensors_view(
+            window.bind_sensors(&kuttu_taskmanager::sensors_view(
                 &data.sensors,
                 &data.system,
             ));
         }
         other => {
             let view = match other {
-                Tab::AppHistory => aether_taskmanager::app_history_view(
+                Tab::AppHistory => kuttu_taskmanager::app_history_view(
                     data.analytics.as_ref(),
                     Some(&data.pack_d_cpu),
                     Some(&data.pack_d_network),
                     epoch_ms() / 1000,
                 ),
-                Tab::StartupApps => aether_taskmanager::startup_view(&data.startup),
-                Tab::Users => aether_taskmanager::users_view(&data.users, data.users_current_uid),
-                Tab::Details => aether_taskmanager::details_view(&data.rows),
-                Tab::Services => aether_taskmanager::services_view(&data.services),
-                _ => aether_taskmanager::TableView::default(),
+                Tab::StartupApps => kuttu_taskmanager::startup_view(&data.startup),
+                Tab::Users => kuttu_taskmanager::users_view(&data.users, data.users_current_uid),
+                Tab::Details => kuttu_taskmanager::details_view(&data.rows),
+                Tab::Services => kuttu_taskmanager::services_view(&data.services),
+                _ => kuttu_taskmanager::TableView::default(),
             };
             window.bind_table(&view);
         }
@@ -885,10 +885,10 @@ fn bind_window(window: &ActivityManagerWindow, tab: Tab, data: &WindowData, wind
 /// every rendered tab through the shared headless renderer (P5 evidence).
 ///
 /// The rows come from the live sampler where `/proc` exists and from
-/// [`aether_taskmanager::demo_rows`] on the dev host; the Energy column is
+/// [`kuttu_taskmanager::demo_rows`] on the dev host; the Energy column is
 /// always resolved through the contract, so the screenshot proves the binding.
 fn render_window(dir: &Path, args: &Args, manager: &mut ActivityManager) {
-    if let Err(error) = aether_ui::render::init() {
+    if let Err(error) = kuttu_ui::render::init() {
         eprintln!("cannot initialise the renderer: {error}");
         std::process::exit(1);
     }
@@ -920,10 +920,10 @@ fn render_window(dir: &Path, args: &Args, manager: &mut ActivityManager) {
         bind_window(&window, tab, &data, args.windows_profile);
 
         let path = dir.join(format!("activity-manager-{}.png", tab.key()));
-        match aether_ui::render::render_png(window.ui(), RENDER_WIDTH, RENDER_HEIGHT, &path) {
+        match kuttu_ui::render::render_png(window.ui(), RENDER_WIDTH, RENDER_HEIGHT, &path) {
             Ok(frame) => {
                 println!(
-                    "AETHER_ACTIVITY_MANAGER_RENDERED {} ({}x{}) [{}]",
+                    "KUTTU_ACTIVITY_MANAGER_RENDERED {} ({}x{}) [{}]",
                     path.display(),
                     frame.width,
                     frame.height,
@@ -971,10 +971,10 @@ fn refresh_live(window: &ActivityManagerWindow, live: &mut LiveWindow) -> usize 
 
 /// Open the Activity Manager window on the Processes tab and run its loop.
 ///
-/// A bare launch reaches this path (the shell spawns `aether-taskmanager
-/// --launch aether-taskmanager`); any CLI flag keeps the text behaviour. The
+/// A bare launch reaches this path (the shell spawns `kuttu-taskmanager
+/// --launch kuttu-taskmanager`); any CLI flag keeps the text behaviour. The
 /// timer refreshes once a second while the window is visible and reduce-motion
-/// is off, logging `AETHER_TM_WINDOW: refresh=<n> rows=<n>` per tick.
+/// is off, logging `KUTTU_TM_WINDOW: refresh=<n> rows=<n>` per tick.
 fn run_window(args: &Args, manager: ActivityManager) -> Result<(), slint::PlatformError> {
     use slint::ComponentHandle;
 
@@ -982,7 +982,7 @@ fn run_window(args: &Args, manager: ActivityManager) -> Result<(), slint::Platfo
     let data = window_data(args, &mut manager);
     let window = Rc::new(ActivityManagerWindow::new()?);
     window.bind_shortcut(
-        &aether_taskmanager::ShortcutBinding::default(),
+        &kuttu_taskmanager::ShortcutBinding::default(),
         args.windows_profile,
     );
     bind_window(&window, Tab::Processes, &data, args.windows_profile);

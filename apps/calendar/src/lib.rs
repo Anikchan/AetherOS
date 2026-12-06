@@ -1,4 +1,4 @@
-//! AetherOS Calendar & Clock default app (P4-T16, DA-07).
+//! Kuttu-OS Calendar & Clock default app (P4-T16, DA-07).
 //!
 //! * [`calendar`] — month and week grids, navigation and the JSON event store.
 //! * [`clock`] — digital/analogue clock maths, time zones, alarms, stopwatch

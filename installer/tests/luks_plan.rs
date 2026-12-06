@@ -6,9 +6,9 @@
 
 use std::path::PathBuf;
 
-use aether_installer::boot::EntryKind;
-use aether_installer::disk::{Disk, OperatingSystem, Partition, PartitionTable};
-use aether_installer::{
+use kuttu_installer::boot::EntryKind;
+use kuttu_installer::disk::{Disk, OperatingSystem, Partition, PartitionTable};
+use kuttu_installer::{
     plan_install, plan_install_with_options, InstallMode, LuksEncryption, OperationKind,
     PlanOptions, WindowsInfo, GIB, LUKS2_HEADER_BYTES, LUKS_UUID_TOKEN,
 };
@@ -92,7 +92,7 @@ fn encrypted_alongside_install_plans_a_luks2_root() {
         .iter()
         .find(|a| a.role == "root")
         .expect("root allocation");
-    assert_eq!(root.device, "/dev/mapper/aether-root");
+    assert_eq!(root.device, "/dev/mapper/kuttu-root");
     assert_eq!(root.fs, "ext4");
     assert_eq!(root.size_bytes + LUKS2_HEADER_BYTES, container.size_bytes);
 
@@ -116,7 +116,7 @@ fn encrypted_alongside_install_plans_a_luks2_root() {
         .filter(|op| op.kind == OperationKind::FormatPartition && op.detail == "Format ext4")
         .map(|op| op.target.as_str())
         .collect();
-    assert_eq!(formatted, vec!["/dev/mapper/aether-root"]);
+    assert_eq!(formatted, vec!["/dev/mapper/kuttu-root"]);
 
     let crypttab = plan
         .operations
@@ -124,7 +124,7 @@ fn encrypted_alongside_install_plans_a_luks2_root() {
         .find(|op| op.kind == OperationKind::WriteCrypttab)
         .unwrap();
     assert_eq!(crypttab.target, "/etc/crypttab");
-    assert!(crypttab.detail.contains("aether-root UUID=<LUKS-UUID> none luks"));
+    assert!(crypttab.detail.contains("kuttu-root UUID=<LUKS-UUID> none luks"));
 
     // The dry run shows the encryption and the LUKS-specific warnings.
     let text = plan.render_text();
@@ -156,21 +156,21 @@ fn erase_install_encrypts_the_new_root_and_updates_the_boot_entry() {
     let entry = plan
         .boot_entries
         .iter()
-        .find(|entry| entry.kind == EntryKind::AetherOs)
-        .expect("AetherOS entry");
-    assert!(entry.options.contains(&format!("rd.luks.name={LUKS_UUID_TOKEN}=aether-root")));
-    assert!(entry.options.contains("root=/dev/mapper/aether-root"));
+        .find(|entry| entry.kind == EntryKind::KuttuOs)
+        .expect("Kuttu-OS entry");
+    assert!(entry.options.contains(&format!("rd.luks.name={LUKS_UUID_TOKEN}=kuttu-root")));
+    assert!(entry.options.contains("root=/dev/mapper/kuttu-root"));
 
     plan.set_luks_uuid("11111111-2222-3333-4444-555555555555");
     let entry = plan
         .boot_entries
         .iter()
-        .find(|entry| entry.kind == EntryKind::AetherOs)
+        .find(|entry| entry.kind == EntryKind::KuttuOs)
         .unwrap();
     assert!(!entry.options.contains(LUKS_UUID_TOKEN));
     assert!(entry
         .options
-        .contains("rd.luks.name=11111111-2222-3333-4444-555555555555=aether-root"));
+        .contains("rd.luks.name=11111111-2222-3333-4444-555555555555=kuttu-root"));
 }
 
 #[test]
@@ -215,7 +215,7 @@ fn the_plan_serializes_with_the_encryption_section() {
     let json = serde_json::to_string(&plan).unwrap();
     assert!(json.contains("\"encryption\""));
     assert!(json.contains("\"luks_version\":2"));
-    let back: aether_installer::InstallPlan = serde_json::from_str(&json).unwrap();
+    let back: kuttu_installer::InstallPlan = serde_json::from_str(&json).unwrap();
     assert_eq!(back, plan);
 }
 
@@ -235,6 +235,6 @@ fn an_invalid_mapper_name_is_refused_before_any_operation() {
     .unwrap_err();
     assert!(matches!(
         error,
-        aether_installer::PlanError::InvalidEncryption(_)
+        kuttu_installer::PlanError::InvalidEncryption(_)
     ));
 }

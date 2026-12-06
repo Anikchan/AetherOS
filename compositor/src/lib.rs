@@ -1,4 +1,4 @@
-//! AetherOS compositor (Smithay-based, P3).
+//! Kuttu-OS compositor (Smithay-based, P3).
 //!
 //! Phase P3-T01: compositor skeleton. Starts as a headless Wayland compositor
 //! (no DRM/KMS, no input) — the same scope proven by spike S2 (P0-T08).
@@ -40,91 +40,91 @@
 //! default above, kept for CI and the dev host) and, behind the `drm` cargo
 //! feature, `backend::drm` — DRM/KMS page flips on the primary plane through
 //! GBM + EGL/GLES, with libinput reading evdev through a libseat-managed udev
-//! seat. `AETHER_COMPOSITOR_BACKEND` (`headless` | `drm` | `kms` | `auto`)
+//! seat. `KUTTU_COMPOSITOR_BACKEND` (`headless` | `drm` | `kms` | `auto`)
 //! selects it; `auto` follows the presence of `/dev/dri/card*`. The DRM path
 //! reuses the same window-manager, damage, frame-scheduling, scanout and glass
-//! state: [`AetherCompositor::begin_frame`] / `complete_frame` are the two
-//! halves of [`AetherCompositor::frame_tick`], so the KMS renderer presents the
+//! state: [`KuttuCompositor::begin_frame`] / `complete_frame` are the two
+//! halves of [`KuttuCompositor::frame_tick`], so the KMS renderer presents the
 //! frame between them and answers `wl_surface.frame` only after the VBlank.
 //!
-//! Run: `cargo run -p aether-compositor` (or `aether-compositor` binary).
-//! On hardware: `cargo build -p aether-compositor --features drm` then
-//! `AETHER_COMPOSITOR_BACKEND=drm ./target/debug/aether-compositor`
+//! Run: `cargo run -p kuttu-compositor` (or `kuttu-compositor` binary).
+//! On hardware: `cargo build -p kuttu-compositor --features drm` then
+//! `KUTTU_COMPOSITOR_BACKEND=drm ./target/debug/kuttu-compositor`
 //! (see `compositor/README.md`).
-//! Markers: `AETHER_COMPOSITOR_BACKEND: headless|drm`,
-//!          `AETHER_COMPOSITOR_SOCKET_READY: wayland-0`,
-//!          `AETHER_COMPOSITOR_OUTPUT: …`,
-//!          `AETHER_COMPOSITOR_OUTPUT_COUNT: 2`,
-//!          `AETHER_COMPOSITOR_OUTPUT_BOUND: …`,
-//!          `AETHER_COMPOSITOR_XDG_TOPLEVEL: …`,
-//!          `AETHER_COMPOSITOR_LAYER_SURFACE: …`,
-//!          `AETHER_COMPOSITOR_LAYER_CONFIGURE: …`,
-//!          `AETHER_COMPOSITOR_BUFFER_SCALE: …`,
-//!          `AETHER_COMPOSITOR_SURFACE_RENDER: surface=… buffer_scale=… logical=… physical=… output_scale=…`
+//! Markers: `KUTTU_COMPOSITOR_BACKEND: headless|drm`,
+//!          `KUTTU_COMPOSITOR_SOCKET_READY: wayland-0`,
+//!          `KUTTU_COMPOSITOR_OUTPUT: …`,
+//!          `KUTTU_COMPOSITOR_OUTPUT_COUNT: 2`,
+//!          `KUTTU_COMPOSITOR_OUTPUT_BOUND: …`,
+//!          `KUTTU_COMPOSITOR_XDG_TOPLEVEL: …`,
+//!          `KUTTU_COMPOSITOR_LAYER_SURFACE: …`,
+//!          `KUTTU_COMPOSITOR_LAYER_CONFIGURE: …`,
+//!          `KUTTU_COMPOSITOR_BUFFER_SCALE: …`,
+//!          `KUTTU_COMPOSITOR_SURFACE_RENDER: surface=… buffer_scale=… logical=… physical=… output_scale=…`
 //!          (device-scale evidence: a scaled output or a `buffer_scale > 1` client),
-//!          `AETHER_COMPOSITOR_CLIENT_MAPPED`,
-//!          `AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=… buffer=… scale=… placed=…`
+//!          `KUTTU_COMPOSITOR_CLIENT_MAPPED`,
+//!          `KUTTU_COMPOSITOR_SURFACE_ELEMENT: surface=… buffer=… scale=… placed=…`
 //!          (once per surface that produced a render element: a mapped surface
 //!          without one is the 2026-11-29 black screen),
-//!          `AETHER_COMPOSITOR_FRAME_RATE: 60`,
-//!          `AETHER_COMPOSITOR_EFFECT_TIER: full`,
-//!          `AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=… blur=…`,
-//!          `AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=… to=… reason=…`,
-//!          `AETHER_COMPOSITOR_GLASS_GPU_PROFILE: name=… measured=false …`,
-//!          `AETHER_COMPOSITOR_GLASS_PLAN: tier=… windows=… passes=… est_ms=…`,
-//!          `AETHER_COMPOSITOR_GLASS_SHADER: tier=… frosted=… …`,
-//!          `AETHER_COMPOSITOR_GLASS_DEGRADED: reason=… tier=…` (once, when a
+//!          `KUTTU_COMPOSITOR_FRAME_RATE: 60`,
+//!          `KUTTU_COMPOSITOR_EFFECT_TIER: full`,
+//!          `KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier=… blur=…`,
+//!          `KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH: from=… to=… reason=…`,
+//!          `KUTTU_COMPOSITOR_GLASS_GPU_PROFILE: name=… measured=false …`,
+//!          `KUTTU_COMPOSITOR_GLASS_PLAN: tier=… windows=… passes=… est_ms=…`,
+//!          `KUTTU_COMPOSITOR_GLASS_SHADER: tier=… frosted=… …`,
+//!          `KUTTU_COMPOSITOR_GLASS_DEGRADED: reason=… tier=…` (once, when a
 //!          shader did not compile and the renderer fell back to the composite),
-//!          `AETHER_COMPOSITOR_GLASS_SHADERLOG: program=… variant=… log=…`
+//!          `KUTTU_COMPOSITOR_GLASS_SHADERLOG: program=… variant=… log=…`
 //!          (only on a compile failure: the driver's `glGetShaderInfoLog`),
-//!          `AETHER_COMPOSITOR_GLASS_STATS: surfaces=… passes=… failures=…`,
-//!          `AETHER_COMPOSITOR_FRAME: n=… damage_px=… frost_px=… backdrop_px=… tier=… est_ms=…`,
-//!          `AETHER_COMPOSITOR_FRAME_CALLBACKS: n=…`,
-//!          `AETHER_COMPOSITOR_IDLE: idle_ms=… idle_pct=…`,
-//!          `AETHER_COMPOSITOR_FRAME_STATS: frames=… idle_skips=…`,
-//!          `AETHER_COMPOSITOR_EFFECT_SUMMARY: tier=… tier_switches=…`,
-//!          `AETHER_COMPOSITOR_SCANOUT: mode=direct|composite …`,
-//!          `AETHER_COMPOSITOR_SCANOUT_FRAME: n=… window=… damage_px=…`,
-//!          `AETHER_COMPOSITOR_SCANOUT_STATS: mode=… direct_frames=…`,
-//!          `AETHER_COMPOSITOR_PING: client=… serial=…`,
-//!          `AETHER_COMPOSITOR_PONG: client=… serial=… rtt_ms=… recovered=…`,
-//!          `AETHER_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`,
-//!          `AETHER_COMPOSITOR_FRAME_GAP: ms=… threshold_ms=…`,
-//!          `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …`,
-//!          `AETHER_COMPOSITOR_NO_HANG_SUMMARY: …`,
-//!          `AETHER_COMPOSITOR_FOCUS: surface=<label|none> reason=<click|new-toplevel|layer|return|focus>`
+//!          `KUTTU_COMPOSITOR_GLASS_STATS: surfaces=… passes=… failures=…`,
+//!          `KUTTU_COMPOSITOR_FRAME: n=… damage_px=… frost_px=… backdrop_px=… tier=… est_ms=…`,
+//!          `KUTTU_COMPOSITOR_FRAME_CALLBACKS: n=…`,
+//!          `KUTTU_COMPOSITOR_IDLE: idle_ms=… idle_pct=…`,
+//!          `KUTTU_COMPOSITOR_FRAME_STATS: frames=… idle_skips=…`,
+//!          `KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier=… tier_switches=…`,
+//!          `KUTTU_COMPOSITOR_SCANOUT: mode=direct|composite …`,
+//!          `KUTTU_COMPOSITOR_SCANOUT_FRAME: n=… window=… damage_px=…`,
+//!          `KUTTU_COMPOSITOR_SCANOUT_STATS: mode=… direct_frames=…`,
+//!          `KUTTU_COMPOSITOR_PING: client=… serial=…`,
+//!          `KUTTU_COMPOSITOR_PONG: client=… serial=… rtt_ms=… recovered=…`,
+//!          `KUTTU_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`,
+//!          `KUTTU_COMPOSITOR_FRAME_GAP: ms=… threshold_ms=…`,
+//!          `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …`,
+//!          `KUTTU_COMPOSITOR_NO_HANG_SUMMARY: …`,
+//!          `KUTTU_COMPOSITOR_FOCUS: surface=<label|none> reason=<click|new-toplevel|layer|return|focus>`
 //!          (one per keyboard focus change, so a test can assert typing landed),
-//!          `AETHER_COMPOSITOR_AGENT: state=listening path=…` (the runtime
-//!          control FIFO is open), `AETHER_COMPOSITOR_AGENT: state=ready focus=…`
-//!          (reply to `ping`), `AETHER_COMPOSITOR_AGENT: cmd=… args=… state=ok`
+//!          `KUTTU_COMPOSITOR_AGENT: state=listening path=…` (the runtime
+//!          control FIFO is open), `KUTTU_COMPOSITOR_AGENT: state=ready focus=…`
+//!          (reply to `ping`), `KUTTU_COMPOSITOR_AGENT: cmd=… args=… state=ok`
 //!          / `… state=error error=…` (one per control command; see [`agent`]),
-//!          `AETHER_COMPOSITOR_FRAME_SLOW: … layers=<namespaces|none>`
+//!          `KUTTU_COMPOSITOR_FRAME_SLOW: … layers=<namespaces|none>`
 //!          (DRM only: the layer surfaces whose damage the slow frame carried),
-//!          `AETHER_COMPOSITOR_DONE`.
+//!          `KUTTU_COMPOSITOR_DONE`.
 //!
-//! Env: `AETHER_COMPOSITOR_GRACE_MS` (default 3000) — how long the compositor
+//! Env: `KUTTU_COMPOSITOR_GRACE_MS` (default 3000) — how long the compositor
 //! keeps running after the first mapped surface before exiting. The headless
 //! multi-output test raises it so two clients' worth of surfaces can be
 //! exercised in one run.
-//! `AETHER_COMPOSITOR_EFFECT_TIER` (`full` | `reduced` | `minimal`, default
-//! `full`) selects the glass tier; `AETHER_COMPOSITOR_TARGET_FPS` (default 60)
+//! `KUTTU_COMPOSITOR_EFFECT_TIER` (`full` | `reduced` | `minimal`, default
+//! `full`) selects the glass tier; `KUTTU_COMPOSITOR_TARGET_FPS` (default 60)
 //! sets the frame pacing/budget target.
-//! `AETHER_COMPOSITOR_BACKEND` (`headless` | `drm` | `kms` | `auto`, default
+//! `KUTTU_COMPOSITOR_BACKEND` (`headless` | `drm` | `kms` | `auto`, default
 //! `auto`) selects the output backend; see [`backend::select_backend`].
-//! `AETHER_COMPOSITOR_PING_INTERVAL_MS` (default 2000) and
-//! `AETHER_COMPOSITOR_PING_TIMEOUT_MS` (default 5000, the NH-02 limit) drive the
-//! Wayland ping watchdog; `AETHER_COMPOSITOR_FRAME_GAP_MS` (default 1000) is the
-//! frame-gap logging threshold; `AETHER_COMPOSITOR_SHELL_WATCHDOG_MS` (default
+//! `KUTTU_COMPOSITOR_PING_INTERVAL_MS` (default 2000) and
+//! `KUTTU_COMPOSITOR_PING_TIMEOUT_MS` (default 5000, the NH-02 limit) drive the
+//! Wayland ping watchdog; `KUTTU_COMPOSITOR_FRAME_GAP_MS` (default 1000) is the
+//! frame-gap logging threshold; `KUTTU_COMPOSITOR_SHELL_WATCHDOG_MS` (default
 //! 5000) is the layer-shell commit-freshness timeout.
-//! `AETHER_COMPOSITOR_OUTPUT_SCALE` (DRM only, default 1) advertises a fractional
+//! `KUTTU_COMPOSITOR_OUTPUT_SCALE` (DRM only, default 1) advertises a fractional
 //! output scale, so a HiDPI panel is configured in logical pixels and clients
 //! draw into device-scale buffers.
-//! `AETHER_COMPOSITOR_AGENT` (`0` | `1`, default `0`) enables the runtime
-//! control channel the on-device test agent drives; `AETHER_COMPOSITOR_AGENT_FIFO`
-//! overrides its path (default `/run/aether/agent.fifo`). See [`agent`].
+//! `KUTTU_COMPOSITOR_AGENT` (`0` | `1`, default `0`) enables the runtime
+//! control channel the on-device test agent drives; `KUTTU_COMPOSITOR_AGENT_FIFO`
+//! overrides its path (default `/run/kuttu/agent.fifo`). See [`agent`].
 //!
 //! The Rust module and the wire protocol share the word "compositor"; see
-//! [`AetherCompositor`] (state) vs. `wayland::compositor` (protocol).
+//! [`KuttuCompositor`] (state) vs. `wayland::compositor` (protocol).
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -192,10 +192,10 @@ mod glass;
 pub mod glass_shader;
 mod hang;
 /// Runtime control channel for the on-device test agent
-/// (`AETHER_COMPOSITOR_AGENT`, `/run/aether/agent.fifo`): `move`, `click`,
+/// (`KUTTU_COMPOSITOR_AGENT`, `/run/kuttu/agent.fifo`): `move`, `click`,
 /// `key`/`keydown`/`keyup`, `dump`, `ping`, `sleep`.
 pub mod agent;
-/// Test-only headless key injection (`AETHER_COMPOSITOR_INJECT_KEYS`).
+/// Test-only headless key injection (`KUTTU_COMPOSITOR_INJECT_KEYS`).
 pub mod inject;
 mod scanout;
 mod scheduling;
@@ -245,14 +245,14 @@ pub struct HeadlessOutputSpec {
 ///   protocols round up), `zxdg_output_v1` logical size 1920×1200 at (1920, 0).
 pub const HEADLESS_OUTPUTS: &[HeadlessOutputSpec] = &[
     HeadlessOutputSpec {
-        name: "aether-headless-0",
+        name: "kuttu-headless-0",
         mode: (1920, 1080),
         scale: Scale::Integer(1),
         location: (0, 0),
         physical_mm: (344, 194),
     },
     HeadlessOutputSpec {
-        name: "aether-headless-1",
+        name: "kuttu-headless-1",
         mode: (2880, 1800),
         scale: Scale::Fractional(1.5),
         location: (1920, 0),
@@ -269,7 +269,7 @@ pub struct LayerSurfaceEntry {
     pub output: Option<String>,
 }
 
-/// The surface under the pointer, as [`AetherCompositor::pointer_target`]
+/// The surface under the pointer, as [`KuttuCompositor::pointer_target`]
 /// resolves it.
 #[derive(Debug, Clone)]
 pub struct PointerTarget {
@@ -366,10 +366,10 @@ impl Default for PresentSummary {
 
 /// Compositor state shared between the Wayland dispatch handlers and the
 /// main loop.
-pub struct AetherCompositor {
-    /// Present/input counters for `AETHER_COMPOSITOR_PRESENT_SUMMARY`.
+pub struct KuttuCompositor {
+    /// Present/input counters for `KUTTU_COMPOSITOR_PRESENT_SUMMARY`.
     pub present_summary: PresentSummary,
-    /// Input counters for `AETHER_COMPOSITOR_INPUT_SUMMARY`.
+    /// Input counters for `KUTTU_COMPOSITOR_INPUT_SUMMARY`.
     pub input_window: InputWindow,
     pub compositor: CompositorState,
     pub shm: ShmState,
@@ -401,7 +401,7 @@ pub struct AetherCompositor {
     /// Surfaces whose buffer scale has already been reported.
     scaled_surfaces: HashSet<ObjectId>,
     /// Last layer-surface placement reported as
-    /// `AETHER_COMPOSITOR_LAYER_DAMAGE`, so the marker is printed once per
+    /// `KUTTU_COMPOSITOR_LAYER_DAMAGE`, so the marker is printed once per
     /// placement instead of once per committed frame.
     reported_layer_placement: HashMap<ObjectId, Rect>,
     /// Layer namespaces whose damage is queued for the next frame, so a slow
@@ -422,10 +422,10 @@ pub struct AetherCompositor {
     /// Test-only pacing for injected keys: one key every N ms. Unset keeps the
     /// device cadence (one key per frame interval).
     inject_key_interval: Option<Duration>,
-    /// Runtime control channel state (`/run/aether/agent.fifo`): the pending
+    /// Runtime control channel state (`/run/kuttu/agent.fifo`): the pending
     /// `dump <path>` frame and the queued `sleep <ms>` acknowledgements.
     pub(crate) agent: agent::AgentState,
-    /// Reason to report with the next `AETHER_COMPOSITOR_FOCUS` marker, set by
+    /// Reason to report with the next `KUTTU_COMPOSITOR_FOCUS` marker, set by
     /// [`Self::focus_surface`] and consumed by [`SeatHandler::focus_changed`],
     /// which sees every focus change smithay performs.
     focus_reason: Option<&'static str>,
@@ -436,7 +436,7 @@ pub struct AetherCompositor {
     pub effects: GlassPipeline,
     /// P3-T05 automatic tier switching (hysteresis) from measured frame times.
     pub tier_policy: TierPolicy,
-    /// True when `AETHER_COMPOSITOR_EFFECT_TIER` named a tier: the operator's
+    /// True when `KUTTU_COMPOSITOR_EFFECT_TIER` named a tier: the operator's
     /// choice is then fixed and the auto policy never raises it again. The
     /// image's session unit sets `minimal`, and the auto policy used to raise
     /// it to `reduced`; the first blurred window hover then took 1.9 s
@@ -468,7 +468,7 @@ pub struct AetherCompositor {
     pub frame_callbacks_sent: u64,
     /// Tier changes performed at runtime (env, API, or the tier policy).
     pub tier_switches: u32,
-    /// Window count of the last `AETHER_COMPOSITOR_GLASS_PLAN` marker.
+    /// Window count of the last `KUTTU_COMPOSITOR_GLASS_PLAN` marker.
     pub reported_windows: usize,
     /// Monotonic id source for managed toplevels.
     next_window_id: u64,
@@ -501,20 +501,20 @@ pub struct AetherCompositor {
     /// the replay is paced to the frame interval instead of bursting.
     inject_at: Option<Instant>,
     /// Surfaces whose render element has been reported
-    /// (`AETHER_COMPOSITOR_SURFACE_ELEMENT`), so a surface is logged once.
+    /// (`KUTTU_COMPOSITOR_SURFACE_ELEMENT`), so a surface is logged once.
     reported_surface_elements: std::collections::HashSet<ObjectId>,
     /// Surface the pointer was over at the last move, so a move onto a new
     /// surface is reported as `event=enter` instead of `event=motion`.
     pointer_over: Option<ObjectId>,
     /// Labels of the surfaces that produced an element in the last presented
     /// frame, so a *change* (a panel vanishing from alternate frames) is
-    /// reported as `AETHER_COMPOSITOR_ELEMENT_SET`.
+    /// reported as `KUTTU_COMPOSITOR_ELEMENT_SET`.
     last_element_set: Vec<String>,
     /// Last reported cursor source (`builtin`/`client`).
     cursor_source: Option<&'static str>,
     /// Wall-clock milliseconds the last frame spent in the DRM backend
     /// (element build + glass passes + `render_frame`), reported by
-    /// [`AetherCompositor::note_render_ms`].
+    /// [`KuttuCompositor::note_render_ms`].
     pub last_render_ms: f64,
     /// A measured-slow frame latched the tier down: the model's estimate may
     /// still raise it, so a software rasteriser cannot flap between tiers.
@@ -528,11 +528,11 @@ pub struct AetherCompositor {
     /// handle sends `wl_buffer.release` when its last clone drops, so keeping
     /// the displayed one here postpones smithay's own release until the frame
     /// that replaced it was presented. Dropping it in
-    /// [`AetherCompositor::release_presented_buffers`] is therefore both the
-    /// release and the `AETHER_COMPOSITOR_BUFFER_RELEASED` marker, and no buffer
+    /// [`KuttuCompositor::release_presented_buffers`] is therefore both the
+    /// release and the `KUTTU_COMPOSITOR_BUFFER_RELEASED` marker, and no buffer
     /// is ever released twice.
     presented_buffers: HashMap<ObjectId, Buffer>,
-    /// Stable numeric ids used by `AETHER_COMPOSITOR_BUFFER_RELEASED`.
+    /// Stable numeric ids used by `KUTTU_COMPOSITOR_BUFFER_RELEASED`.
     surface_ids: HashMap<ObjectId, u64>,
     next_surface_id: u64,
     /// `wl_buffer.release` events sent since start-up (reported in the frame
@@ -550,14 +550,14 @@ pub struct AetherCompositor {
     pub timed_out: bool,
 }
 
-impl AetherCompositor {
+impl KuttuCompositor {
     /// Headless compositor with the standard two-monitor HiDPI layout.
     pub fn new(dh: &DisplayHandle) -> Self {
         Self::new_with_outputs(dh, HEADLESS_OUTPUTS)
     }
 
     /// P3-T09: state for the DRM backend. No synthetic outputs are created; the
-    /// KMS connector is registered by [`AetherCompositor::register_output`]
+    /// KMS connector is registered by [`KuttuCompositor::register_output`]
     /// once the device is open.
     pub fn new_for_drm(dh: &DisplayHandle) -> Self {
         Self::new_with_outputs(dh, &[])
@@ -568,31 +568,31 @@ impl AetherCompositor {
         // P3-T05: the effect tier is selectable; the default is Full, matching
         // the design doc. Unknown values fall back to Full instead of failing so
         // a typo cannot leave the desktop without a blur policy.
-        let tier = std::env::var("AETHER_COMPOSITOR_EFFECT_TIER")
+        let tier = std::env::var("KUTTU_COMPOSITOR_EFFECT_TIER")
             .ok()
             .and_then(|value| GlassTier::parse(&value))
             .unwrap_or(GlassTier::Full);
-        let target_fps = std::env::var("AETHER_COMPOSITOR_TARGET_FPS")
+        let target_fps = std::env::var("KUTTU_COMPOSITOR_TARGET_FPS")
             .ok()
             .and_then(|value| value.parse::<u32>().ok())
             .filter(|fps| *fps > 0)
             .unwrap_or(glass::DEFAULT_TARGET_FPS);
-        let tier_fixed = std::env::var("AETHER_COMPOSITOR_EFFECT_TIER")
+        let tier_fixed = std::env::var("KUTTU_COMPOSITOR_EFFECT_TIER")
             .ok()
             .map(|value| GlassTier::parse(&value).is_some())
             .unwrap_or(false);
         let effects = GlassPipeline::new(tier);
         // P3-T08 thresholds; every one of them is overridable so the headless
         // acceptance tests can run the whole state machine in a second.
-        let ping_interval = env_millis("AETHER_COMPOSITOR_PING_INTERVAL_MS", 2_000);
-        let ping_timeout = env_millis("AETHER_COMPOSITOR_PING_TIMEOUT_MS", 5_000);
-        let frame_gap = env_millis("AETHER_COMPOSITOR_FRAME_GAP_MS", 1_000);
-        let shell_watchdog = env_millis("AETHER_COMPOSITOR_SHELL_WATCHDOG_MS", 5_000);
+        let ping_interval = env_millis("KUTTU_COMPOSITOR_PING_INTERVAL_MS", 2_000);
+        let ping_timeout = env_millis("KUTTU_COMPOSITOR_PING_TIMEOUT_MS", 5_000);
+        let frame_gap = env_millis("KUTTU_COMPOSITOR_FRAME_GAP_MS", 1_000);
+        let shell_watchdog = env_millis("KUTTU_COMPOSITOR_SHELL_WATCHDOG_MS", 5_000);
         // Three measured frames over budget is enough to prove the rasteriser
         // cannot hold the tier: at the 1 fps the software path actually
         // delivered, the old default of 30 cost half a minute of lag before
         // the first degrade.
-        let tier_dwell = std::env::var("AETHER_COMPOSITOR_TIER_DWELL")
+        let tier_dwell = std::env::var("KUTTU_COMPOSITOR_TIER_DWELL")
             .ok()
             .and_then(|value| value.parse::<u32>().ok())
             .filter(|dwell| *dwell > 0)
@@ -693,23 +693,23 @@ impl AetherCompositor {
             .map(|size| (size.w, size.h))
             .unwrap_or((1920, 1080));
         state.wm = WorkspaceManager::new(ow, oh);
-        println!("AETHER_COMPOSITOR_OUTPUT_COUNT: {}", state.outputs.len());
-        println!("AETHER_COMPOSITOR_FRAME_RATE: {target_fps}");
+        println!("KUTTU_COMPOSITOR_OUTPUT_COUNT: {}", state.outputs.len());
+        println!("KUTTU_COMPOSITOR_FRAME_RATE: {target_fps}");
         println!(
-            "AETHER_COMPOSITOR_EFFECT_TIER: {}",
+            "KUTTU_COMPOSITOR_EFFECT_TIER: {}",
             state.effects.tier().name()
         );
         println!(
-            "AETHER_COMPOSITOR_EFFECT_PIPELINE: {}",
+            "KUTTU_COMPOSITOR_EFFECT_PIPELINE: {}",
             state.effects.material().describe()
         );
         println!(
-            "AETHER_COMPOSITOR_GLASS_GPU_PROFILE: {}",
+            "KUTTU_COMPOSITOR_GLASS_GPU_PROFILE: {}",
             state.effects.profile().describe()
         );
         state.report_glass_plan(&[]);
         println!(
-            "AETHER_COMPOSITOR_NO_HANG_CONFIG: ping_interval_ms={} ping_timeout_ms={} frame_gap_ms={} shell_watchdog_ms={}",
+            "KUTTU_COMPOSITOR_NO_HANG_CONFIG: ping_interval_ms={} ping_timeout_ms={} frame_gap_ms={} shell_watchdog_ms={}",
             state.ping_interval.as_millis(),
             state.hang.timeout().as_millis(),
             state.frame_gaps.threshold().as_millis(),
@@ -728,12 +728,12 @@ impl AetherCompositor {
         self.effects.set_tier(tier);
         self.tier_switches += 1;
         println!(
-            "AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from={} to={} reason={reason}",
+            "KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH: from={} to={} reason={reason}",
             from.name(),
             tier.name()
         );
         println!(
-            "AETHER_COMPOSITOR_EFFECT_PIPELINE: {}",
+            "KUTTU_COMPOSITOR_EFFECT_PIPELINE: {}",
             self.effects.material().describe()
         );
         self.report_glass_plan(&[]);
@@ -757,7 +757,7 @@ impl AetherCompositor {
     }
 
     /// Print the resolved glass plan and modelled frame cost for the visible
-    /// windows at the current tier (`AETHER_COMPOSITOR_GLASS_PLAN`). An empty
+    /// windows at the current tier (`KUTTU_COMPOSITOR_GLASS_PLAN`). An empty
     /// `damage` slice means a full repaint, i.e. the worst-case frame.
     pub fn report_glass_plan(&mut self, damage: &[Rect]) {
         let pairs: Vec<(GlassSurface, Vec<Rect>)> = self
@@ -769,7 +769,7 @@ impl AetherCompositor {
         let material = self.effects.material();
         self.reported_windows = pairs.len();
         println!(
-            "AETHER_COMPOSITOR_GLASS_PLAN: {} windows={} passes={} damage_rects={} damaged_px={} covered_px={} est_ms={:.3} budget_ms={:.2} share={:.3} within_budget={}",
+            "KUTTU_COMPOSITOR_GLASS_PLAN: {} windows={} passes={} damage_rects={} damaged_px={} covered_px={} est_ms={:.3} budget_ms={:.2} share={:.3} within_budget={}",
             material.describe(),
             cost.windows,
             material.passes().len(),
@@ -813,14 +813,14 @@ impl AetherCompositor {
     /// Consumes the damage and advances the pacing/idle accounting, but leaves
     /// presentation to the caller: the headless path answers callbacks straight
     /// away, while the DRM backend renders on the GPU and only answers them once
-    /// the page flip completed ([`AetherCompositor::complete_frame`]).
+    /// the page flip completed ([`KuttuCompositor::complete_frame`]).
     pub fn begin_frame(&mut self) -> Option<Frame> {
         let now = Instant::now();
         if !self.frames.due(now) {
             self.frames.note_idle(now);
             if self.frames.take_idle_report(now) {
                 println!(
-                    "AETHER_COMPOSITOR_IDLE: idle_ms={} idle_pct={:.1} frames={}",
+                    "KUTTU_COMPOSITOR_IDLE: idle_ms={} idle_pct={:.1} frames={}",
                     self.frames.idle_time(now).as_millis(),
                     self.frames.estimated_gpu_idle_percent(now),
                     self.frames.frames
@@ -835,7 +835,7 @@ impl AetherCompositor {
     }
 
     /// P3-T06: report the presented frame and answer its `wl_surface.frame`
-    /// callbacks. Safe to call once per [`AetherCompositor::begin_frame`]-taken
+    /// callbacks. Safe to call once per [`KuttuCompositor::begin_frame`]-taken
     /// frame.
     pub fn complete_frame(&mut self, frame: &Frame) {
         let direct = self.scanout.is_direct();
@@ -846,7 +846,7 @@ impl AetherCompositor {
             self.scanout.direct_frames += 1;
             if frame.index <= 5 || frame.index % 120 == 0 {
                 println!(
-                    "AETHER_COMPOSITOR_SCANOUT_FRAME: n={} window={} damage_px={} passes=0",
+                    "KUTTU_COMPOSITOR_SCANOUT_FRAME: n={} window={} damage_px={} passes=0",
                     frame.index, window, frame.damage_pixels
                 );
             }
@@ -867,7 +867,7 @@ impl AetherCompositor {
                 // reported as zero instead of being computed.
                 if frame.damage.is_empty() {
                     println!(
-                        "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects=0 damage_px=0 frost_px=0 backdrop_px=0 backdrop_union_px=0 windows={} tier={} est_ms={:.3} render_ms={:.1}",
+                        "KUTTU_COMPOSITOR_FRAME: n={} time_ms={} damage_rects=0 damage_px=0 frost_px=0 backdrop_px=0 backdrop_union_px=0 windows={} tier={} est_ms={:.3} render_ms={:.1}",
                         frame.index,
                         frame.time_ms,
                         cost.windows,
@@ -933,7 +933,7 @@ impl AetherCompositor {
                         (0, 0)
                     };
                 println!(
-                    "AETHER_COMPOSITOR_FRAME: n={} time_ms={} damage_rects={} damage_px={} frost_px={} backdrop_px={} backdrop_union_px={} windows={} tier={} est_ms={:.3} render_ms={:.1}",
+                    "KUTTU_COMPOSITOR_FRAME: n={} time_ms={} damage_rects={} damage_px={} frost_px={} backdrop_px={} backdrop_union_px={} windows={} tier={} est_ms={:.3} render_ms={:.1}",
                     frame.index,
                     frame.time_ms,
                     frame.damage.len(),
@@ -1001,7 +1001,7 @@ impl AetherCompositor {
         let callbacks = self.send_frame_callbacks(frame.time_ms);
         if callbacks > 0 && (frame.index <= 5 || frame.index % 120 == 0) {
             println!(
-                "AETHER_COMPOSITOR_FRAME_CALLBACKS: n={callbacks} time_ms={}",
+                "KUTTU_COMPOSITOR_FRAME_CALLBACKS: n={callbacks} time_ms={}",
                 frame.time_ms
             );
         }
@@ -1103,7 +1103,7 @@ impl AetherCompositor {
         // 1. Move clients whose ping was not answered to "Not responding".
         for transition in self.hang.tick(now) {
             println!(
-                "AETHER_COMPOSITOR_APP_STATE: client={} state={} after_ms={}",
+                "KUTTU_COMPOSITOR_APP_STATE: client={} state={} after_ms={}",
                 transition.client,
                 transition.to.as_str(),
                 transition.after.as_millis()
@@ -1122,7 +1122,7 @@ impl AetherCompositor {
                     .get(id as usize)
                     .map(|client| client.send_ping(Serial::from(serial)));
                 if matches!(sent, Some(Ok(()))) && self.hang.begin_ping(id, serial, now) {
-                    println!("AETHER_COMPOSITOR_PING: client={id} serial={serial}");
+                    println!("KUTTU_COMPOSITOR_PING: client={id} serial={serial}");
                 }
             }
         }
@@ -1156,7 +1156,7 @@ impl AetherCompositor {
             (size.w, size.h, data.buffer_scale())
         });
         println!(
-            "AETHER_COMPOSITOR_SURFACE_ELEMENT: surface={label} buffer={buffer_w}x{buffer_h} scale={scale} placed={}x{}",
+            "KUTTU_COMPOSITOR_SURFACE_ELEMENT: surface={label} buffer={buffer_w}x{buffer_h} scale={scale} placed={}x{}",
             placed.0, placed.1
         );
     }
@@ -1175,7 +1175,7 @@ impl AetherCompositor {
         }
         self.last_element_set = labels.to_vec();
         println!(
-            "AETHER_COMPOSITOR_ELEMENT_SET: n={frame} count={} labels={}",
+            "KUTTU_COMPOSITOR_ELEMENT_SET: n={frame} count={} labels={}",
             labels.len(),
             labels.join(",")
         );
@@ -1206,7 +1206,7 @@ impl AetherCompositor {
             return None;
         }
         let line = format!(
-            "AETHER_COMPOSITOR_INPUT_SUMMARY: window_ms={} events={} motions={} buttons={} keys={} rate_hz={:.1} dx_avg={:.1} dy_avg={:.1}",
+            "KUTTU_COMPOSITOR_INPUT_SUMMARY: window_ms={} events={} motions={} buttons={} keys={} rate_hz={:.1} dx_avg={:.1} dy_avg={:.1}",
             (elapsed * 1000.0) as u64,
             window.events,
             window.motions,
@@ -1259,7 +1259,7 @@ impl AetherCompositor {
         let fps = summary.presents as f64 / window;
         let average = summary.render_ms_sum / summary.presents.max(1) as f64;
         let line = format!(
-            "AETHER_COMPOSITOR_PRESENT_SUMMARY: window_ms={} presents={} fps={:.1} empty={} full={} avg_render_ms={:.1} max_render_ms={:.1} motions={} buttons={}",
+            "KUTTU_COMPOSITOR_PRESENT_SUMMARY: window_ms={} presents={} fps={:.1} empty={} full={} avg_render_ms={:.1} max_render_ms={:.1} motions={} buttons={}",
             (window * 1000.0) as u64,
             summary.presents,
             fps,
@@ -1296,7 +1296,7 @@ impl AetherCompositor {
             return;
         }
         self.cursor_source = Some(source);
-        println!("AETHER_COMPOSITOR_CURSOR: source={source}");
+        println!("KUTTU_COMPOSITOR_CURSOR: source={source}");
     }
 
     /// Composite the active desktop into `frame`, back to front, on the CPU.
@@ -1529,7 +1529,7 @@ impl AetherCompositor {
                 .insert(surface_id, placement);
             for ((local, output), global) in translated.iter().zip(&global) {
                 println!(
-                    "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace={namespace} placement={},{} local={},{},{}x{} output={},{},{}x{} global={},{},{}x{} output_name={output_name}",
+                    "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace={namespace} placement={},{} local={},{},{}x{} output={},{},{}x{} global={},{},{}x{} output_name={output_name}",
                     placement.x,
                     placement.y,
                     local.x,
@@ -1624,7 +1624,7 @@ impl AetherCompositor {
     /// surface) or `return` (the keyboard handed back when an overlay closed).
     /// A toplevel is remembered so [`Self::return_focus_from_layer`] can hand
     /// the keyboard back to it later. Prints
-    /// `AETHER_COMPOSITOR_FOCUS: surface=<label> reason=<reason>` — from
+    /// `KUTTU_COMPOSITOR_FOCUS: surface=<label> reason=<reason>` — from
     /// [`SeatHandler::focus_changed`], which sees every focus change smithay
     /// performs, not from here.
     pub(crate) fn focus_surface(&mut self, surface: &WlSurface, reason: &'static str) {
@@ -1708,7 +1708,7 @@ impl AetherCompositor {
         let index = mapped[next];
         let surface = self.toplevels[index].wl_surface().clone();
         println!(
-            "AETHER_COMPOSITOR_ALT_TAB: surface=window-{} count={}",
+            "KUTTU_COMPOSITOR_ALT_TAB: surface=window-{} count={}",
             index,
             mapped.len()
         );
@@ -1769,7 +1769,7 @@ impl AetherCompositor {
         self.focus_reason = None;
         keyboard.set_focus(self, None, serial);
         self.focus_return = None;
-        println!("AETHER_COMPOSITOR_FOCUS: surface=none reason={reason}");
+        println!("KUTTU_COMPOSITOR_FOCUS: surface=none reason={reason}");
     }
 
     /// The surface under a pointer position (output logical coordinates).
@@ -1872,7 +1872,7 @@ impl AetherCompositor {
     /// Move the pointer to `location` (output logical coordinates): forward
     /// `wl_pointer.motion` to the surface under it — smithay sends
     /// `enter`/`leave` as the focus moves — and log
-    /// `AETHER_COMPOSITOR_POINTER: surface=<label> x=<x> y=<y> event=enter|motion`.
+    /// `KUTTU_COMPOSITOR_POINTER: surface=<label> x=<x> y=<y> event=enter|motion`.
     ///
     /// `time` is the input timestamp in milliseconds; the DRM backend passes
     /// the libinput event time, the headless backend the compositor clock.
@@ -1937,7 +1937,7 @@ impl AetherCompositor {
             };
             let local = target.local(location);
             println!(
-                "AETHER_COMPOSITOR_POINTER: surface={} x={} y={} event={event}",
+                "KUTTU_COMPOSITOR_POINTER: surface={} x={} y={} event={event}",
                 target.label,
                 local.x.round() as i32,
                 local.y.round() as i32
@@ -2000,19 +2000,19 @@ impl AetherCompositor {
         if let Some(target) = target {
             let local = target.local(location);
             println!(
-                "AETHER_COMPOSITOR_POINTER: surface={} x={} y={} event=button",
+                "KUTTU_COMPOSITOR_POINTER: surface={} x={} y={} event=button",
                 target.label,
                 local.x.round() as i32,
                 local.y.round() as i32
             );
             // A context click (right button) is published for the shell, which
-            // owns the menu and paints it in its own `aether-shell-context`
+            // owns the menu and paints it in its own `kuttu-shell-context`
             // layer surface. The click is still forwarded to the surface above
             // (the app decides what its own right click means).
             if pressed && is_context_button(button) {
                 if let Some(kind) = self.context_target(&target) {
                     println!(
-                        "AETHER_COMPOSITOR_CONTEXT: target={kind} x={} y={} surface={}",
+                        "KUTTU_COMPOSITOR_CONTEXT: target={kind} x={} y={} surface={}",
                         location.x.round() as i32,
                         location.y.round() as i32,
                         target.label
@@ -2023,7 +2023,7 @@ impl AetherCompositor {
     }
 
     /// Label of the surface currently holding the keyboard, if any
-    /// (`window-0`, `aether-shell-launcher`, …). Used by the agent channel's
+    /// (`window-0`, `kuttu-shell-launcher`, …). Used by the agent channel's
     /// `ping` reply, so the agent can assert typing actually reached a surface.
     pub(crate) fn focused_label(&self) -> Option<String> {
         let keyboard = self.seat.as_ref()?.get_keyboard()?;
@@ -2106,7 +2106,7 @@ impl AetherCompositor {
         {
             return match entry.layer {
                 Layer::Background | Layer::Bottom => Some("desktop"),
-                Layer::Top | Layer::Overlay if entry.namespace == "aether-shell-dock" => {
+                Layer::Top | Layer::Overlay if entry.namespace == "kuttu-shell-dock" => {
                     Some("dock")
                 }
                 _ => None,
@@ -2166,7 +2166,7 @@ impl AetherCompositor {
         let id = self.surface_id(surface);
         drop(buffer);
         self.released_buffers += 1;
-        println!("AETHER_COMPOSITOR_BUFFER_RELEASED: surface={id}");
+        println!("KUTTU_COMPOSITOR_BUFFER_RELEASED: surface={id}");
     }
 
     /// Stable numeric id for a surface in the log (`0`, `1`, … by first use).
@@ -2231,12 +2231,12 @@ impl AetherCompositor {
         };
         let actions = crate::inject::parse_pointer_list(&value);
         if actions.is_empty() {
-            eprintln!("aether-compositor: unparsable AETHER_COMPOSITOR_INJECT_POINTER={value:?}");
+            eprintln!("kuttu-compositor: unparsable KUTTU_COMPOSITOR_INJECT_POINTER={value:?}");
             return;
         }
         for pointer in &actions {
             println!(
-                "AETHER_COMPOSITOR_POINTER_INJECTION: backend={backend} x={} y={} button={}",
+                "KUTTU_COMPOSITOR_POINTER_INJECTION: backend={backend} x={} y={} button={}",
                 pointer.x,
                 pointer.y,
                 pointer
@@ -2250,7 +2250,7 @@ impl AetherCompositor {
         // immediate click at the dock coordinates hit no surface at all and no
         // client ever saw a button (2026-12-01: POINTER_INJECTION logged,
         // zero press events).
-        let after = std::env::var("AETHER_COMPOSITOR_INJECT_POINTER_AFTER")
+        let after = std::env::var("KUTTU_COMPOSITOR_INJECT_POINTER_AFTER")
             .ok()
             .and_then(|value| value.trim().parse::<u64>().ok())
             .unwrap_or(6);
@@ -2263,7 +2263,7 @@ impl AetherCompositor {
     /// consumed until a client surface has mapped, so the keycodes are not spent
     /// before the seat has a focus. Each key is sent as a press+release pair to
     /// the focused `wl_keyboard` and logged as
-    /// `AETHER_COMPOSITOR_KEY_INJECTED: evdev=<n> focus=<surface|none>`.
+    /// `KUTTU_COMPOSITOR_KEY_INJECTED: evdev=<n> focus=<surface|none>`.
     pub fn inject_tick(&mut self) {
         if !self.mapped {
             return;
@@ -2316,7 +2316,7 @@ impl AetherCompositor {
         }
         let evdev = self.inject_keys.remove(0);
         // One key per frame is the device cadence; a test that must move focus
-        // between two keys sets `AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS`.
+        // between two keys sets `KUTTU_COMPOSITOR_INJECT_KEY_INTERVAL_MS`.
         self.inject_at = Some(now + self.inject_key_interval());
         // The seat takes XKB keycodes (evdev + 8) while smithay's `wl_keyboard`
         // forwards `keycode - 8`, so the client sees the evdev value the
@@ -2330,7 +2330,7 @@ impl AetherCompositor {
             .map(|keyboard| keyboard.current_focus().is_some())
             .unwrap_or(false);
         println!(
-            "AETHER_COMPOSITOR_KEY_INJECTED: evdev={evdev} focus={}",
+            "KUTTU_COMPOSITOR_KEY_INJECTED: evdev={evdev} focus={}",
             if focused { "surface" } else { "none" }
         );
     }
@@ -2345,8 +2345,8 @@ impl AetherCompositor {
     /// Test-only, headless: read the injection variables, create the seat the
     /// headless backend does not have, and queue the actions.
     ///
-    /// - `AETHER_COMPOSITOR_INJECT_KEYS="30,48"` — evdev keycodes, one per frame;
-    /// - `AETHER_COMPOSITOR_INJECT_POINTER="x=600,y=1050,button=1"` — one pointer
+    /// - `KUTTU_COMPOSITOR_INJECT_KEYS="30,48"` — evdev keycodes, one per frame;
+    /// - `KUTTU_COMPOSITOR_INJECT_POINTER="x=600,y=1050,button=1"` — one pointer
     ///   move (and click, when `button` is given) at output coordinates.
     ///
     /// Does nothing when both are unset, so the default headless backend still
@@ -2372,7 +2372,7 @@ impl AetherCompositor {
         if let Some(value) = keys_value.as_deref() {
             if keys.is_empty() {
                 eprintln!(
-                    "aether-compositor: {}={value} contains no evdev keycodes; key injection disabled",
+                    "kuttu-compositor: {}={value} contains no evdev keycodes; key injection disabled",
                     inject::INJECT_KEYS_ENV
                 );
             }
@@ -2384,7 +2384,7 @@ impl AetherCompositor {
         if let Some(value) = pointer_value.as_deref() {
             if actions.is_empty() {
                 eprintln!(
-                    "aether-compositor: {}={value} is not a usable x=..,y=..[,button=..]; \
+                    "kuttu-compositor: {}={value} is not a usable x=..,y=..[,button=..]; \
                      pointer injection disabled",
                     inject::INJECT_POINTER_ENV
                 );
@@ -2398,13 +2398,13 @@ impl AetherCompositor {
                 let mut seat: Seat<Self> = self.seat_state.new_wl_seat(dh, "seat-0");
                 if let Err(err) = seat.add_keyboard(Default::default(), 200, 25) {
                     eprintln!(
-                        "aether-compositor: headless add_keyboard failed ({err:?}); agent input disabled"
+                        "kuttu-compositor: headless add_keyboard failed ({err:?}); agent input disabled"
                     );
                     return;
                 }
                 seat.add_pointer();
                 self.seat = Some(seat);
-                println!("AETHER_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
+                println!("KUTTU_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
             }
             return;
         }
@@ -2415,17 +2415,17 @@ impl AetherCompositor {
             let mut seat: Seat<Self> = self.seat_state.new_wl_seat(dh, "seat-0");
             if let Err(err) = seat.add_keyboard(Default::default(), 200, 25) {
                 eprintln!(
-                    "aether-compositor: headless add_keyboard failed ({err:?}); key injection disabled"
+                    "kuttu-compositor: headless add_keyboard failed ({err:?}); key injection disabled"
                 );
                 return;
             }
             seat.add_pointer();
             self.seat = Some(seat);
-            println!("AETHER_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
+            println!("KUTTU_COMPOSITOR_SEAT: name=seat-0 keyboard=true pointer=true");
         }
         if !keys.is_empty() {
             println!(
-                "AETHER_COMPOSITOR_KEY_INJECTION: backend=headless keys={} evdev={}",
+                "KUTTU_COMPOSITOR_KEY_INJECTION: backend=headless keys={} evdev={}",
                 keys.len(),
                 keys.iter()
                     .map(u32::to_string)
@@ -2437,7 +2437,7 @@ impl AetherCompositor {
         if !actions.is_empty() {
             for pointer in &actions {
                 println!(
-                    "AETHER_COMPOSITOR_POINTER_INJECTION: backend=headless x={} y={} button={}",
+                    "KUTTU_COMPOSITOR_POINTER_INJECTION: backend=headless x={} y={} button={}",
                     pointer.x,
                     pointer.y,
                     pointer
@@ -2450,7 +2450,7 @@ impl AetherCompositor {
             // stays 0 (the client's first mapped surface is the one under the
             // pointer, which is the existing socket-test contract); a test that
             // boots a full desktop sets it so the dock exists first.
-            let after = std::env::var("AETHER_COMPOSITOR_INJECT_POINTER_AFTER")
+            let after = std::env::var("KUTTU_COMPOSITOR_INJECT_POINTER_AFTER")
                 .ok()
                 .and_then(|value| value.trim().parse::<u64>().ok())
                 .unwrap_or(0);
@@ -2526,7 +2526,7 @@ impl AetherCompositor {
             PhysicalProperties {
                 size: spec.physical_mm.into(),
                 subpixel: Subpixel::Unknown,
-                make: "AetherOS".into(),
+                make: "Kuttu-OS".into(),
                 model: "Headless".into(),
             },
         );
@@ -2549,7 +2549,7 @@ impl AetherCompositor {
         let logical_w = (spec.mode.0 as f64 / fractional).round() as i32;
         let logical_h = (spec.mode.1 as f64 / fractional).round() as i32;
         println!(
-            "AETHER_COMPOSITOR_OUTPUT: name={} mode={}x{} scale={} logical={}x{} position={},{}",
+            "KUTTU_COMPOSITOR_OUTPUT: name={} mode={}x{} scale={} logical={}x{} position={},{}",
             spec.name,
             spec.mode.0,
             spec.mode.1,
@@ -2563,7 +2563,7 @@ impl AetherCompositor {
     }
 
     /// P3-T09: register an already-configured output (the DRM connector) and
-    /// print the same `AETHER_COMPOSITOR_OUTPUT` marker the headless path uses.
+    /// print the same `KUTTU_COMPOSITOR_OUTPUT` marker the headless path uses.
     pub fn register_output(&mut self, dh: &DisplayHandle, output: Output) {
         // The global stays alive for the compositor's lifetime.
         let _global = output.create_global::<Self>(dh);
@@ -2574,7 +2574,7 @@ impl AetherCompositor {
         let fractional = output.current_scale().fractional_scale();
         let logical = self.logical_size(&output);
         println!(
-            "AETHER_COMPOSITOR_OUTPUT: name={} mode={}x{} scale={} logical={}x{} position={},{}",
+            "KUTTU_COMPOSITOR_OUTPUT: name={} mode={}x{} scale={} logical={}x{} position={},{}",
             output.name(),
             w,
             h,
@@ -2587,7 +2587,7 @@ impl AetherCompositor {
         self.outputs.push(output);
         // Seed the window manager with the output's logical size.
         self.wm.output_size = (logical.w.max(1), logical.h.max(1));
-        println!("AETHER_COMPOSITOR_OUTPUT_COUNT: {}", self.outputs.len());
+        println!("KUTTU_COMPOSITOR_OUTPUT_COUNT: {}", self.outputs.len());
         self.damage_whole_output();
     }
 
@@ -2735,7 +2735,7 @@ impl AetherCompositor {
         let logical = (rect.w.max(1), rect.h.max(1));
         let physical = crate::glass_shader::physical_render_size(logical, output_scale);
         println!(
-            "AETHER_COMPOSITOR_SURFACE_RENDER: surface={} buffer_scale={} logical={}x{} physical={}x{} output_scale={}",
+            "KUTTU_COMPOSITOR_SURFACE_RENDER: surface={} buffer_scale={} logical={}x{} physical={}x{} output_scale={}",
             self.surface_label(surface),
             buffer_scale.max(1),
             logical.0,
@@ -2783,7 +2783,7 @@ impl AetherCompositor {
         });
         if layer_surface.send_pending_configure().is_some() {
             println!(
-                "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace={namespace} size={}x{}",
+                "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace={namespace} size={}x{}",
                 size.w, size.h
             );
         }
@@ -2801,7 +2801,7 @@ impl AetherCompositor {
         });
         if toplevel.send_pending_configure().is_some() {
             println!(
-                "AETHER_COMPOSITOR_WM_CONFIGURE: id={index} size={}x{}",
+                "KUTTU_COMPOSITOR_WM_CONFIGURE: id={index} size={}x{}",
                 rect.w, rect.h
             );
         }
@@ -2815,7 +2815,7 @@ impl AetherCompositor {
             return;
         };
         println!(
-            "AETHER_COMPOSITOR_WM_SNAP: id={index} edge={edge:?} rect={},{},{}x{}",
+            "KUTTU_COMPOSITOR_WM_SNAP: id={index} edge={edge:?} rect={},{},{}x{}",
             rect.x, rect.y, rect.w, rect.h
         );
         self.frames.add_damage(rect);
@@ -2827,7 +2827,7 @@ impl AetherCompositor {
         let id = WindowId(index as u64);
         if self.wm.move_to_workspace(id, workspace) {
             println!(
-                "AETHER_COMPOSITOR_WM_MOVE: id={index} workspace={}",
+                "KUTTU_COMPOSITOR_WM_MOVE: id={index} workspace={}",
                 workspace.0
             );
             // Both the vacated and the new workspace must repaint.
@@ -2854,7 +2854,7 @@ impl AetherCompositor {
             .collect();
         for (index, rect) in rects {
             println!(
-                "AETHER_COMPOSITOR_WM_TILE: id={index} rect={},{},{}x{}",
+                "KUTTU_COMPOSITOR_WM_TILE: id={index} rect={},{},{}x{}",
                 rect.x, rect.y, rect.w, rect.h
             );
             self.frames.add_damage(rect);
@@ -2869,7 +2869,7 @@ impl AetherCompositor {
         }
         self.wm.active = workspace;
         println!(
-            "AETHER_COMPOSITOR_WM_WORKSPACE: active={}",
+            "KUTTU_COMPOSITOR_WM_WORKSPACE: active={}",
             workspace.0
         );
     }
@@ -2983,17 +2983,17 @@ pub(crate) fn layer_placement(
 }
 
 // Delegate protocol dispatching.
-delegate_compositor!(AetherCompositor);
-delegate_shm!(AetherCompositor);
-delegate_seat!(AetherCompositor);
-delegate_xdg_shell!(AetherCompositor);
-delegate_layer_shell!(AetherCompositor);
-delegate_output!(AetherCompositor);
-delegate_fractional_scale!(AetherCompositor);
+delegate_compositor!(KuttuCompositor);
+delegate_shm!(KuttuCompositor);
+delegate_seat!(KuttuCompositor);
+delegate_xdg_shell!(KuttuCompositor);
+delegate_layer_shell!(KuttuCompositor);
+delegate_output!(KuttuCompositor);
+delegate_fractional_scale!(KuttuCompositor);
 #[cfg(target_os = "linux")]
-delegate_xwayland_shell!(AetherCompositor);
+delegate_xwayland_shell!(KuttuCompositor);
 
-impl CompositorHandler for AetherCompositor {
+impl CompositorHandler for KuttuCompositor {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor
     }
@@ -3011,7 +3011,7 @@ impl CompositorHandler for AetherCompositor {
         if let Some(data) = client.get_data::<smithay::xwayland::XWaylandClientData>() {
             return &data.compositor_state;
         }
-        eprintln!("aether-compositor: client without ClientState data");
+        eprintln!("kuttu-compositor: client without ClientState data");
         std::process::exit(1);
     }
 
@@ -3063,14 +3063,14 @@ impl CompositorHandler for AetherCompositor {
             && self.scaled_surfaces.insert(surface.id())
         {
             if buffer_scale > 1 {
-                println!("AETHER_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale={buffer_scale}");
+                println!("KUTTU_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale={buffer_scale}");
             }
             self.report_surface_render_size(surface, buffer_scale, output_scale);
         }
 
         if !self.mapped && has_buffer {
             self.mapped = true;
-            println!("AETHER_COMPOSITOR_CLIENT_MAPPED");
+            println!("KUTTU_COMPOSITOR_CLIENT_MAPPED");
         }
 
         let was_visible = self.visible_surfaces.contains(&surface.id());
@@ -3116,7 +3116,7 @@ impl CompositorHandler for AetherCompositor {
             .any(|entry| entry.surface.wl_surface() == surface);
         if is_shell_surface && self.shell_watchdog.note_activity(Instant::now()) {
             println!(
-                "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts={}",
+                "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts={}",
                 self.shell_watchdog.timeouts
             );
         }
@@ -3142,23 +3142,23 @@ impl CompositorHandler for AetherCompositor {
     }
 }
 
-impl BufferHandler for AetherCompositor {
+impl BufferHandler for KuttuCompositor {
     fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
 }
 
-impl ShmHandler for AetherCompositor {
+impl ShmHandler for KuttuCompositor {
     fn shm_state(&self) -> &ShmState {
         &self.shm
     }
 }
 
-impl OutputHandler for AetherCompositor {
+impl OutputHandler for KuttuCompositor {
     fn output_bound(&mut self, output: Output, _wl_output: WlOutput) {
-        println!("AETHER_COMPOSITOR_OUTPUT_BOUND: name={}", output.name());
+        println!("KUTTU_COMPOSITOR_OUTPUT_BOUND: name={}", output.name());
     }
 }
 
-impl FractionalScaleHandler for AetherCompositor {
+impl FractionalScaleHandler for KuttuCompositor {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
         let Some(scale) = self.surface_scales.get(&surface.id()).copied() else {
             return;
@@ -3171,7 +3171,7 @@ impl FractionalScaleHandler for AetherCompositor {
     }
 }
 
-impl XdgShellHandler for AetherCompositor {
+impl XdgShellHandler for KuttuCompositor {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell
     }
@@ -3192,14 +3192,14 @@ impl XdgShellHandler for AetherCompositor {
         let id = index as u64;
         if let Some(pong) = self.hang.pong(id, Instant::now()) {
             println!(
-                "AETHER_COMPOSITOR_PONG: client={id} serial={} rtt_ms={} recovered={}",
+                "KUTTU_COMPOSITOR_PONG: client={id} serial={} rtt_ms={} recovered={}",
                 pong.serial,
                 pong.rtt.as_millis(),
                 pong.recovered
             );
             if pong.recovered {
                 println!(
-                    "AETHER_COMPOSITOR_APP_STATE: client={id} state=responsive recovered=true"
+                    "KUTTU_COMPOSITOR_APP_STATE: client={id} state=responsive recovered=true"
                 );
             }
         }
@@ -3221,7 +3221,7 @@ impl XdgShellHandler for AetherCompositor {
             return;
         };
         println!(
-            "AETHER_COMPOSITOR_WM_FULLSCREEN: id={index} rect={},{},{}x{}",
+            "KUTTU_COMPOSITOR_WM_FULLSCREEN: id={index} rect={},{},{}x{}",
             rect.x, rect.y, rect.w, rect.h
         );
         self.frames.add_damage(rect);
@@ -3246,7 +3246,7 @@ impl XdgShellHandler for AetherCompositor {
             window.rect = rect;
         }
         println!(
-            "AETHER_COMPOSITOR_WM_FULLSCREEN: id={index} rect={},{},{}x{} exited=true",
+            "KUTTU_COMPOSITOR_WM_FULLSCREEN: id={index} rect={},{},{}x{} exited=true",
             rect.x, rect.y, rect.w, rect.h
         );
         self.frames.add_damage(rect);
@@ -3274,7 +3274,7 @@ impl XdgShellHandler for AetherCompositor {
             .position(|known| known == &surface.client())
             .map(|index| index.to_string())
             .unwrap_or_else(|| "unwatched".to_string());
-        println!("AETHER_COMPOSITOR_XDG_TOPLEVEL: output={output_name} client={client_id}");
+        println!("KUTTU_COMPOSITOR_XDG_TOPLEVEL: output={output_name} client={client_id}");
         self.toplevels.push(surface.clone());
 
         // P3-T04: register the toplevel with the window manager as a floating
@@ -3305,7 +3305,7 @@ impl XdgShellHandler for AetherCompositor {
             window.rect = rect;
         }
         println!(
-            "AETHER_COMPOSITOR_WM_WINDOW: id={} workspace={} output={} mode=floating rect={},{},{}x{}",
+            "KUTTU_COMPOSITOR_WM_WINDOW: id={} workspace={} output={} mode=floating rect={},{},{}x{}",
             id.0, self.wm.active.0, output_name, rect.x, rect.y, rect.w, rect.h
         );
         self.configure_toplevel(index, rect);
@@ -3364,7 +3364,7 @@ impl XdgShellHandler for AetherCompositor {
     }
 }
 
-impl WlrLayerShellHandler for AetherCompositor {
+impl WlrLayerShellHandler for KuttuCompositor {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
         &mut self.layer_shell
     }
@@ -3393,7 +3393,7 @@ impl WlrLayerShellHandler for AetherCompositor {
             None => ("all".to_string(), None),
         };
         println!(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace={namespace} layer={layer:?} output={output_name} scale={}",
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace={namespace} layer={layer:?} output={output_name} scale={}",
             scale.unwrap_or(1.0)
         );
         self.layer_surfaces.push(LayerSurfaceEntry {
@@ -3426,7 +3426,7 @@ impl WlrLayerShellHandler for AetherCompositor {
     }
 }
 
-impl SeatHandler for AetherCompositor {
+impl SeatHandler for KuttuCompositor {
     type KeyboardFocus = WlSurface;
     type PointerFocus = WlSurface;
     type TouchFocus = WlSurface;
@@ -3439,7 +3439,7 @@ impl SeatHandler for AetherCompositor {
     /// seat created by key injection. A layer surface reports its keyboard
     /// interactivity and namespace, so the shell can assert that its exclusive
     /// launcher really got the keyboard:
-    /// `AETHER_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=<namespace>`.
+    /// `KUTTU_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=<namespace>`.
     fn focus_changed(&mut self, _seat: &Seat<Self>, focused: Option<&WlSurface>) {
         if self.seat.is_none() {
             return;
@@ -3463,14 +3463,14 @@ impl SeatHandler for AetherCompositor {
                 None => "surface=yes".to_string(),
             },
         };
-        println!("AETHER_COMPOSITOR_SEAT_FOCUS: {label}");
+        println!("KUTTU_COMPOSITOR_SEAT_FOCUS: {label}");
         // Focus visibility for the on-device agent: one marker per change, with
         // the reason [`Self::focus_surface`] was asked for. `set_focus(None)`
         // does not reach this hook, so `focus_none` logs its own marker.
         if let Some(surface) = focused {
             let reason = self.focus_reason.take().unwrap_or("focus");
             println!(
-                "AETHER_COMPOSITOR_FOCUS: surface={} reason={reason}",
+                "KUTTU_COMPOSITOR_FOCUS: surface={} reason={reason}",
                 self.surface_label(surface)
             );
         }
@@ -3484,7 +3484,7 @@ impl SeatHandler for AetherCompositor {
 }
 
 #[cfg(target_os = "linux")]
-impl XWaylandShellHandler for AetherCompositor {
+impl XWaylandShellHandler for KuttuCompositor {
     fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
         &mut self.xwayland_shell
     }
@@ -3499,7 +3499,7 @@ impl XWaylandShellHandler for AetherCompositor {
 }
 
 #[cfg(target_os = "linux")]
-impl XwmHandler for AetherCompositor {
+impl XwmHandler for KuttuCompositor {
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
         self.xwm.as_mut().expect("xwm not initialised")
     }
@@ -3511,15 +3511,15 @@ impl XwmHandler for AetherCompositor {
     fn map_window_request(&mut self, _xwm: XwmId, window: X11Surface) {
         let _ = window.set_mapped(true);
         let _ = window.configure(None);
-        println!("AETHER_COMPOSITOR_XWAYLAND_MAPPED");
+        println!("KUTTU_COMPOSITOR_XWAYLAND_MAPPED");
     }
 
     fn map_window_notify(&mut self, _xwm: XwmId, _window: X11Surface) {
-        println!("AETHER_COMPOSITOR_XWAYLAND_MAPPED");
+        println!("KUTTU_COMPOSITOR_XWAYLAND_MAPPED");
     }
 
     fn mapped_override_redirect_window(&mut self, _xwm: XwmId, _window: X11Surface) {
-        println!("AETHER_COMPOSITOR_XWAYLAND_MAPPED");
+        println!("KUTTU_COMPOSITOR_XWAYLAND_MAPPED");
     }
 
     fn unmapped_window(&mut self, _xwm: XwmId, _window: X11Surface) {}
@@ -3564,17 +3564,17 @@ impl XwmHandler for AetherCompositor {
 
 /// Run the compositor. Returns Ok(()) on clean shutdown.
 ///
-/// The output backend is chosen by `AETHER_COMPOSITOR_BACKEND`
+/// The output backend is chosen by `KUTTU_COMPOSITOR_BACKEND`
 /// (`headless` | `drm` | `kms` | `auto`, default `auto`); see
 /// [`backend::select_backend`] for the exact rules.
 pub fn run() -> Result<(), String> {
     let requested = std::env::var(BACKEND_ENV).ok();
     let drm_compiled = cfg!(all(target_os = "linux", feature = "drm"));
     let selected = select_backend(requested.as_deref(), backend::drm_available(), drm_compiled);
-    println!("AETHER_COMPOSITOR_BACKEND: {}", selected.as_str());
+    println!("KUTTU_COMPOSITOR_BACKEND: {}", selected.as_str());
     if backend::is_unknown_backend(requested.as_deref()) {
         eprintln!(
-            "aether-compositor: unknown {BACKEND_ENV}={:?} (expected headless|drm|auto); using headless",
+            "kuttu-compositor: unknown {BACKEND_ENV}={:?} (expected headless|drm|auto); using headless",
             requested.unwrap_or_default()
         );
     } else if selected == BackendKind::Headless
@@ -3585,7 +3585,7 @@ pub fn run() -> Result<(), String> {
         && !drm_compiled
     {
         eprintln!(
-            "aether-compositor: {BACKEND_ENV}=drm but this binary was built without the `drm` \
+            "kuttu-compositor: {BACKEND_ENV}=drm but this binary was built without the `drm` \
              feature; rebuild with --features drm (see compositor/README.md)"
         );
     }
@@ -3606,28 +3606,28 @@ fn run_headless() -> Result<(), String> {
     const OVERALL_TIMEOUT: Duration = Duration::from_secs(60);
 
     let grace = Duration::from_millis(
-        std::env::var("AETHER_COMPOSITOR_GRACE_MS")
+        std::env::var("KUTTU_COMPOSITOR_GRACE_MS")
             .ok()
             .and_then(|value| value.parse().ok())
             .unwrap_or(3000),
     );
 
-    let display: Display<AetherCompositor> =
+    let display: Display<KuttuCompositor> =
         Display::new().map_err(|e| format!("Display::new: {e:?}"))?;
     let dh = display.handle();
 
-    let mut state = AetherCompositor::new(&dh);
+    let mut state = KuttuCompositor::new(&dh);
     state.deadline = Some(Instant::now() + OVERALL_TIMEOUT);
-    // `AETHER_COMPOSITOR_RUN_SECS` bounds a headless run the same way it does a
+    // `KUTTU_COMPOSITOR_RUN_SECS` bounds a headless run the same way it does a
     // DRM one (the checklist uses it to get the exit summaries). Without it the
     // 60 s overall timeout still applies as a "nobody ever mapped" guard.
-    if let Some(secs) = std::env::var("AETHER_COMPOSITOR_RUN_SECS")
+    if let Some(secs) = std::env::var("KUTTU_COMPOSITOR_RUN_SECS")
         .ok()
         .and_then(|value| value.parse::<u64>().ok())
     {
         state.deadline = Some(Instant::now() + Duration::from_secs(secs));
     }
-    // Test-only: `AETHER_COMPOSITOR_INJECT_KEYS` / `AETHER_COMPOSITOR_INJECT_POINTER`
+    // Test-only: `KUTTU_COMPOSITOR_INJECT_KEYS` / `KUTTU_COMPOSITOR_INJECT_POINTER`
     // give the headless backend a seat and replay input into it (see `inject`).
     // Unset (the default, and every other test) → no seat at all.
     state.enable_headless_input(&dh);
@@ -3662,7 +3662,7 @@ fn run_headless() -> Result<(), String> {
     ) {
         Ok(pair) => Some(pair),
         Err(err) => {
-            eprintln!("aether-compositor: XWayland spawn failed: {err}");
+            eprintln!("kuttu-compositor: XWayland spawn failed: {err}");
             None
         }
     };
@@ -3671,7 +3671,7 @@ fn run_headless() -> Result<(), String> {
         state.xwayland_client = Some(client.clone());
     }
 
-    let mut event_loop: smithay::reexports::calloop::EventLoop<'_, AetherCompositor> =
+    let mut event_loop: smithay::reexports::calloop::EventLoop<'_, KuttuCompositor> =
         smithay::reexports::calloop::EventLoop::try_new()
             .map_err(|e| format!("EventLoop::try_new: {e:?}"))?;
     #[cfg_attr(not(target_os = "linux"), allow(unused_variables))]
@@ -3681,7 +3681,7 @@ fn run_headless() -> Result<(), String> {
     // Listening socket for Wayland clients.
     let socket_source = ListeningSocketSource::with_name("wayland-0")
         .map_err(|e| format!("bind wayland-0: {e:?}"))?;
-    println!("AETHER_COMPOSITOR_SOCKET_READY: wayland-0");
+    println!("KUTTU_COMPOSITOR_SOCKET_READY: wayland-0");
     event_loop
         .handle()
         .insert_source(socket_source, |stream, _, state| {
@@ -3689,15 +3689,15 @@ fn run_headless() -> Result<(), String> {
                 .display_handle
                 .insert_client(stream, Arc::new(ClientState::default()))
             {
-                eprintln!("aether-compositor: insert_client: {err:?}");
+                eprintln!("kuttu-compositor: insert_client: {err:?}");
             }
         })
         .map_err(|e| format!("insert socket source: {e:?}"))?;
 
     // Runtime control channel for the on-device test agent
-    // (`/run/aether/agent.fifo`). Inert unless `AETHER_COMPOSITOR_AGENT=1`.
+    // (`/run/kuttu/agent.fifo`). Inert unless `KUTTU_COMPOSITOR_AGENT=1`.
     if let Err(err) = crate::agent::insert_source(&event_loop.handle()) {
-        println!("AETHER_COMPOSITOR_AGENT: state=error error={err}");
+        println!("KUTTU_COMPOSITOR_AGENT: state=error error={err}");
     }
 
     // XWayland event source.
@@ -3713,20 +3713,20 @@ fn run_headless() -> Result<(), String> {
                         display_number,
                     } => {
                         state.xwayland_display = Some(display_number);
-                        println!("AETHER_COMPOSITOR_XWAYLAND_DISPLAY: {display_number}");
+                        println!("KUTTU_COMPOSITOR_XWAYLAND_DISPLAY: {display_number}");
                         if let Some(client) = state.xwayland_client.clone() {
                             match X11Wm::start_wm(lh.clone(), x11_socket, client) {
                                 Ok(wm) => {
                                     state.xwm = Some(wm);
                                 }
                                 Err(err) => {
-                                    eprintln!("aether-compositor: X11Wm start failed: {err:?}");
+                                    eprintln!("kuttu-compositor: X11Wm start failed: {err:?}");
                                 }
                             }
                         }
                     }
                     XWaylandEvent::Error => {
-                        eprintln!("aether-compositor: XWayland error");
+                        eprintln!("kuttu-compositor: XWayland error");
                     }
                 }
             })
@@ -3735,15 +3735,15 @@ fn run_headless() -> Result<(), String> {
 
     // We need display accessible inside the event loop callback. Store it in a
     // thread-local-ish slot via a wrapper? Instead, keep display in a mutable
-    // captured variable and use a raw pointer. Simpler: make AetherCompositor
-    // carry the display? Display<AetherCompositor> is not self-referential by
+    // captured variable and use a raw pointer. Simpler: make KuttuCompositor
+    // carry the display? Display<KuttuCompositor> is not self-referential by
     // value (backend only), so we can store it in the state.
     // -> We instead handle display via a global static pointer set before run.
     // (See below.)
 
     // To avoid self-referential complexity, store display in an Arc<Mutex>?
     // Display is not Sync. Instead, move display into state.display field.
-    // Add field at runtime by... AetherCompositor has no display field.
+    // Add field at runtime by... KuttuCompositor has no display field.
     // We'll use a separate captured mutable and pass through callback closure.
     // calloop callback only receives &mut Data, so capture display in an
     // UnsafeCell via a box leaked for the duration of the run.
@@ -3767,7 +3767,7 @@ fn run_headless() -> Result<(), String> {
         &mut state,
         move |state| {
             // dispatch wayland clients
-            let display = unsafe { &mut *(DISPLAY_PTR.load(std::sync::atomic::Ordering::SeqCst) as *mut Display<AetherCompositor>) };
+            let display = unsafe { &mut *(DISPLAY_PTR.load(std::sync::atomic::Ordering::SeqCst) as *mut Display<KuttuCompositor>) };
             let _ = display.dispatch_clients(state);
             let _ = display.flush_clients();
 
@@ -3805,9 +3805,9 @@ fn run_headless() -> Result<(), String> {
                 match outcome {
                     Ok(marker) => println!("{marker}"),
                     Err(err) => {
-                        eprintln!("aether-compositor: agent frame dump: {err}");
+                        eprintln!("kuttu-compositor: agent frame dump: {err}");
                         println!(
-                            "AETHER_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
+                            "KUTTU_COMPOSITOR_AGENT: cmd=dump args=path={} state=error error={err}",
                             agent_dump.path().display()
                         );
                     }
@@ -3837,8 +3837,8 @@ fn run_headless() -> Result<(), String> {
                     match outcome {
                         Ok(marker) => println!("{marker}"),
                         Err(err) => {
-                            eprintln!("aether-compositor: frame dump: {err}");
-                            println!("AETHER_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
+                            eprintln!("kuttu-compositor: frame dump: {err}");
+                            println!("KUTTU_COMPOSITOR_DUMP_FRAME_FAILED: {err}");
                             dump.give_up();
                         }
                     }
@@ -3860,7 +3860,7 @@ fn run_headless() -> Result<(), String> {
                 if Instant::now() >= deadline {
                     // A deadline that expires with no client ever mapped is a
                     // timeout; one that expires after a client mapped (a bounded
-                    // `AETHER_COMPOSITOR_RUN_SECS` run) is a normal end.
+                    // `KUTTU_COMPOSITOR_RUN_SECS` run) is a normal end.
                     state.timed_out = !state.mapped;
                     signal.stop();
                 }
@@ -3876,10 +3876,10 @@ fn run_headless() -> Result<(), String> {
     // a global.
     // For now, report timeout if result ok but no mapped? Keep simple.
     let _ = result;
-    // We need to propagate timed_out. We added field? Let's add field `timed_out: bool` to AetherCompositor.
+    // We need to propagate timed_out. We added field? Let's add field `timed_out: bool` to KuttuCompositor.
     if state.timed_out {
         println!(
-            "AETHER_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
+            "KUTTU_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
             state.frames.stats_line(Instant::now()),
             state.released_buffers
         );
@@ -3887,29 +3887,29 @@ fn run_headless() -> Result<(), String> {
     }
 
     println!(
-        "AETHER_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
+        "KUTTU_COMPOSITOR_FRAME_STATS: {} buffers_released={}",
         state.frames.stats_line(Instant::now()),
         state.released_buffers
     );
     println!(
-        "AETHER_COMPOSITOR_EFFECT_SUMMARY: tier={} tier_switches={} frame_callbacks={}",
+        "KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier={} tier_switches={} frame_callbacks={}",
         state.effects.tier().name(),
         state.tier_switches,
         state.frame_callbacks_sent
     );
     println!(
-        "AETHER_COMPOSITOR_SCANOUT_STATS: {}",
+        "KUTTU_COMPOSITOR_SCANOUT_STATS: {}",
         state.scanout.stats_line()
     );
     println!(
-        "AETHER_COMPOSITOR_FRAME_GAP_SUMMARY: {}",
+        "KUTTU_COMPOSITOR_FRAME_GAP_SUMMARY: {}",
         state.frame_gaps.summary_line()
     );
     println!(
-        "AETHER_COMPOSITOR_NO_HANG_SUMMARY: {}",
+        "KUTTU_COMPOSITOR_NO_HANG_SUMMARY: {}",
         state.hang.summary_line()
     );
-    println!("AETHER_COMPOSITOR_DONE");
+    println!("KUTTU_COMPOSITOR_DONE");
     Ok(())
 }
 

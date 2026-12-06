@@ -81,7 +81,7 @@ impl Tray {
     ];
 }
 
-/// Index of the AetherOS (logo) menu in the menu bar focus order.
+/// Index of the Kuttu-OS (logo) menu in the menu bar focus order.
 pub const MENU_LOGO: usize = 0;
 
 /// First index of the tray icons given the number of menu titles.
@@ -229,10 +229,10 @@ impl Focus {
         self.visible = true;
     }
 
-    /// `AETHER_SHELL_FOCUS` marker for `--a11y-status` and the host log.
+    /// `KUTTU_SHELL_FOCUS` marker for `--a11y-status` and the host log.
     pub fn line(&self) -> String {
         format!(
-            "AETHER_SHELL_FOCUS: surface={} index={} visible={}",
+            "KUTTU_SHELL_FOCUS: surface={} index={} visible={}",
             self.surface.as_str(),
             self.index,
             self.visible
@@ -273,12 +273,12 @@ impl FocusReturn {
     }
 }
 
-/// `AETHER_SHELL_FOCUS_RETURN: to=<surface|none>` — where a closed overlay put
+/// `KUTTU_SHELL_FOCUS_RETURN: to=<surface|none>` — where a closed overlay put
 /// the keyboard focus back. `none` means there was nothing to return to, so
 /// the ring falls back to the menu bar.
 pub fn focus_return_line(to: Option<Surface>) -> String {
     format!(
-        "AETHER_SHELL_FOCUS_RETURN: to={}",
+        "KUTTU_SHELL_FOCUS_RETURN: to={}",
         to.map_or("none", Surface::as_str)
     )
 }
@@ -391,7 +391,7 @@ mod tests {
         let empty = state_with(0, 0, 0);
         focus.clamp(&counts(&empty, 5));
         assert_eq!(focus.index, 0);
-        assert!(focus.line().starts_with("AETHER_SHELL_FOCUS: surface=dock index=0"));
+        assert!(focus.line().starts_with("KUTTU_SHELL_FOCUS: surface=dock index=0"));
     }
 
     #[test]
@@ -409,11 +409,11 @@ mod tests {
         assert_eq!(returns.restore(), None, "a return is consumed once");
         assert_eq!(
             focus_return_line(Some(Surface::Dock)),
-            "AETHER_SHELL_FOCUS_RETURN: to=dock"
+            "KUTTU_SHELL_FOCUS_RETURN: to=dock"
         );
         assert_eq!(
             focus_return_line(None),
-            "AETHER_SHELL_FOCUS_RETURN: to=none"
+            "KUTTU_SHELL_FOCUS_RETURN: to=none"
         );
     }
 

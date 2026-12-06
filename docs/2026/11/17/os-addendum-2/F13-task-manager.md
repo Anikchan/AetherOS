@@ -122,16 +122,16 @@ The "Fewer details / More details" toggle switches between this compact view and
   and only a confirmed plan reaches a `ServiceExecutor` — exactly once. The
   executor is now real: `SystemdDbusExecutor` calls systemd's manager over D-Bus
   (`busctl … StartUnit|StopUnit|RestartUnit ss <unit> replace`) and the shipped
-  polkit policy (`apps/taskmanager/polkit/org.aether.taskmanager.service-action.policy`,
+  polkit policy (`apps/taskmanager/polkit/org.kuttu.taskmanager.service-action.policy`,
   `auth_admin`, no retained answers) is generated from the same contract and
   compiled in, so the UI, the call and the policy cannot drift. The CLI reaches
   it only with an explicit confirm (`--service-action UNIT restart --yes`);
   without `--yes` it prints the plan. Running it for real needs systemd, polkit
-  and `busctl` on AetherOS (hardware-gated).
+  and `busctl` on Kuttu-OS (hardware-gated).
 - **TM-12 App history** — energy comes from F14; the CPU time and network
   columns read the Pack D recorders that run in the daemons:
-  `aether-powerd` samples the socket-accounting snapshot on every tick and
-  `aether-lifecycled` samples DRM fdinfo every 30 s, both rolling deltas into
+  `kuttu-powerd` samples the socket-accounting snapshot on every tick and
+  `kuttu-lifecycled` samples DRM fdinfo every 30 s, both rolling deltas into
   8-day hourly buckets that are persisted next to the daemon state. The window
   loads the daemon's network buckets with `--pack-d-history`, so the columns
   show history recorded while the Activity Manager was closed. Without Pack D

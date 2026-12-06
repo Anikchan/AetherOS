@@ -8,17 +8,17 @@
 #   - a healthy boot clears a recorded failure,
 #   - one unhealthy boot only arms safe mode: counter 1, no reboot,
 #   - a second timer run in the same boot does not count it again,
-#   - the next boot's wrapper exports AETHER_COMPOSITOR_EFFECT_TIER=minimal and
-#     logs "AETHER_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=1",
+#   - the next boot's wrapper exports KUTTU_COMPOSITOR_EFFECT_TIER=minimal and
+#     logs "KUTTU_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=1",
 #   - a safe-mode boot that is still unhealthy escalates (failsafe invoked,
 #     counter 2) instead of looping,
-#   - every stay flag still wins (aether.boot=stay, /run/aether-boot-stay,
-#     /etc/aether/no-auto-reboot),
+#   - every stay flag still wins (kuttu.boot=stay, /run/kuttu-boot-stay,
+#     /etc/kuttu/no-auto-reboot),
 #   - an unwritable counter escalates at once instead of looping,
 #   - a corrupt or oversized counter degrades to a normal boot / attempt 2.
 #
-# Fake root: AETHER_ROOT points every runtime path of both scripts at a temp
-# directory, AETHER_ESP_DIR stands in for the mounted ESP, and systemctl /
+# Fake root: KUTTU_ROOT points every runtime path of both scripts at a temp
+# directory, KUTTU_ESP_DIR stands in for the mounted ESP, and systemctl /
 # journalctl are stubs on PATH. The compositor and the failsafe are stubs too,
 # so a "boot" is simply one run of the wrapper.
 #
@@ -29,10 +29,10 @@ set -uo pipefail
 
 SELF_DIR=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$SELF_DIR/../.." && pwd)
-OVERLAY=$REPO/os-build/board/aetheros/overlay
-WRAPPER=$OVERLAY/usr/bin/aether-session
-GATE=$OVERLAY/usr/libexec/aether-desktop-health.sh
-UNIT=$OVERLAY/etc/systemd/system/aether-desktop-health.service
+OVERLAY=$REPO/os-build/board/kuttuos/overlay
+WRAPPER=$OVERLAY/usr/bin/kuttu-session
+GATE=$OVERLAY/usr/libexec/kuttu-desktop-health.sh
+UNIT=$OVERLAY/etc/systemd/system/kuttu-desktop-health.service
 
 VERBOSE=0
 [ "${1:-}" = "-v" ] && VERBOSE=1
@@ -77,38 +77,38 @@ trap cleanup EXIT
 
 setup() {
     [ -n "$T" ] && rm -rf "$T"
-    T=$(mktemp -d "${TMPDIR:-/tmp}/aether-safe-mode.XXXXXX")
+    T=$(mktemp -d "${TMPDIR:-/tmp}/kuttu-safe-mode.XXXXXX")
     R=$T/root
-    CLOG=$R/var/log/aether/compositor.log
-    mkdir -p "$R/run" "$R/var/log/aether" "$R/proc" "$R/etc/aether" "$R/esp" \
+    CLOG=$R/var/log/kuttu/compositor.log
+    mkdir -p "$R/run" "$R/var/log/kuttu" "$R/proc" "$R/etc/kuttu" "$R/esp" \
         "$R/usr/libexec" "$R/usr/bin" "$T/bin"
 
     # A fake root for both scripts: no real /run, /var, /proc or ESP is touched.
-    export AETHER_ROOT=$R
-    export AETHER_CMDLINE=$R/proc/cmdline
-    export AETHER_ESP_DIR=$R/esp
-    export XDG_RUNTIME_DIR=$R/run/aether
-    unset AETHER_BOOT_MODE_FILE
-    printf 'root=PARTUUID=deadbeef console=ttyS0 quiet\n' >"$AETHER_CMDLINE"
+    export KUTTU_ROOT=$R
+    export KUTTU_CMDLINE=$R/proc/cmdline
+    export KUTTU_ESP_DIR=$R/esp
+    export XDG_RUNTIME_DIR=$R/run/kuttu
+    unset KUTTU_BOOT_MODE_FILE
+    printf 'root=PARTUUID=deadbeef console=ttyS0 quiet\n' >"$KUTTU_CMDLINE"
 
     # Stubs: the compositor prints the tier it was started with, the failsafe
     # records that it was invoked (and reboots nothing).
-    export AETHER_COMPOSITOR=$T/fake-compositor
-    cat >"$AETHER_COMPOSITOR" <<'COMP'
+    export KUTTU_COMPOSITOR=$T/fake-compositor
+    cat >"$KUTTU_COMPOSITOR" <<'COMP'
 #!/bin/sh
 printf 'FAKE_COMPOSITOR: tier=%s backend=%s\n' \
-    "${AETHER_COMPOSITOR_EFFECT_TIER:-unset}" "${AETHER_COMPOSITOR_BACKEND:-unset}"
+    "${KUTTU_COMPOSITOR_EFFECT_TIER:-unset}" "${KUTTU_COMPOSITOR_BACKEND:-unset}"
 COMP
-    chmod +x "$AETHER_COMPOSITOR"
+    chmod +x "$KUTTU_COMPOSITOR"
 
-    export AETHER_FAILSAFE=$T/fake-failsafe
-    cat >"$AETHER_FAILSAFE" <<'FAIL'
+    export KUTTU_FAILSAFE=$T/fake-failsafe
+    cat >"$KUTTU_FAILSAFE" <<'FAIL'
 #!/bin/sh
 printf 'FAKE_FAILSAFE: %s\n' "$*" >>"$FAKE_FAILSAFE_LOG"
 printf 'fake-failsafe: %s\n' "$*"
 exit 0
 FAIL
-    chmod +x "$AETHER_FAILSAFE"
+    chmod +x "$KUTTU_FAILSAFE"
     export FAKE_FAILSAFE_LOG=$T/failsafe.log
     : >"$FAKE_FAILSAFE_LOG"
 
@@ -130,37 +130,37 @@ JRN
     export PATH="$T/bin:$BASEPATH"
     export FAKE_INACTIVE=$T/inactive
     export FAKE_JOURNAL=$T/journal
-    printf 'AETHER_SHELL_LAYER_HOST: layer host up\nAETHER_SHELL_LAYER_PAINT: 1\n' >"$FAKE_JOURNAL"
+    printf 'KUTTU_SHELL_LAYER_HOST: layer host up\nKUTTU_SHELL_LAYER_PAINT: 1\n' >"$FAKE_JOURNAL"
 
     healthy_desktop
 }
 
 healthy_desktop() {
     {
-        printf 'AETHER_COMPOSITOR_BACKEND: drm\n'
-        printf 'AETHER_COMPOSITOR_FRAME: 1\nAETHER_COMPOSITOR_FRAME: 2\n'
-        printf 'AETHER_COMPOSITOR_FRAME: 3\nAETHER_COMPOSITOR_FRAME: 4\n'
-        printf 'AETHER_COMPOSITOR_CLIENT_MAPPED\nAETHER_COMPOSITOR_LAYER_SURFACE\n'
+        printf 'KUTTU_COMPOSITOR_BACKEND: drm\n'
+        printf 'KUTTU_COMPOSITOR_FRAME: 1\nKUTTU_COMPOSITOR_FRAME: 2\n'
+        printf 'KUTTU_COMPOSITOR_FRAME: 3\nKUTTU_COMPOSITOR_FRAME: 4\n'
+        printf 'KUTTU_COMPOSITOR_CLIENT_MAPPED\nKUTTU_COMPOSITOR_LAYER_SURFACE\n'
     } >"$CLOG"
 }
 
 broken_desktop() { # the field regression: session active, nothing painted
-    printf 'AETHER_COMPOSITOR_BACKEND: drm\n' >"$CLOG"
+    printf 'KUTTU_COMPOSITOR_BACKEND: drm\n' >"$CLOG"
 }
 
 reboot_sim() { # /run is tmpfs, the ESP survives (the whole point)
     rm -rf "$R/run"
     mkdir -p "$R/run"
     : >"$FAKE_JOURNAL"
-    printf 'AETHER_SHELL_LAYER_HOST: layer host up\nAETHER_SHELL_LAYER_PAINT: 1\n' >"$FAKE_JOURNAL"
+    printf 'KUTTU_SHELL_LAYER_HOST: layer host up\nKUTTU_SHELL_LAYER_PAINT: 1\n' >"$FAKE_JOURNAL"
 }
 
 wrapper() { sh "$WRAPPER"; }
 gate() { sh "$GATE"; }
 failsafe_called() { [ -s "$FAKE_FAILSAFE_LOG" ]; }
-counter() { cat "$R/esp/aether-safe-mode" 2>/dev/null || true; }
+counter() { cat "$R/esp/kuttu-safe-mode" 2>/dev/null || true; }
 counter_count() { counter | sed -n 's/^count=//p' | head -n 1; }
-record() { cat "$R/run/aether-boot-mode" 2>/dev/null || true; }
+record() { cat "$R/run/kuttu-boot-mode" 2>/dev/null || true; }
 record_field() { record | sed -n "s/^$1=//p" | head -n 1; }
 
 # --- syntax and the unit wiring (cheap, run first) -------------------------
@@ -169,7 +169,7 @@ for f in "$WRAPPER" "$GATE"; do
     if sh -n "$f" 2>/dev/null; then ok "sh -n $(basename "$f")"; else bad "sh -n $(basename "$f")"; fi
     if bash -n "$f" 2>/dev/null; then ok "bash -n $(basename "$f")"; else bad "bash -n $(basename "$f")"; fi
 done
-if grep -Fq 'ExecStart=/usr/libexec/aether-desktop-health.sh' "$UNIT"; then
+if grep -Fq 'ExecStart=/usr/libexec/kuttu-desktop-health.sh' "$UNIT"; then
     ok "the health unit runs the gate"
 else
     bad "the health unit does not run the gate"
@@ -191,15 +191,15 @@ failsafe_called && bad "first boot healthy: failsafe ran" || ok "first boot heal
 # same evidence from the other side.
 : >"$FAKE_JOURNAL"
 healthy_desktop
-printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=2 count=4 labels=aether-shell-background,aether-shell-menubar,aether-shell-dock,cursor\n' >>"$CLOG"
+printf 'KUTTU_COMPOSITOR_ELEMENT_SET: n=2 count=4 labels=kuttu-shell-background,kuttu-shell-menubar,kuttu-shell-dock,cursor\n' >>"$CLOG"
 out=$(gate); rc=$?
 expect_rc "element set only: exit 0" "$rc" 0
 expect_has "element set only: healthy" "$out" "desktop evidence is healthy"
 
 # --- 2: a healthy boot clears a recorded failure ---------------------------
 setup
-printf 'count=1\nupdated_utc=2026-11-29T00:00:00Z\n' >"$R/esp/aether-safe-mode"
-printf 'mode=safe\ncount=1\ncounted=0\n' >"$R/run/aether-boot-mode"
+printf 'count=1\nupdated_utc=2026-11-29T00:00:00Z\n' >"$R/esp/kuttu-safe-mode"
+printf 'mode=safe\ncount=1\ncounted=0\n' >"$R/run/kuttu-boot-mode"
 out=$(gate); rc=$?
 expect_rc "healthy after a failure: exit 0" "$rc" 0
 expect_eq "healthy after a failure: counter cleared to 0" "$(counter_count)" 0
@@ -214,7 +214,7 @@ out=$(gate); rc=$?
 expect_rc "unhealthy normal boot: exit 1 (armed, no reboot)" "$rc" 1
 expect_eq "unhealthy normal boot: counter is 1" "$(counter_count)" 1
 expect_has "unhealthy normal boot: armed, no reboot" "$out" "SAFE_MODE armed count=1 attempt=1"
-expect_has "unhealthy normal boot: names the next-boot tier" "$out" "AETHER_COMPOSITOR_EFFECT_TIER=minimal"
+expect_has "unhealthy normal boot: names the next-boot tier" "$out" "KUTTU_COMPOSITOR_EFFECT_TIER=minimal"
 failsafe_called && bad "unhealthy normal boot: failsafe ran (should arm only)" || ok "unhealthy normal boot: no failsafe"
 expect_eq "unhealthy normal boot: this boot is marked counted" "$(record_field counted)" 1
 
@@ -229,7 +229,7 @@ failsafe_called && bad "second timer run in the same boot: failsafe ran" || ok "
 reboot_sim
 out=$(wrapper); rc=$?
 expect_rc "next boot: the wrapper starts the compositor" "$rc" 0
-expect_has "next boot: safe-mode marker in the log" "$out" "AETHER_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=1"
+expect_has "next boot: safe-mode marker in the log" "$out" "KUTTU_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=1"
 expect_has "next boot: compositor gets the minimal tier" "$out" "FAKE_COMPOSITOR: tier=minimal"
 expect_eq "next boot: the record says mode=safe" "$(record_field mode)" safe
 expect_eq "next boot: the record carries the attempt" "$(record_field count)" 1
@@ -249,7 +249,7 @@ expect_has "safe-mode boot still unhealthy: the failsafe got the reason" "$(cat 
 # --- 7: the boot after the failsafe still gets one safe-mode try ----------
 reboot_sim
 out=$(wrapper)
-expect_has "counter 2: still safe mode (no third mode)" "$out" "AETHER_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=2"
+expect_has "counter 2: still safe mode (no third mode)" "$out" "KUTTU_SESSION_SAFE_MODE: reason=previous-unhealthy attempt=2"
 expect_has "counter 2: still the minimal tier" "$out" "FAKE_COMPOSITOR: tier=minimal"
 
 # --- 8: a healthy safe-mode boot clears everything ------------------------
@@ -259,7 +259,7 @@ expect_rc "healthy safe-mode boot: exit 0" "$rc" 0
 expect_eq "healthy safe-mode boot: counter cleared" "$(counter_count)" 0
 reboot_sim
 out=$(wrapper)
-expect_lacks "boot after the clear: no safe-mode marker" "$out" "AETHER_SESSION_SAFE_MODE"
+expect_lacks "boot after the clear: no safe-mode marker" "$out" "KUTTU_SESSION_SAFE_MODE"
 expect_has "boot after the clear: default tier" "$out" "FAKE_COMPOSITOR: tier=unset"
 
 # --- 9: a normal boot is a normal boot ------------------------------------
@@ -267,7 +267,7 @@ setup
 : >"$FAKE_FAILSAFE_LOG"
 out=$(wrapper); rc=$?
 expect_rc "normal boot: wrapper exits 0" "$rc" 0
-expect_lacks "normal boot: no safe-mode marker" "$out" "AETHER_SESSION_SAFE_MODE"
+expect_lacks "normal boot: no safe-mode marker" "$out" "KUTTU_SESSION_SAFE_MODE"
 expect_has "normal boot: default tier" "$out" "FAKE_COMPOSITOR: tier=unset"
 expect_eq "normal boot: the record says mode=normal" "$(record_field mode)" normal
 expect_eq "normal boot: the record says count=0" "$(record_field count)" 0
@@ -275,7 +275,7 @@ expect_eq "normal boot: the record says count=0" "$(record_field count)" 0
 # --- 10: opt-outs still win -----------------------------------------------
 setup
 broken_desktop
-printf 'root=/dev/sda2 aether.boot=stay quiet\n' >"$AETHER_CMDLINE"
+printf 'root=/dev/sda2 kuttu.boot=stay quiet\n' >"$KUTTU_CMDLINE"
 out=$(gate); rc=$?
 expect_rc "stay via cmdline: exit 2" "$rc" 2
 expect_has "stay via cmdline: is logged" "$out" "stay flag present"
@@ -284,7 +284,7 @@ failsafe_called && bad "stay via cmdline: failsafe ran" || ok "stay via cmdline:
 
 setup
 broken_desktop
-: >"$R/run/aether-boot-stay"
+: >"$R/run/kuttu-boot-stay"
 out=$(gate); rc=$?
 expect_rc "stay via flag: exit 2" "$rc" 2
 expect_eq "stay via flag: no counter written" "$(counter_count)" ""
@@ -292,10 +292,10 @@ failsafe_called && bad "stay via flag: failsafe ran" || ok "stay via flag: no fa
 
 setup
 broken_desktop
-: >"$R/etc/aether/no-auto-reboot"
+: >"$R/etc/kuttu/no-auto-reboot"
 out=$(gate); rc=$?
-expect_rc "stay via /etc/aether/no-auto-reboot: exit 2" "$rc" 2
-expect_eq "stay via /etc/aether/no-auto-reboot: no counter written" "$(counter_count)" ""
+expect_rc "stay via /etc/kuttu/no-auto-reboot: exit 2" "$rc" 2
+expect_eq "stay via /etc/kuttu/no-auto-reboot: no counter written" "$(counter_count)" ""
 failsafe_called && bad "stay via no-auto-reboot: failsafe ran" || ok "stay via no-auto-reboot: no failsafe"
 
 # --- 11: an unwritable counter escalates instead of looping ---------------
@@ -303,24 +303,24 @@ setup
 wrapper >/dev/null
 broken_desktop
 : >"$R/esp-not-a-directory"          # a file where the counter's parent should be
-export AETHER_BOOT_MODE_FILE=$R/esp-not-a-directory/aether-safe-mode
+export KUTTU_BOOT_MODE_FILE=$R/esp-not-a-directory/kuttu-safe-mode
 out=$(gate); rc=$?
 expect_rc "unwritable counter: the gate handed over to the failsafe" "$rc" 0
 expect_has "unwritable counter: explains itself" "$out" "could not be armed"
 failsafe_called && ok "unwritable counter: escalates at once" || bad "unwritable counter: did not escalate"
-export AETHER_ESP_DIR=$R/esp
+export KUTTU_ESP_DIR=$R/esp
 
 # --- 12: a corrupt counter degrades to a normal boot ---------------------
 setup
-printf 'count=banana\n' >"$R/esp/aether-safe-mode"
+printf 'count=banana\n' >"$R/esp/kuttu-safe-mode"
 out=$(wrapper); rc=$?
 expect_rc "corrupt counter: wrapper still starts" "$rc" 0
-expect_lacks "corrupt counter: normal boot" "$out" "AETHER_SESSION_SAFE_MODE"
+expect_lacks "corrupt counter: normal boot" "$out" "KUTTU_SESSION_SAFE_MODE"
 expect_eq "corrupt counter: record says count=0" "$(record_field count)" 0
 
 # --- 13: an oversized counter is clamped to attempt 2 --------------------
 setup
-printf 'count=9\n' >"$R/esp/aether-safe-mode"
+printf 'count=9\n' >"$R/esp/kuttu-safe-mode"
 out=$(wrapper)
 expect_has "count=9: clamped to attempt 2" "$out" "attempt=2"
 expect_eq "count=9: the record is clamped" "$(record_field count)" 2

@@ -27,35 +27,35 @@ output); record the image hash and the boot id with the results.
 
 | ID | Behaviour that must hold | Guard (automated, host) | Device check (exact command) | Status |
 | --- | --- | --- | --- | --- |
-| R01 | Pointer moves at the input rate — no frame over 40 ms while the desktop is idle | `compositor/tests/p3_t13_frames_pointer.rs` (frame callbacks + pointer forwarding through the real protocol) | `aether-agent --only R01` → `PASS  R01` with `acks=40 slow=0`; on the hardware-cursor path the pass also carries `hw_cursor=yes` and `presents` is not required (the arrow never touches the primary buffer); `journalctl -b -u aether-session \| grep -c AETHER_COMPOSITOR_FRAME_SLOW` → **0** over a minute of moving the pointer with nothing else running | GUARD + DEVICE |
-| R02 | A left click on a dock tile activates it and opens the app | `shell/tests/pointer_click.rs` (`a_socket_style_click_on_the_dock_activates_its_tile`) | `aether-agent --only R02` → `PASS  R02`; `journalctl -b \| grep 'AETHER_SHELL_ACTIVATE: surface=dock'` → one line with `item=<app-id>`, then the app's window maps | GUARD + DEVICE |
-| R03 | Typing reaches the focused app (terminal) | `compositor/tests/p3_t12_seat_focus.rs` (a toplevel takes the keyboard and the injected keys arrive), `shell/tests/keyboard_wire.rs` (keys reach the shell through the wire path) | `aether-agent --only R03` → `PASS  R03`; In the terminal type `echo AETHER_TYPING_OK`; the line echoes `AETHER_TYPING_OK`. Cross-check: `journalctl -b -u aether-session \| grep AETHER_COMPOSITOR_KEY_INJECTED \| grep -c 'focus=none'` → **0** on an injected-key boot | GUARD + DEVICE |
-| R04 | A right click opens a context menu | — | `aether-agent --only R04` → `PASS  R04`; Right-click the desktop and a dock tile: a menu appears with rows; `journalctl -b \| grep -i 'context'` names the menu that opened | **GAP** (`shell/src/pointer.rs` maps `BTN_RIGHT`, nothing consumes it) |
-| R05 | Logo, app name and menu titles open menus, and a row acts | `shell/tests/menubar_actions.rs` (`the_menu_bar_opens_the_start_menu_dropdowns_and_panels`) | `aether-agent --only R05` → `PASS  R05`; Click the logo → `AETHER_SHELL_START_MENU: action=open`; click a title → `AETHER_SHELL_MENU: menu=<Title> action=open`; click a row → `AETHER_SHELL_MENU: menu=<Title> item=<Row> action=<verb>` | GUARD + DEVICE |
-| R06 | Tray items open their panels; the Wi-Fi/Bluetooth panels list networks and devices | `shell/tests/menubar_actions.rs` (each tray item opens its panel) | `aether-agent --only R06` → `PASS  R06`; Click the tray → `AETHER_SHELL_TRAY: item=<name> action=open`; the Wi-Fi panel lists the SSIDs `iw dev <if> scan \| grep SSID` reports | GUARD + DEVICE |
-| R07 | The brightness slider changes the backlight | — (the slider-to-backlight assertion is a host test the shell session is committing; see the note under the table) | `aether-agent --only R07` → `PASS  R07`; `cat /sys/class/backlight/*/brightness` before and after dragging → different; `journalctl -b \| grep 'AETHER_SHELL_BRIGHTNESS: value='` shows the new percentage and `raw=` | DEVICE |
-| R08 | A click outside a modal closes it | `shell/tests/interaction.rs` (`shell_surfaces_are_interactive`: scrim/outside click returns `Overlay::None`; the lock screen is the documented exception) | `aether-agent --only R08` → `PASS  R08`; Open the control centre, click the desktop → the panel closes and `AETHER_SHELL_DISMISS: source=desktop closed=<panel>` is logged; the lock screen must **not** close | GUARD + DEVICE |
-| R09 | Spotlight lists apps with an empty query | `shell/tests/menubar_actions.rs` (spotlight rows are the registry before any typing) | `aether-agent --only R09` → `PASS  R09`; Open spotlight with no typing → the panel lists the registry (`aether-launcher-registry --list` has the same count) | GUARD + DEVICE |
-| R10 | Restart and Shut Down rows are present and enabled (the agent never activates one) | `shell/src/layers.rs` layer-plan test pins the menu surface to `Keyboard::Exclusive`, so `ShellController::handle_key` receives Up/Down/Enter | `aether-agent --only R10` → `PASS  R10` (highlight markers for `Restart` and `Shut Down`, `action=none`); **manual, destructive**: pick `Restart…` → the machine reboots (`last -x \| head -1`), `journalctl -b -1 \| grep 'AETHER_SHELL_POWER: action='` names `reboot` or `power-off` | **GUARD + DEVICE** for the row highlight (verified 2026-12-05); GAP for the destructive dispatch (code landed in `38e66cf`) |
-| R11 | Dock icons are distinguishable (every tile shows an icon) | `shell/tests/layer_pixels.rs` (icon contrast per tile) | `aether-agent --only R11` → `PASS  R11` with `dock_tiles=4/4` (four 16x16 icon-row blocks, each with at least four bright pixels); a blank tile fails. The old whole-band hue count measured wallpaper colours and was removed (2026-12-05) | GUARD (contrast) + DEVICE (tiles) |
-| R12 | An idle desktop presents only keepalive frames | `compositor/tests/chrome_layer_damage.rs`, `compositor/tests/p3_t05_t06_effects_frames.rs` | `aether-agent --only R12` → `PASS  R12`; `journalctl -b \| grep AETHER_COMPOSITOR_PRESENT_SUMMARY \| tail -3` → `full=0` and a small non-zero `presents=` while idle | GUARD + DEVICE |
-| R13 | Two consecutive boots keep the health gate healthy (no safe-mode escalation) | `os-build/test/safe-mode-selftest.sh` | `aether-agent --only R13` → `PASS  R13`; After two reboots: `journalctl -b -1 -b 0 -u aether-desktop-health \| grep -c escalate` → **0**, and `systemctl is-active aether-session` → `active` | GUARD + DEVICE |
-| R14 | The failsafe returns to Ubuntu when the desktop is unhealthy | `os-build/test/boot-switch-selftest.sh` | `aether-agent --only R14` → `PASS  R14`; Break the desktop on purpose (`systemctl start aether-desktop-health` with a failing probe) → next boot is Ubuntu: `efibootmgr -v \| grep BootNext` is empty after the hand-back, `journalctl -b -1 \| grep AETHER_BOOT_RETURN` | GUARD + DEVICE |
-| R15 | The Activity Manager's CPU and memory numbers are measurements, not guesses | `apps/taskmanager/tests/accuracy.rs` (a busy child reads 100 % ± 10 points, RSS within 5 % of the child's own figure), `os-build/test/taskmanager-accuracy-selftest.sh` (the shipped binary, live kernel or fixture tree) | `aether-agent --only R15` → `PASS  R15`; `aether-taskmanager --once --json \| grep -A5 '"accuracy"'` → the formula with the measured window; `aether-taskmanager --once --sort memory` orders by RSS/PSS and the footer prints the formula | GUARD + DEVICE |
-| R16 | Opening an app does not stall the desktop (no frame > 200 ms during the open) | `aether-agent --only R16` | DEVICE (live) |
-| R17 | Opening the spotlight does not stall the desktop (no frame > 200 ms) | `aether-agent --only R17` | DEVICE (live) |
-| R18 | The pointer stays responsive while a panel is open (all moves acked, no frame > 200 ms) | `aether-agent --only R18` | DEVICE (live; `presents` is not required on the hardware-cursor path) |
-| R19 | Five minutes of sustained interaction (start menu, dock app, tray panel, dismiss) does not restart the shell, leak memory or degrade frame time | `aether-agent --only R19` | DEVICE (live) |
-| R20 | Five idle minutes stay quiet: no full repaints, no restarts, no memory growth, no repeated slow frames | `aether-agent --only R20` | DEVICE (live) |
-| R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `aether-agent --only R21` | DEVICE (live) |
-| R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `aether-agent --only R22` | DEVICE (live) |
-| R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `aether-agent --only R23` | DEVICE (live) |
-| R24 | Alt+Tab changes the keyboard focus to the next window (the visible raise is R25) | `aether-agent --only R24` | DEVICE (live; focus marker only) |
-| R25 | A dock tile brings a running app's window to the front (raises it) | — | Click app A's tile, open app B, click A's tile again → A's window is on top; `journalctl -b \| grep AETHER_SHELL_ACTIVATE: surface=dock` names A, and the window is raised in the compositor's stack | **GAP** (focus is set, no raise/restack) |
+| R01 | Pointer moves at the input rate — no frame over 40 ms while the desktop is idle | `compositor/tests/p3_t13_frames_pointer.rs` (frame callbacks + pointer forwarding through the real protocol) | `kuttu-agent --only R01` → `PASS  R01` with `acks=40 slow=0`; on the hardware-cursor path the pass also carries `hw_cursor=yes` and `presents` is not required (the arrow never touches the primary buffer); `journalctl -b -u kuttu-session \| grep -c KUTTU_COMPOSITOR_FRAME_SLOW` → **0** over a minute of moving the pointer with nothing else running | GUARD + DEVICE |
+| R02 | A left click on a dock tile activates it and opens the app | `shell/tests/pointer_click.rs` (`a_socket_style_click_on_the_dock_activates_its_tile`) | `kuttu-agent --only R02` → `PASS  R02`; `journalctl -b \| grep 'KUTTU_SHELL_ACTIVATE: surface=dock'` → one line with `item=<app-id>`, then the app's window maps | GUARD + DEVICE |
+| R03 | Typing reaches the focused app (terminal) | `compositor/tests/p3_t12_seat_focus.rs` (a toplevel takes the keyboard and the injected keys arrive), `shell/tests/keyboard_wire.rs` (keys reach the shell through the wire path) | `kuttu-agent --only R03` → `PASS  R03`; In the terminal type `echo KUTTU_TYPING_OK`; the line echoes `KUTTU_TYPING_OK`. Cross-check: `journalctl -b -u kuttu-session \| grep KUTTU_COMPOSITOR_KEY_INJECTED \| grep -c 'focus=none'` → **0** on an injected-key boot | GUARD + DEVICE |
+| R04 | A right click opens a context menu | — | `kuttu-agent --only R04` → `PASS  R04`; Right-click the desktop and a dock tile: a menu appears with rows; `journalctl -b \| grep -i 'context'` names the menu that opened | **GAP** (`shell/src/pointer.rs` maps `BTN_RIGHT`, nothing consumes it) |
+| R05 | Logo, app name and menu titles open menus, and a row acts | `shell/tests/menubar_actions.rs` (`the_menu_bar_opens_the_start_menu_dropdowns_and_panels`) | `kuttu-agent --only R05` → `PASS  R05`; Click the logo → `KUTTU_SHELL_START_MENU: action=open`; click a title → `KUTTU_SHELL_MENU: menu=<Title> action=open`; click a row → `KUTTU_SHELL_MENU: menu=<Title> item=<Row> action=<verb>` | GUARD + DEVICE |
+| R06 | Tray items open their panels; the Wi-Fi/Bluetooth panels list networks and devices | `shell/tests/menubar_actions.rs` (each tray item opens its panel) | `kuttu-agent --only R06` → `PASS  R06`; Click the tray → `KUTTU_SHELL_TRAY: item=<name> action=open`; the Wi-Fi panel lists the SSIDs `iw dev <if> scan \| grep SSID` reports | GUARD + DEVICE |
+| R07 | The brightness slider changes the backlight | — (the slider-to-backlight assertion is a host test the shell session is committing; see the note under the table) | `kuttu-agent --only R07` → `PASS  R07`; `cat /sys/class/backlight/*/brightness` before and after dragging → different; `journalctl -b \| grep 'KUTTU_SHELL_BRIGHTNESS: value='` shows the new percentage and `raw=` | DEVICE |
+| R08 | A click outside a modal closes it | `shell/tests/interaction.rs` (`shell_surfaces_are_interactive`: scrim/outside click returns `Overlay::None`; the lock screen is the documented exception) | `kuttu-agent --only R08` → `PASS  R08`; Open the control centre, click the desktop → the panel closes and `KUTTU_SHELL_DISMISS: source=desktop closed=<panel>` is logged; the lock screen must **not** close | GUARD + DEVICE |
+| R09 | Spotlight lists apps with an empty query | `shell/tests/menubar_actions.rs` (spotlight rows are the registry before any typing) | `kuttu-agent --only R09` → `PASS  R09`; Open spotlight with no typing → the panel lists the registry (`kuttu-launcher-registry --list` has the same count) | GUARD + DEVICE |
+| R10 | Restart and Shut Down rows are present and enabled (the agent never activates one) | `shell/src/layers.rs` layer-plan test pins the menu surface to `Keyboard::Exclusive`, so `ShellController::handle_key` receives Up/Down/Enter | `kuttu-agent --only R10` → `PASS  R10` (highlight markers for `Restart` and `Shut Down`, `action=none`); **manual, destructive**: pick `Restart…` → the machine reboots (`last -x \| head -1`), `journalctl -b -1 \| grep 'KUTTU_SHELL_POWER: action='` names `reboot` or `power-off` | **GUARD + DEVICE** for the row highlight (verified 2026-12-05); GAP for the destructive dispatch (code landed in `38e66cf`) |
+| R11 | Dock icons are distinguishable (every tile shows an icon) | `shell/tests/layer_pixels.rs` (icon contrast per tile) | `kuttu-agent --only R11` → `PASS  R11` with `dock_tiles=4/4` (four 16x16 icon-row blocks, each with at least four bright pixels); a blank tile fails. The old whole-band hue count measured wallpaper colours and was removed (2026-12-05) | GUARD (contrast) + DEVICE (tiles) |
+| R12 | An idle desktop presents only keepalive frames | `compositor/tests/chrome_layer_damage.rs`, `compositor/tests/p3_t05_t06_effects_frames.rs` | `kuttu-agent --only R12` → `PASS  R12`; `journalctl -b \| grep KUTTU_COMPOSITOR_PRESENT_SUMMARY \| tail -3` → `full=0` and a small non-zero `presents=` while idle | GUARD + DEVICE |
+| R13 | Two consecutive boots keep the health gate healthy (no safe-mode escalation) | `os-build/test/safe-mode-selftest.sh` | `kuttu-agent --only R13` → `PASS  R13`; After two reboots: `journalctl -b -1 -b 0 -u kuttu-desktop-health \| grep -c escalate` → **0**, and `systemctl is-active kuttu-session` → `active` | GUARD + DEVICE |
+| R14 | The failsafe returns to Ubuntu when the desktop is unhealthy | `os-build/test/boot-switch-selftest.sh` | `kuttu-agent --only R14` → `PASS  R14`; Break the desktop on purpose (`systemctl start kuttu-desktop-health` with a failing probe) → next boot is Ubuntu: `efibootmgr -v \| grep BootNext` is empty after the hand-back, `journalctl -b -1 \| grep KUTTU_BOOT_RETURN` | GUARD + DEVICE |
+| R15 | The Activity Manager's CPU and memory numbers are measurements, not guesses | `apps/taskmanager/tests/accuracy.rs` (a busy child reads 100 % ± 10 points, RSS within 5 % of the child's own figure), `os-build/test/taskmanager-accuracy-selftest.sh` (the shipped binary, live kernel or fixture tree) | `kuttu-agent --only R15` → `PASS  R15`; `kuttu-taskmanager --once --json \| grep -A5 '"accuracy"'` → the formula with the measured window; `kuttu-taskmanager --once --sort memory` orders by RSS/PSS and the footer prints the formula | GUARD + DEVICE |
+| R16 | Opening an app does not stall the desktop (no frame > 200 ms during the open) | `kuttu-agent --only R16` | DEVICE (live) |
+| R17 | Opening the spotlight does not stall the desktop (no frame > 200 ms) | `kuttu-agent --only R17` | DEVICE (live) |
+| R18 | The pointer stays responsive while a panel is open (all moves acked, no frame > 200 ms) | `kuttu-agent --only R18` | DEVICE (live; `presents` is not required on the hardware-cursor path) |
+| R19 | Five minutes of sustained interaction (start menu, dock app, tray panel, dismiss) does not restart the shell, leak memory or degrade frame time | `kuttu-agent --only R19` | DEVICE (live) |
+| R20 | Five idle minutes stay quiet: no full repaints, no restarts, no memory growth, no repeated slow frames | `kuttu-agent --only R20` | DEVICE (live) |
+| R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `kuttu-agent --only R21` | DEVICE (live) |
+| R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `kuttu-agent --only R22` | DEVICE (live) |
+| R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `kuttu-agent --only R23` | DEVICE (live) |
+| R24 | Alt+Tab changes the keyboard focus to the next window (the visible raise is R25) | `kuttu-agent --only R24` | DEVICE (live; focus marker only) |
+| R25 | A dock tile brings a running app's window to the front (raises it) | — | Click app A's tile, open app B, click A's tile again → A's window is on top; `journalctl -b \| grep KUTTU_SHELL_ACTIVATE: surface=dock` names A, and the window is raised in the compositor's stack | **GAP** (focus is set, no raise/restack) |
 
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
-(`run_power`, `AETHER_SHELL_POWER`) and R11's dock colours landed in `38e66cf`
+(`run_power`, `KUTTU_SHELL_POWER`) and R11's dock colours landed in `38e66cf`
 without a test that runs them; the shell session's control-centre test holds the
 slider-to-backlight assertion. Promote a row to GUARD in the session that commits
 its test; until then the device command is what keeps the behaviour checked, and
@@ -63,7 +63,7 @@ this guard script keeps the row from quietly disappearing.
 
 R24 is the basic shortcut: with no shell surface focused, `wl_keyboard` never
 delivers Alt+Tab to the shell, so the compositor owns the cycle and logs
-`AETHER_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker. The
+`KUTTU_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker. The
 2026-12-06 owner re-test showed the focus changes but the window is not raised,
 so the visible switch does not happen; R25 tracks the missing raise and R24 is
 focus-only until it lands.
@@ -72,14 +72,14 @@ R21-R23 are the owner's 2026-12-05 report: *"when the mouse pointer enters into
 any window it lags"* and the window context menu took ~1 s to open and 4-5 s to
 dismiss. The measured cause was the adaptive effect tier raising from `minimal`
 to `reduced`; the first blurred window hover took 1933 ms
-(`elements_ms=1514`). A tier named in `AETHER_COMPOSITOR_EFFECT_TIER` is now
+(`elements_ms=1514`). A tier named in `KUTTU_COMPOSITOR_EFFECT_TIER` is now
 fixed, and R21-R23 pin the three interactions so a regression is caught by the
 agent.
 
 R19 and R20 are the soak rows the owner asked for (2026-12-05: *"the tests
 needs to be extended for at least 5-10 minutes so that we know the corner cases
-also"*). They run for `AETHER_AGENT_SOAK_SECS` (default 300 s) and
-`AETHER_AGENT_IDLE_SECS` (default 300 s); a shorter run for debugging uses the
+also"*). They run for `KUTTU_AGENT_SOAK_SECS` (default 300 s) and
+`KUTTU_AGENT_IDLE_SECS` (default 300 s); a shorter run for debugging uses the
 same variables. They fail on a shell restart, a channel loss, a health-gate
 failure, memory growth above 50 % and 24 MiB, or (R19) a second half more than
 3x slower than the first. R19 also reads the live toplevel count and fails with
@@ -110,11 +110,11 @@ bash os-build/scripts/ci-local.sh
 # only the guards named in section 2
 bash os-build/scripts/check-regression-doc.sh          # the document itself
 bash os-build/test/taskmanager-accuracy-selftest.sh
-cargo test -p aether-shell --test pointer_click --test menubar_actions \
+cargo test -p kuttu-shell --test pointer_click --test menubar_actions \
     --test interaction --test keyboard_wire
-cargo test -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+cargo test -p kuttu-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
     --test chrome_layer_damage --test p3_t05_t06_effects_frames
-cargo test -p aether-taskmanager --test accuracy
+cargo test -p kuttu-taskmanager --test accuracy
 bash os-build/test/safe-mode-selftest.sh
 bash os-build/test/boot-switch-selftest.sh
 ```
@@ -127,14 +127,14 @@ does not exist, so this file cannot silently drift away from the suite.
 One boot, in this order (each command's output goes into the result document):
 
 ```bash
-IMG=$(grep -m1 VERSION /etc/aether-release); BID=$(cat /proc/sys/kernel/random/boot_id)
-journalctl -b -u aether-session > /tmp/session.log
-journalctl -b -u aether-desktop-health > /tmp/health.log
+IMG=$(grep -m1 VERSION /etc/kuttu-release); BID=$(cat /proc/sys/kernel/random/boot_id)
+journalctl -b -u kuttu-session > /tmp/session.log
+journalctl -b -u kuttu-desktop-health > /tmp/health.log
 
-grep -c AETHER_COMPOSITOR_FRAME_SLOW /tmp/session.log          # R01 -> 0
-grep 'AETHER_SHELL_ACTIVATE: surface=dock' /tmp/session.log     # R02
-grep AETHER_COMPOSITOR_PRESENT_SUMMARY /tmp/session.log | tail -3  # R12 -> full=0
-echo AETHER_TYPING_OK                                          # R03, in the terminal
+grep -c KUTTU_COMPOSITOR_FRAME_SLOW /tmp/session.log          # R01 -> 0
+grep 'KUTTU_SHELL_ACTIVATE: surface=dock' /tmp/session.log     # R02
+grep KUTTU_COMPOSITOR_PRESENT_SUMMARY /tmp/session.log | tail -3  # R12 -> full=0
+echo KUTTU_TYPING_OK                                          # R03, in the terminal
 cat /sys/class/backlight/*/brightness                          # R07, before/after
 ```
 
@@ -143,15 +143,15 @@ be attributed to an image.
 
 ## 5. Running the agent on the device
 
-`aether-agent` is installed at `/usr/bin/aether-agent` by the rootfs overlay. It
+`kuttu-agent` is installed at `/usr/bin/kuttu-agent` by the rootfs overlay. It
 drives the desktop through the compositor's runtime channel
-(`/run/aether/agent.fifo`) and runs R01–R20 as automated checks, printing one
+(`/run/kuttu/agent.fifo`) and runs R01–R20 as automated checks, printing one
 `PASS|FAIL|SKIP  <id>  <name>  <evidence>` line per row:
 
 ```bash
-aether-agent --list                 # the ids and names, no interaction
-aether-agent --only R03,R04         # a subset while debugging
-aether-agent                        # the whole suite (about 12 min: R19+R20 soak)
+kuttu-agent --list                 # the ids and names, no interaction
+kuttu-agent --only R03,R04         # a subset while debugging
+kuttu-agent                        # the whole suite (about 12 min: R19+R20 soak)
 ```
 
 Expected tail:
@@ -159,7 +159,7 @@ Expected tail:
 ```
 PASS  R01  pointer latency  moves=40 presents=... slow=0 full=0
 ...
-AETHER_AGENT: passed=19 failed=0 skipped=0
+KUTTU_AGENT: passed=19 failed=0 skipped=0
 ```
 
 R19/R20 are skipped by the host fixture (a synthetic log cannot grow), so the

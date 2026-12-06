@@ -6,7 +6,7 @@
 //! Energy labels in the Battery tab come from the same P5-T15 contract as the
 //! Processes column.
 
-use aether_powerd::analytics::BatteryAnalytics;
+use kuttu_powerd::analytics::BatteryAnalytics;
 
 use crate::collect::pressure_label;
 use crate::manager::human_bytes;
@@ -933,7 +933,7 @@ pub fn users_view(sessions: &[crate::model::UserSession], current_uid: u32) -> T
 pub fn sandbox_level(row: &crate::model::ProcessRow) -> &'static str {
     match row.cgroup.as_deref() {
         Some(cgroup) if crate::manager::app_id_from_scope(cgroup).is_some() => "App scope",
-        Some(cgroup) if cgroup.contains("aether") => "Aether system scope",
+        Some(cgroup) if cgroup.contains("kuttu") => "Kuttu system scope",
         Some(_) => "System",
         None => "Unknown",
     }
@@ -955,7 +955,7 @@ pub fn details_view(rows: &[crate::model::ProcessRow]) -> TableView {
             "Frozen".into(),
             "Sandbox".into(),
         ],
-        note: "RSS is VmRSS from /proc/<pid>/status; PSS is the unique-memory figure from smaps_rollup (the Memory column charges PSS when it is readable and says RSS otherwise). Frozen comes from cgroup.freeze of the process's own cgroup. The sandbox column is derived from the cgroup: aether-app-* scopes are sandboxed app scopes, system services are not.".into(),
+        note: "RSS is VmRSS from /proc/<pid>/status; PSS is the unique-memory figure from smaps_rollup (the Memory column charges PSS when it is readable and says RSS otherwise). Frozen comes from cgroup.freeze of the process's own cgroup. The sandbox column is derived from the cgroup: kuttu-app-* scopes are sandboxed app scopes, system services are not.".into(),
         empty_text: "No processes reported yet.".into(),
         ..Default::default()
     };
@@ -1026,7 +1026,7 @@ pub fn services_view_with(
             "Sub".into(),
         ],
         note: format!(
-            "Start, Stop and Restart open the administrator permission prompt and show the exact systemctl command before anything runs ({}). Execution is enabled on AetherOS; this build plans the action only.",
+            "Start, Stop and Restart open the administrator permission prompt and show the exact systemctl command before anything runs ({}). Execution is enabled on Kuttu-OS; this build plans the action only.",
             contract.permission
         ),
         empty_text: "systemctl reported no services (this host may not use systemd).".into(),
@@ -1162,7 +1162,7 @@ pub fn duration(secs: u64) -> String {
 mod tests {
     use super::*;
     use crate::model::SensorReading;
-    use aether_powerd::analytics::BatteryAnalytics;
+    use kuttu_powerd::analytics::BatteryAnalytics;
 
     fn history() -> PerformanceHistory {
         let mut history = PerformanceHistory::default();
@@ -1376,10 +1376,10 @@ mod tests {
     fn app_history_merges_24_hour_and_week_totals() {
         let mut analytics = BatteryAnalytics::new(64);
         let now = 10 * 86_400;
-        analytics.record_app_energy(now - 60, "org.aether.Browser", 18.0);
-        analytics.record_app_energy(now - 2 * 86_400, "org.aether.Browser", 6.0);
-        analytics.record_app_energy(now - 60, "org.aether.Player", 2.0);
-        analytics.record_app_energy(now - 0, "org.aether.Player", 0.0);
+        analytics.record_app_energy(now - 60, "org.kuttu.Browser", 18.0);
+        analytics.record_app_energy(now - 2 * 86_400, "org.kuttu.Browser", 6.0);
+        analytics.record_app_energy(now - 60, "org.kuttu.Player", 2.0);
+        analytics.record_app_energy(now - 0, "org.kuttu.Player", 0.0);
 
         let view = app_history_view(Some(&analytics), None, None, now);
         assert_eq!(view.title, "APP HISTORY");
@@ -1387,7 +1387,7 @@ mod tests {
         assert_eq!(view.headers[3], "CPU time");
         assert_eq!(view.headers[4], "Network");
         assert_eq!(view.rows.len(), 2);
-        assert_eq!(view.rows[0].cells[0], "org.aether.Browser");
+        assert_eq!(view.rows[0].cells[0], "org.kuttu.Browser");
         assert_eq!(view.rows[0].cells[1], "18.00 Wh");
         assert_eq!(view.rows[0].cells[2], "24.00 Wh");
         // No Pack D on this host: the columns say so instead of showing zero.
@@ -1416,7 +1416,7 @@ mod tests {
 
         let now = 10 * 86_400u64;
         let now_ms = now * 1_000;
-        let cgroup = "/aether.slice/aether-apps.slice/aether-app-org.aether.Browser-12345678.scope";
+        let cgroup = "/kuttu.slice/kuttu-apps.slice/kuttu-app-org.kuttu.Browser-12345678.scope";
         let row = ProcessRow {
             pid: 10,
             ppid: 1,
@@ -1447,12 +1447,12 @@ mod tests {
         // Prime, then one hour at 50% = 1800 CPU-seconds.
         cpu.observe(std::slice::from_ref(&row), now_ms - 3_600_000);
         cpu.observe(&[row], now_ms);
-        assert!((cpu.total_seconds_for("org.aether.Browser", 0) - 1_800.0).abs() < 1e-6);
+        assert!((cpu.total_seconds_for("org.kuttu.Browser", 0) - 1_800.0).abs() < 1e-6);
 
         let mut network = AppNetworkHistory::default();
         network.update(
             &[AppNetworkCounters {
-                app: "org.aether.Browser".into(),
+                app: "org.kuttu.Browser".into(),
                 rx_bytes: 1_000,
                 tx_bytes: 500,
             }],
@@ -1460,7 +1460,7 @@ mod tests {
         );
         network.update(
             &[AppNetworkCounters {
-                app: "org.aether.Browser".into(),
+                app: "org.kuttu.Browser".into(),
                 rx_bytes: 1_000_000,
                 tx_bytes: 500_000,
             }],
@@ -1468,11 +1468,11 @@ mod tests {
         );
 
         let mut analytics = BatteryAnalytics::new(8);
-        analytics.record_app_energy(now - 60, "org.aether.Browser", 18.0);
+        analytics.record_app_energy(now - 60, "org.kuttu.Browser", 18.0);
         let view = app_history_view(Some(&analytics), Some(&cpu), Some(&network), now);
         assert_eq!(view.rows.len(), 1);
         let cells = &view.rows[0].cells;
-        assert_eq!(cells[0], "org.aether.Browser");
+        assert_eq!(cells[0], "org.kuttu.Browser");
         assert_eq!(cells[3], "30 m 00 s");
         assert_eq!(cells[4], "975.6 KB in · 487.8 KB out");
         assert_eq!(cells[5], "High");
@@ -1486,7 +1486,7 @@ mod tests {
         let mut other_row = view_source_row();
         other_row.cpu_percent = 10.0;
         other_row.cgroup = Some(
-            "/aether.slice/aether-apps.slice/aether-app-org.aether.Other-87654321.scope".into(),
+            "/kuttu.slice/kuttu-apps.slice/kuttu-app-org.kuttu.Other-87654321.scope".into(),
         );
         other_cpu.observe(&[other_row.clone()], now_ms - 1_000);
         other_cpu.observe(&[other_row], now_ms);
@@ -1499,7 +1499,7 @@ mod tests {
         let other = view
             .rows
             .iter()
-            .find(|row| row.cells[0] == "org.aether.Other")
+            .find(|row| row.cells[0] == "org.kuttu.Other")
             .unwrap();
         assert_eq!(other.cells[1], "Not reported");
         assert_eq!(other.cells[3], "<1 s");
@@ -1542,14 +1542,14 @@ mod tests {
         let items = vec![
             StartupItem {
                 name: "Mail".into(),
-                exec: "aether-mail".into(),
+                exec: "kuttu-mail".into(),
                 desktop_file: "/home/u/.config/autostart/mail.desktop".into(),
                 enabled: true,
                 scope: StartupScope::User,
             },
             StartupItem {
                 name: "Backup".into(),
-                exec: "aether-backup".into(),
+                exec: "kuttu-backup".into(),
                 desktop_file: "/etc/xdg/autostart/backup.desktop".into(),
                 enabled: false,
                 scope: StartupScope::System,
@@ -1623,7 +1623,7 @@ mod tests {
         };
         let rows = vec![
             row(10, "idle", 0.5, None),
-            row(11, "browser", 40.0, Some("/aether.slice/aether-app-org.aether.Browser-12345678.scope")),
+            row(11, "browser", 40.0, Some("/kuttu.slice/kuttu-app-org.kuttu.Browser-12345678.scope")),
             row(12, "sshd", 1.0, Some("/system.slice/sshd.service")),
         ];
         let view = details_view(&rows);
@@ -1647,25 +1647,25 @@ mod tests {
         use crate::model::ServiceRow;
         let services = vec![
             ServiceRow {
-                unit: "aether-powerd.service".into(),
+                unit: "kuttu-powerd.service".into(),
                 load: "loaded".into(),
                 active: "active".into(),
                 sub: "running".into(),
-                description: "AetherOS power daemon".into(),
+                description: "Kuttu-OS power daemon".into(),
             },
             ServiceRow {
-                unit: "aether-lifecycled.service".into(),
+                unit: "kuttu-lifecycled.service".into(),
                 load: "loaded".into(),
                 active: "failed".into(),
                 sub: "failed".into(),
-                description: "AetherOS lifecycle daemon".into(),
+                description: "Kuttu-OS lifecycle daemon".into(),
             },
         ];
         let view = services_view(&services);
-        assert_eq!(view.rows[0].cells[0], "aether-powerd.service");
+        assert_eq!(view.rows[0].cells[0], "kuttu-powerd.service");
         assert_eq!(view.rows[0].tone, "success");
         assert_eq!(view.rows[1].tone, "danger");
-        assert_eq!(view.rows[1].hint, "AetherOS lifecycle daemon");
+        assert_eq!(view.rows[1].hint, "Kuttu-OS lifecycle daemon");
         assert!(view.summary.contains("1 active of 2"));
         assert!(view.note.contains("administrator permission prompt"));
         assert!(view.note.contains("admin.authorize"));
@@ -1679,8 +1679,8 @@ mod tests {
                 .map(|action| (action.label.as_str(), action.id.as_str()))
                 .collect::<Vec<_>>(),
             vec![
-                ("Stop", "service:stop:aether-powerd.service"),
-                ("Restart", "service:restart:aether-powerd.service"),
+                ("Stop", "service:stop:kuttu-powerd.service"),
+                ("Restart", "service:restart:kuttu-powerd.service"),
             ]
         );
         assert_eq!(
@@ -1690,8 +1690,8 @@ mod tests {
                 .map(|action| action.id.as_str())
                 .collect::<Vec<_>>(),
             vec![
-                "service:start:aether-lifecycled.service",
-                "service:restart:aether-lifecycled.service",
+                "service:start:kuttu-lifecycled.service",
+                "service:restart:kuttu-lifecycled.service",
             ]
         );
 
@@ -1700,7 +1700,7 @@ mod tests {
         contract.actions.retain(|spec| spec.action != ServiceAction::Stop);
         let trimmed = services_view_with(&services, &contract);
         assert_eq!(trimmed.rows[0].actions.len(), 1);
-        assert_eq!(trimmed.rows[0].actions[0].id, "service:restart:aether-powerd.service");
+        assert_eq!(trimmed.rows[0].actions[0].id, "service:restart:kuttu-powerd.service");
     }
 
     #[test]

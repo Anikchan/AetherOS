@@ -14,14 +14,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use aether_pkg::manifest::AppId;
-use aether_pkg::Paths;
+use kuttu_pkg::manifest::AppId;
+use kuttu_pkg::Paths;
 
 use crate::engine_package::EngineError;
 use crate::{desktop_entry, EngineId, EngineRegistry, LaunchError, PrefixManager};
 
 /// Per-prefix record of the installed Windows program.
-pub const WINDOWS_APP_RECORD: &str = "aether-windows-app.json";
+pub const WINDOWS_APP_RECORD: &str = "kuttu-windows-app.json";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WindowsAppRecord {
@@ -137,7 +137,7 @@ impl WindowsInstallerFlow {
     pub fn plan(&self, request: &WindowsInstallRequest) -> Result<WindowsInstallPlan, WindowsError> {
         let engine = self
             .engines
-            .engine_for(aether_pkg::PackageKind::WindowsInstaller)
+            .engine_for(kuttu_pkg::PackageKind::WindowsInstaller)
             .ok_or(WindowsError::EngineMissing)?;
         if !request.installer.is_file() {
             return Err(WindowsError::InstallerMissing(request.installer.clone()));
@@ -211,7 +211,7 @@ impl WindowsInstallerFlow {
         fs::create_dir_all(&self.paths.applications)
             .map_err(|error| WindowsError::io(&self.paths.applications, error))?;
         let desktop = format!(
-            "[Desktop Entry]\nType=Application\nName={}\nExec=aether-runner launch {}\nX-Aether-App-Id={}\nX-Aether-Runtime=windows\nCategories=Utility;\n",
+            "[Desktop Entry]\nType=Application\nName={}\nExec=kuttu-runner launch {}\nX-Kuttu-App-Id={}\nX-Kuttu-Runtime=windows\nCategories=Utility;\n",
             record.name, plan.app, plan.app
         );
         fs::write(&launcher, desktop).map_err(|error| WindowsError::io(&launcher, error))?;
@@ -316,11 +316,11 @@ fn now_secs() -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_pkg::manifest::AppId;
+    use kuttu_pkg::manifest::AppId;
 
     fn temp_root(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-windows-{tag}-{}-{}",
+            "kuttu-windows-{tag}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -392,7 +392,7 @@ mod tests {
             outcome.prefix.join("drive_c/Program Files/Hello/hello.exe")
         );
         let desktop = fs::read_to_string(&outcome.launcher).unwrap();
-        assert!(desktop.contains("Exec=aether-runner launch win.hello"));
+        assert!(desktop.contains("Exec=kuttu-runner launch win.hello"));
         // A second install gets its own prefix.
         let mut second = request(&root);
         second.id = AppId::new("win.other").unwrap();

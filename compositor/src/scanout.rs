@@ -1,7 +1,7 @@
 //! P3-T07 direct scanout for full-screen apps.
 //!
 //! Pure data model (no Wayland/DRM) so it unit-tests on the dev host and in CI.
-//! `AetherCompositor` feeds it the visible toplevels, their managed geometry,
+//! `KuttuCompositor` feeds it the visible toplevels, their managed geometry,
 //! whether their committed buffer is opaque, the number of shell overlays
 //! (layer-shell surfaces in the Top/Overlay layers) and the primary output size.
 //!
@@ -12,14 +12,14 @@
 //! composited path, so a full-screen video can be scanned out while a menu bar
 //! still forces composition.
 //!
-//! Markers (printed by `AetherCompositor`):
-//! - `AETHER_COMPOSITOR_SCANOUT: mode=direct window=… output=… geometry=…`
+//! Markers (printed by `KuttuCompositor`):
+//! - `KUTTU_COMPOSITOR_SCANOUT: mode=direct window=… output=… geometry=…`
 //!   on the transition into direct scanout;
-//! - `AETHER_COMPOSITOR_SCANOUT: mode=composite reason=… windows=… output=…`
+//! - `KUTTU_COMPOSITOR_SCANOUT: mode=composite reason=… windows=… output=…`
 //!   on the transition back to composition (also the initial state);
-//! - `AETHER_COMPOSITOR_SCANOUT_FRAME: n=… window=… damage_px=…` for the
+//! - `KUTTU_COMPOSITOR_SCANOUT_FRAME: n=… window=… damage_px=…` for the
 //!   frames presented on the bypass path;
-//! - `AETHER_COMPOSITOR_SCANOUT_STATS: mode=… direct_frames=… transitions=…`.
+//! - `KUTTU_COMPOSITOR_SCANOUT_STATS: mode=… direct_frames=… transitions=…`.
 
 use crate::wm::Rect;
 
@@ -181,11 +181,11 @@ impl DirectScanout {
     pub fn marker_line(&self, output: &str, output_rect: Rect) -> String {
         match self.decision {
             ScanoutDecision::Direct { window } => format!(
-                "AETHER_COMPOSITOR_SCANOUT: mode=direct window={window} output={output} geometry={},{},{}x{} bypass=composition",
+                "KUTTU_COMPOSITOR_SCANOUT: mode=direct window={window} output={output} geometry={},{},{}x{} bypass=composition",
                 output_rect.x, output_rect.y, output_rect.w, output_rect.h
             ),
             ScanoutDecision::Composite { reason, windows } => format!(
-                "AETHER_COMPOSITOR_SCANOUT: mode=composite reason={} windows={windows} output={output}",
+                "KUTTU_COMPOSITOR_SCANOUT: mode=composite reason={} windows={windows} output={output}",
                 reason.as_str()
             ),
         }
@@ -343,14 +343,14 @@ mod tests {
             .update(decide_scanout(&[], OUTPUT, 0))
             .is_some());
         assert_eq!(scanout.transitions, 1);
-        let line = scanout.marker_line("aether-headless-0", OUTPUT);
+        let line = scanout.marker_line("kuttu-headless-0", OUTPUT);
         assert!(line.contains("mode=composite reason=no_windows"), "{line}");
 
         let direct = decide_scanout(&[fullscreen_window(9, true)], OUTPUT, 0);
         assert!(scanout.update(direct).is_some());
         assert!(scanout.is_direct());
         assert_eq!(scanout.direct_window(), Some(9));
-        let line = scanout.marker_line("aether-headless-0", OUTPUT);
+        let line = scanout.marker_line("kuttu-headless-0", OUTPUT);
         assert!(line.contains("mode=direct window=9"), "{line}");
         assert!(line.contains("geometry=0,0,1920x1080"), "{line}");
 

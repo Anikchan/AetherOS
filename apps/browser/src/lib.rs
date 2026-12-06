@@ -1,4 +1,4 @@
-//! AetherOS Browser (P4-T18 core, T18b data features, T18a media).
+//! Kuttu-OS Browser (P4-T18 core, T18b data features, T18a media).
 //!
 //! The chrome and every data feature are real: tabs with per-tab back/forward,
 //! address-bar parsing (URL or search), bookmarks, history with de-duplication,
@@ -6,7 +6,7 @@
 //! The rendering engine is the seam in [`engine`] — WebKitGTK embedding arrives
 //! with the graphics bring-up while [`engine::ExternalEngine`] can hand URLs to
 //! a renderer today. Media playback policy (codecs, hardware decode, reduced
-//! quality, DRM) lives in [`media`] on top of the shared `aether-media` crate.
+//! quality, DRM) lives in [`media`] on top of the shared `kuttu-media` crate.
 //! Security posture, the WebKitGTK security floor and the update channel live
 //! in [`security`] (P4-T18b).
 
@@ -23,7 +23,7 @@ pub mod url;
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use aether_media::MediaCapabilities;
+use kuttu_media::MediaCapabilities;
 use slint::{ModelRc, VecModel};
 
 use crate::core::{format_bytes, relative_time, BrowserCore, SidebarSection};
@@ -78,7 +78,7 @@ impl BrowserController {
 
     /// Demo profile for screenshots (no user data touched).
     pub fn with_demo(ui: BrowserApp) -> Rc<BrowserController> {
-        let root = std::env::temp_dir().join(format!("aether-browser-demo-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("kuttu-browser-demo-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let store = BrowserStore::open(&root);
         let controller = BrowserController::new(ui, store, Box::new(NullEngine::new()));
@@ -86,18 +86,18 @@ impl BrowserController {
         {
             let mut core = controller.core.borrow_mut();
             core.now = now;
-            core.store.add_bookmark("https://aether.example/docs", "AetherOS docs", now - 600);
+            core.store.add_bookmark("https://kuttu.example/docs", "Kuttu-OS docs", now - 600);
             core.store.add_bookmark("https://slint.dev", "Slint", now - 3_600);
             core.store.add_bookmark("https://www.rust-lang.org", "Rust", now - 7_200);
-            core.store.record_visit("https://aether.example/docs", "AetherOS docs", now - 120);
+            core.store.record_visit("https://kuttu.example/docs", "Kuttu-OS docs", now - 120);
             core.store.record_visit("https://slint.dev/docs", "Slint documentation", now - 900);
             core.store.record_visit("https://news.ycombinator.com", "Hacker News", now - 5_400);
             core.store
                 .record_visit("https://www.rust-lang.org/learn", "Learn Rust", now - 90_000);
-            let download = core.store.start_download("https://aether.example/os.iso", "aether-os.iso");
+            let download = core.store.start_download("https://kuttu.example/os.iso", "kuttu-os.iso");
             core.store
                 .finish_download(download.id, 1_462_272_000, DownloadState::Done);
-            core.navigate("https://aether.example/docs");
+            core.navigate("https://kuttu.example/docs");
             core.open_tab(false);
             core.navigate("https://slint.dev");
             core.open_tab(true);

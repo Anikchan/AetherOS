@@ -1,16 +1,16 @@
-# P2 Hardware Test Runbook — Dell Inspiron 5402 (AetherOS bare-metal)
+# P2 Hardware Test Runbook — Dell Inspiron 5402 (Kuttu-OS bare-metal)
 
 - Date: 2026-11-24
 - Machine: Dell Inspiron 5402, Intel Core i7-1165G7 (Tiger Lake), Intel Iris Xe (i915) + NVIDIA GeForce MX330, 22 GB RAM, 512 GB NVMe (Sandisk SN530)
 - Wi-Fi: Qualcomm Atheros QCA6174 (ath10k_pci)
 - Bluetooth: Qualcomm Atheros (USB 0cf3:e007)
 - Audio: Intel Smart Sound (sof-audio-pci-intel-tgl)
-- Image: `aetheros-efi.img` from run 45369420054 (confirmed boots to `buildroot login:` on the display)
+- Image: `kuttuos-efi.img` from run 45369420054 (confirmed boots to `buildroot login:` on the display)
 - Pass criteria source: `docs/2026/11/16/os-project/04-test-and-acceptance.md` §6.1 and §11
 
 ## 0. Boot and login
-1. Boot the Dell from the AetherOS USB (F12 → UEFI: Cruzer Blade).
-2. GRUB2 → "AetherOS" (auto after 3 s).
+1. Boot the Dell from the Kuttu-OS USB (F12 → UEFI: Cruzer Blade).
+2. GRUB2 → "Kuttu-OS" (auto after 3 s).
 3. Confirm boot messages + `buildroot login:` appear on the **display**.
 4. Log in as `root` (no password).
 
@@ -119,7 +119,7 @@ cat /sys/class/drm/card*-HDMI-A-1/status
 Pass: works with hot-plug.
 
 ## 11. Reboot into Windows and back (04 §6.1)
-- Reboot → GRUB/UEFI boot menu → Windows → reboot → AetherOS.
+- Reboot → GRUB/UEFI boot menu → Windows → reboot → Kuttu-OS.
 Pass: both boot.
 
 ## Recording results
@@ -130,7 +130,7 @@ Create `docs/2026/11/24/results/` files:
 - `p2-t05-input.md`
 - `p2-t06-sleep-resume.md`
 - `p2-t07-hardware-matrix.md` (final verdicts)
-- `p2-t08-coverage-report.md` (re-run on AetherOS)
+- `p2-t08-coverage-report.md` (re-run on Kuttu-OS)
 
 Use the D6 format (command, machine, date, value, pass/fail). Then mark P2 tasks Done in the tracker and update M2.
 

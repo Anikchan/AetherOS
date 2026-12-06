@@ -1,26 +1,26 @@
-//! `aether-calculator` entry point (P4-T11).
+//! `kuttu-calculator` entry point (P4-T11).
 //!
 //! ```text
-//! aether-calculator --render docs/2026/11/23/results/screenshots
+//! kuttu-calculator --render docs/2026/11/23/results/screenshots
 //! ```
 
 use std::path::PathBuf;
 
-use aether_calculator::{CalculatorApp, CalculatorController};
+use kuttu_calculator::{CalculatorApp, CalculatorController};
 
 fn usage() {
     println!(
-        "aether-calculator — Calculator (P4-T11)\n\
+        "kuttu-calculator — Calculator (P4-T11)\n\
          \n\
          Usage:\n\
-         \x20 aether-calculator --render <dir>   render to <dir>/app-calculator.png\n\
-         \x20 aether-calculator --help           this message"
+         \x20 kuttu-calculator --render <dir>   render to <dir>/app-calculator.png\n\
+         \x20 kuttu-calculator --help           this message"
     );
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let startup =
-        aether_launcher_registry::handle_launch_arg("aether-calculator", std::env::args().skip(1));
+        kuttu_launcher_registry::handle_launch_arg("kuttu-calculator", std::env::args().skip(1));
     if let Some(code) = startup.exit {
         std::process::exit(code);
     }
@@ -31,13 +31,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .get(1)
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("screenshots"));
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = CalculatorApp::new()?;
             let controller = CalculatorController::with_demo(ui);
             let path = dir.join("app-calculator.png");
-            let frame = aether_ui::render::render_png(controller.ui(), 420, 720, &path)?;
+            let frame = kuttu_ui::render::render_png(controller.ui(), 420, 720, &path)?;
             println!(
-                "AETHER_APP_CALCULATOR_RENDERED {}x{} -> {}",
+                "KUTTU_APP_CALCULATOR_RENDERED {}x{} -> {}",
                 frame.width,
                 frame.height,
                 path.display()
@@ -60,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ///
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
-/// path: it installs the headless `aether-ui` platform first.
+/// path: it installs the headless `kuttu-ui` platform first.
 fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 

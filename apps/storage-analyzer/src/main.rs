@@ -1,10 +1,10 @@
-//! `aether-storage-analyzer` — disk usage map and large file finder (Pack G).
+//! `kuttu-storage-analyzer` — disk usage map and large file finder (Pack G).
 //!
-//! Usage: aether-storage-analyzer [PATH] [--json] [--top N] [--min-size BYTES]
+//! Usage: kuttu-storage-analyzer [PATH] [--json] [--top N] [--min-size BYTES]
 
 use std::path::PathBuf;
 
-use aether_storage_analyzer::{large_files, render_map, scan};
+use kuttu_storage_analyzer::{large_files, render_map, scan};
 
 fn main() {
     let mut path = PathBuf::from(".");
@@ -20,7 +20,7 @@ fn main() {
                 min_size = args.next().and_then(|v| v.parse().ok()).unwrap_or(min_size)
             }
             "-h" | "--help" => {
-                println!("usage: aether-storage-analyzer [PATH] [--json] [--top N] [--min-size BYTES]");
+                println!("usage: kuttu-storage-analyzer [PATH] [--json] [--top N] [--min-size BYTES]");
                 return;
             }
             value => path = PathBuf::from(value),
@@ -53,5 +53,5 @@ fn main() {
 }
 
 fn bytes_label(bytes: u64) -> String {
-    aether_storage_analyzer::human_size(bytes)
+    kuttu_storage_analyzer::human_size(bytes)
 }

@@ -1,13 +1,13 @@
-//! Agent control channel: `/run/aether/agent.fifo` driven over the real binary.
+//! Agent control channel: `/run/kuttu/agent.fifo` driven over the real binary.
 //!
-//! Boots the shipped `aether-compositor` (headless backend) with
-//! `AETHER_COMPOSITOR_AGENT=1` and a private FIFO path, maps one xdg toplevel,
+//! Boots the shipped `kuttu-compositor` (headless backend) with
+//! `KUTTU_COMPOSITOR_AGENT=1` and a private FIFO path, maps one xdg toplevel,
 //! then writes commands to the FIFO and asserts three things for each one:
 //!
-//! 1. the compositor logs exactly one `AETHER_COMPOSITOR_AGENT: cmd=… state=…`
+//! 1. the compositor logs exactly one `KUTTU_COMPOSITOR_AGENT: cmd=… state=…`
 //!    marker (or `state=ready` for `ping`);
 //! 2. the compose contains the **focus marker** the agent needs to assert
-//!    typing (`AETHER_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel`);
+//!    typing (`KUTTU_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel`);
 //! 3. the *client* receives the events: `wl_pointer` enter/motion/button and
 //!    `wl_keyboard` key press/release for the evdev codes the FIFO named.
 //!
@@ -396,7 +396,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &mut queue,
         &log_path,
         "the new-toplevel focus marker",
-        |_state, log| log.contains("AETHER_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel"),
+        |_state, log| log.contains("KUTTU_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel"),
     );
     assert!(
         state.keyboard_enters >= 1,
@@ -423,8 +423,8 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the ping reply with focus",
         |_state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=ping args= state=ok")
-                && log.contains("AETHER_COMPOSITOR_AGENT: state=ready focus=window-0")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=ping args= state=ok")
+                && log.contains("KUTTU_COMPOSITOR_AGENT: state=ready focus=window-0")
         },
     );
 
@@ -436,8 +436,8 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the move marker and wl_pointer.enter",
         |state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=move args=x=500,y=300 state=ok")
-                && log.contains("AETHER_COMPOSITOR_POINTER: surface=window-0")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=move args=x=500,y=300 state=ok")
+                && log.contains("KUTTU_COMPOSITOR_POINTER: surface=window-0")
                 && !state.enters.is_empty()
         },
     );
@@ -456,7 +456,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the click marker and wl_pointer button events",
         |state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=click args=button=1 state=ok")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=click args=button=1 state=ok")
                 && state.buttons.contains(&(0x110, true))
                 && state.buttons.contains(&(0x110, false))
         },
@@ -470,7 +470,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the key marker and wl_keyboard key events",
         |state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=key args=evdev=30 state=ok")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=key args=evdev=30 state=ok")
                 && state.keys.contains(&(30, true))
                 && state.keys.contains(&(30, false))
         },
@@ -483,7 +483,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the keydown marker",
         |state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=keydown args=evdev=31 state=ok")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=keydown args=evdev=31 state=ok")
                 && state.keys.contains(&(31, true))
         },
     );
@@ -494,7 +494,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the keyup marker and the release event",
         |state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=keyup args=evdev=31 state=ok")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=keyup args=evdev=31 state=ok")
                 && state.keys.contains(&(31, false))
         },
     );
@@ -508,7 +508,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &mut queue,
         &log_path,
         "the clamped move marker",
-        |_state, log| log.contains("AETHER_COMPOSITOR_AGENT: cmd=move args=x=0,y=1199 state=ok"),
+        |_state, log| log.contains("KUTTU_COMPOSITOR_AGENT: cmd=move args=x=0,y=1199 state=ok"),
     );
 
     // --- malformed input is reported, never fatal ---------------------------
@@ -521,9 +521,9 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &log_path,
         "the error markers",
         |_state, log| {
-            log.contains("AETHER_COMPOSITOR_AGENT: cmd=click args=9 state=error")
-                && log.contains("AETHER_COMPOSITOR_AGENT: cmd=move args=one two state=error")
-                && log.contains("AETHER_COMPOSITOR_AGENT: cmd=teleport args=1 2 state=error")
+            log.contains("KUTTU_COMPOSITOR_AGENT: cmd=click args=9 state=error")
+                && log.contains("KUTTU_COMPOSITOR_AGENT: cmd=move args=one two state=error")
+                && log.contains("KUTTU_COMPOSITOR_AGENT: cmd=teleport args=1 2 state=error")
         },
     );
     // The compositor is still serving commands after those errors.
@@ -533,7 +533,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &mut queue,
         &log_path,
         "a second ping after the bad lines",
-        |_state, log| log.matches("AETHER_COMPOSITOR_AGENT: state=ready").count() >= 2,
+        |_state, log| log.matches("KUTTU_COMPOSITOR_AGENT: state=ready").count() >= 2,
     );
 
     // --- sleep: acknowledged after the delay, not blocking the loop ---------
@@ -552,7 +552,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &mut queue,
         &log_path,
         "the sleep acknowledgement",
-        |_state, log| log.contains("AETHER_COMPOSITOR_AGENT: cmd=sleep args=ms=1500 state=ok"),
+        |_state, log| log.contains("KUTTU_COMPOSITOR_AGENT: cmd=sleep args=ms=1500 state=ok"),
     );
 
     // --- dump: a P6 PPM of the composed frame -------------------------------
@@ -563,14 +563,14 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         &mut queue,
         &log_path,
         "the dump marker",
-        |_state, log| log.contains("AETHER_COMPOSITOR_AGENT: cmd=dump args=path="),
+        |_state, log| log.contains("KUTTU_COMPOSITOR_AGENT: cmd=dump args=path="),
     );
     wait_for(
         &mut state,
         &mut queue,
         &log_path,
         "the written PPM",
-        |_state, log| log.contains("AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path="),
+        |_state, log| log.contains("KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: path="),
     );
     // Damage a frame so the dump has something to compose (the headless loop
     // composes on the next tick either way, so this only makes the frame real).
@@ -590,7 +590,7 @@ fn agent_fifo_drives_pointer_keyboard_and_dump() {
         "PPM payload must be width*height*3 bytes"
     );
 
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{}", read_log(&log_path));
     }
 }
@@ -605,7 +605,7 @@ struct CompositorProcess {
 impl CompositorProcess {
     fn start() -> Self {
         let runtime_dir =
-            std::env::temp_dir().join(format!("aether-agent-fifo-{}", std::process::id()));
+            std::env::temp_dir().join(format!("kuttu-agent-fifo-{}", std::process::id()));
         let _ = fs::remove_dir_all(&runtime_dir);
         fs::create_dir_all(&runtime_dir).expect("create runtime dir");
         fs::set_permissions(&runtime_dir, fs::Permissions::from_mode(0o700))
@@ -615,17 +615,17 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut child = ProcessCommand::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = ProcessCommand::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
             // Keep the compositor alive across the whole command sequence.
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
-            .env("AETHER_COMPOSITOR_AGENT", "1")
-            .env("AETHER_COMPOSITOR_AGENT_FIFO", &fifo_path)
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_AGENT", "1")
+            .env("KUTTU_COMPOSITOR_AGENT_FIFO", &fifo_path)
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         Self::wait_for(&runtime_dir, &fifo_path, &mut child);
         Self {

@@ -1,0 +1,23 @@
+[Unit]
+Description=Kuttu-OS: verify the desktop actually renders, not just that its units are active
+Documentation=file:/etc/kuttu/ui-build.txt
+# Auto-failsafe part 3 (2026-11-29). The unit-level failsafe and the hardware
+# watchdog both miss the case that actually happened on the Dell: both units
+# "active", screen black with patches. This gate reads the evidence of a working
+# desktop (frames, mapped client, layer surfaces, a fresh compositor log, a shell
+# that connected and painted) and fails safe when it is missing.
+#
+# Two attempts, not one (same day): the first unhealthy boot only records the
+# failure in <esp>/kuttu-safe-mode and does not reboot — /usr/bin/kuttu-session
+# reads it and starts the next boot with KUTTU_COMPOSITOR_EFFECT_TIER=minimal.
+# A safe-mode boot that is still unhealthy escalates here, and a boot that has
+# already counted itself is never counted twice by the repeating timer below.
+After=multi-user.target kuttu-session.service kuttu-shell.service
+ConditionPathExists=/sys/firmware/efi/efivars
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/kuttu-desktop-health.sh
+# The script itself decides; a failing gate has already invoked the failsafe.
+TimeoutStartSec=120
+StandardOutput=journal+console

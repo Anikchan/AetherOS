@@ -5,7 +5,7 @@
 //! the prompt the window shows; the user's answer lives in
 //! [`ServiceActionPrompt`], and only a confirmed plan reaches a
 //! [`ServiceExecutor`]. Running the plan on a real system needs the systemd
-//! path validated on AetherOS hardware, so this round ships the plan, the
+//! path validated on Kuttu-OS hardware, so this round ships the plan, the
 //! prompt state machine and the executor seam, and nothing spawns a process.
 
 use std::cell::RefCell;
@@ -17,15 +17,15 @@ pub const SERVICE_ACTION_PREFIX: &str = "service";
 
 /// Polkit action the prompt authenticates with. The policy file below is
 /// generated from the same contract, so the id cannot drift from the UI.
-pub const POLKIT_ACTION_ID: &str = "org.aether.taskmanager.service-action";
+pub const POLKIT_ACTION_ID: &str = "org.kuttu.taskmanager.service-action";
 
 /// Where the generated policy file is installed (D10 §5.3).
-pub const POLKIT_POLICY_PATH: &str = "/usr/share/polkit-1/actions/org.aether.taskmanager.service-action.policy";
+pub const POLKIT_POLICY_PATH: &str = "/usr/share/polkit-1/actions/org.kuttu.taskmanager.service-action.policy";
 
 /// The generated policy file, compiled in so a test can prove the shipped copy
 /// is byte-identical to what the contract publishes.
 pub const POLKIT_POLICY_FILE: &str =
-    include_str!("../polkit/org.aether.taskmanager.service-action.policy");
+    include_str!("../polkit/org.kuttu.taskmanager.service-action.policy");
 
 /// One action the Services tab offers (TM-17).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -130,7 +130,7 @@ impl Default for ServiceActionContract {
                 "An administrator action: the prompt shows the exact command and the answer is never remembered."
                     .into(),
             protected_units: vec![ProtectedUnit {
-                unit: "aether-lifecycled.service".into(),
+                unit: "kuttu-lifecycled.service".into(),
                 reason: "the lifecycle daemon suspends and kills every managed app".into(),
             }],
             actions: vec![
@@ -356,7 +356,7 @@ pub enum ServiceActionOutcome {
 }
 
 /// Runs a confirmed plan. The real implementation (systemd D-Bus/polkit) is
-/// wired on AetherOS hardware; tests use [`PlanningExecutor`].
+/// wired on Kuttu-OS hardware; tests use [`PlanningExecutor`].
 pub trait ServiceExecutor {
     fn run(&self, plan: &ServiceActionPlan) -> Result<String, String>;
 }
@@ -393,8 +393,8 @@ pub fn polkit_policy_xml(contract: &ServiceActionContract) -> String {
     xml.push_str(" \"-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN\"\n");
     xml.push_str(" \"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd\">\n");
     xml.push_str("<policyconfig>\n");
-    xml.push_str("  <vendor>AetherOS</vendor>\n");
-    xml.push_str("  <vendor_url>https://aetheros.invalid</vendor_url>\n");
+    xml.push_str("  <vendor>Kuttu-OS</vendor>\n");
+    xml.push_str("  <vendor_url>https://kuttuos.invalid</vendor_url>\n");
     xml.push_str("  <icon_name>system-run</icon_name>\n");
     xml.push_str(&format!(
         "  <!-- Actions: {}; permission {}; an answer is never remembered. -->\n",
@@ -476,7 +476,7 @@ impl SystemdDbusExecutor {
     }
 
     /// Calls the real systemd manager. Hardware-gated: needs systemd, polkit and
-    /// `busctl` on AetherOS.
+    /// `busctl` on Kuttu-OS.
     pub fn system() -> Self {
         Self::with_runner(Box::new(|argv: &[String]| {
             let (program, args) = argv
@@ -636,13 +636,13 @@ mod tests {
             assert_eq!(spec.action.key(), action.key());
         }
         assert_eq!(contract.cancel_label, "Cancel");
-        assert!(contract.protected_reason("aether-lifecycled.service").is_some());
+        assert!(contract.protected_reason("kuttu-lifecycled.service").is_some());
         assert_eq!(contract.polkit_action_id, POLKIT_ACTION_ID);
         assert_eq!(contract.polkit_policy_path, POLKIT_POLICY_PATH);
         let json = serde_json::to_string(&contract).unwrap();
         assert!(json.contains("\"permission\":\"admin.authorize\""));
         assert!(json.contains("\"action\":\"restart\""));
-        assert!(json.contains("\"polkit_action_id\":\"org.aether.taskmanager.service-action\""));
+        assert!(json.contains("\"polkit_action_id\":\"org.kuttu.taskmanager.service-action\""));
     }
 
     #[test]
@@ -666,7 +666,7 @@ mod tests {
         let executor = SystemdDbusExecutor::dry_run();
         let mut prompt = ServiceActionPrompt::new();
         // Nothing reaches the executor before the confirm.
-        prompt.request("aether-powerd.service", ServiceAction::Restart);
+        prompt.request("kuttu-powerd.service", ServiceAction::Restart);
         assert!(executor.calls().is_empty());
 
         let outcome = prompt.confirm(&executor);
@@ -683,7 +683,7 @@ mod tests {
                 "org.freedesktop.systemd1.Manager",
                 "RestartUnit",
                 "ss",
-                "aether-powerd.service",
+                "kuttu-powerd.service",
                 "replace",
             ]
         );
@@ -695,32 +695,32 @@ mod tests {
             (ServiceAction::Restart, "RestartUnit"),
         ] {
             let plan = planner()
-                .request("aether-powerd.service", action)
+                .request("kuttu-powerd.service", action)
                 .plan()
                 .unwrap()
                 .clone();
             assert_eq!(systemd_argv(&plan)[5], method);
-            assert_eq!(systemd_argv(&plan)[7], "aether-powerd.service");
+            assert_eq!(systemd_argv(&plan)[7], "kuttu-powerd.service");
         }
     }
 
     #[test]
     fn request_builds_the_plan_and_the_prompt() {
-        let request = planner().request("aether-powerd.service", ServiceAction::Restart);
+        let request = planner().request("kuttu-powerd.service", ServiceAction::Restart);
         let plan = request.plan().expect("a valid unit gets a plan");
-        assert_eq!(plan.unit, "aether-powerd.service");
+        assert_eq!(plan.unit, "kuttu-powerd.service");
         assert_eq!(plan.action, ServiceAction::Restart);
         assert_eq!(
             plan.command,
-            vec!["systemctl", "restart", "aether-powerd.service"]
+            vec!["systemctl", "restart", "kuttu-powerd.service"]
         );
-        assert_eq!(plan.command_line(), "systemctl restart aether-powerd.service");
-        assert_eq!(plan.prompt.title, "Restart “aether-powerd.service”?");
-        assert!(plan.prompt.message.contains("aether-powerd.service"));
+        assert_eq!(plan.command_line(), "systemctl restart kuttu-powerd.service");
+        assert_eq!(plan.prompt.title, "Restart “kuttu-powerd.service”?");
+        assert!(plan.prompt.message.contains("kuttu-powerd.service"));
         assert_eq!(plan.prompt.confirm_label, "Restart service");
         assert_eq!(plan.prompt.cancel_label, "Cancel");
         assert_eq!(plan.prompt.tone, "warning");
-        assert!(plan.prompt.detail.contains("systemctl restart aether-powerd.service"));
+        assert!(plan.prompt.detail.contains("systemctl restart kuttu-powerd.service"));
         assert!(plan.prompt.detail.contains("admin.authorize"));
         assert!(plan.requires_admin);
         assert_eq!(plan.permission, "admin.authorize");
@@ -732,8 +732,8 @@ mod tests {
         for (unit, needle) in [
             ("", "no unit"),
             ("   ", "no unit"),
-            ("aether-powerd.socket", "only .service"),
-            ("aether-powerd.service; rm -rf /", "only .service"),
+            ("kuttu-powerd.socket", "only .service"),
+            ("kuttu-powerd.service; rm -rf /", "only .service"),
             ("../../etc/passwd.service", "characters"),
         ] {
             match planner.request(unit, ServiceAction::Stop) {
@@ -743,7 +743,7 @@ mod tests {
                 other => panic!("{unit} should be refused, got {other:?}"),
             }
         }
-        match planner.request("aether-lifecycled.service", ServiceAction::Stop) {
+        match planner.request("kuttu-lifecycled.service", ServiceAction::Stop) {
             ServiceActionRequest::Refused { reason, .. } => {
                 assert!(reason.contains("protected"));
                 assert!(reason.contains("suspends and kills"));
@@ -772,7 +772,7 @@ mod tests {
     fn cancel_drops_the_plan_without_running_it() {
         let executor = PlanningExecutor::default();
         let mut prompt = ServiceActionPrompt::new();
-        let request = prompt.request("aether-updated.service", ServiceAction::Start);
+        let request = prompt.request("kuttu-updated.service", ServiceAction::Start);
         assert!(matches!(request, ServiceActionRequest::Confirm { .. }));
         assert!(prompt.pending().is_some());
         assert_eq!(prompt.state(), &ServicePromptState::Pending(
@@ -782,7 +782,7 @@ mod tests {
         assert_eq!(
             prompt.cancel(),
             ServiceActionOutcome::Cancelled {
-                unit: "aether-updated.service".into(),
+                unit: "kuttu-updated.service".into(),
                 action: ServiceAction::Start,
             }
         );
@@ -796,14 +796,14 @@ mod tests {
     fn confirm_runs_the_pending_plan_exactly_once() {
         let executor = PlanningExecutor::default();
         let mut prompt = ServiceActionPrompt::new();
-        prompt.request("aether-powerd.service", ServiceAction::Stop);
+        prompt.request("kuttu-powerd.service", ServiceAction::Stop);
         let outcome = prompt.confirm(&executor);
         assert_eq!(
             outcome,
             ServiceActionOutcome::Executed {
-                unit: "aether-powerd.service".into(),
+                unit: "kuttu-powerd.service".into(),
                 action: ServiceAction::Stop,
-                output: "planned: systemctl stop aether-powerd.service".into(),
+                output: "planned: systemctl stop kuttu-powerd.service".into(),
             }
         );
         let calls = executor.calls.borrow();
@@ -827,11 +827,11 @@ mod tests {
             }
         }
         let mut prompt = ServiceActionPrompt::new();
-        prompt.request("aether-powerd.service", ServiceAction::Restart);
+        prompt.request("kuttu-powerd.service", ServiceAction::Restart);
         assert_eq!(
             prompt.confirm(&Failing),
             ServiceActionOutcome::Failed {
-                unit: "aether-powerd.service".into(),
+                unit: "kuttu-powerd.service".into(),
                 action: ServiceAction::Restart,
                 reason: "polkit refused the action".into(),
             }
@@ -841,7 +841,7 @@ mod tests {
     #[test]
     fn action_ids_round_trip_including_instanced_units() {
         for unit in [
-            "aether-powerd.service",
+            "kuttu-powerd.service",
             "systemd-fsck@dev-disk-by\x2duuid-1234.service",
             "getty@tty1.service",
         ] {

@@ -1,0 +1,35 @@
+[Unit]
+Description=Kuttu-OS app freezer (iOS-style background suspension on cgroup v2)
+Documentation=file:/etc/kuttu/ui-build.txt
+# Independent of the graphical session on purpose: the daemon must outlive a
+# shell restart so already-frozen apps keep their state. The only requirement
+# is the cgroup v2 hierarchy P1-T01 mounts; without it the unit skips cleanly
+# instead of restart-looping.
+After=systemd-user-sessions.service
+ConditionPathExists=/sys/fs/cgroup/cgroup.controllers
+StartLimitIntervalSec=120
+StartLimitBurst=3
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/kuttu-freezer daemon
+# Policy defaults (owner requirement): 120 s idle window, one subtree under the
+# cgroup v2 root, control socket in its own runtime dir (never the session's
+# /run/kuttu, which kuttu-session owns and removes on stop).
+Environment=KUTTU_FREEZER_CGROUP_ROOT=/sys/fs/cgroup/kuttu-apps
+Environment=KUTTU_FREEZER_IDLE_SECS=120
+Environment=KUTTU_FREEZER_TICK_MS=500
+Environment=KUTTU_FREEZER_SOCKET=/run/kuttu-freezer/freezer.sock
+# The compositor journal the "no app on screen" focus markers are read from;
+# the same path kuttu-session.service appends the compositor output to.
+Environment=KUTTU_FREEZER_JOURNAL=/var/log/kuttu/compositor.log
+RuntimeDirectory=kuttu-freezer
+RuntimeDirectoryMode=0755
+# A read-only cgroup root is reported per app and the daemon stays alive to
+# answer `status`; only a crash (bind failure) restarts it.
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=5
+
+[Install]
+WantedBy=multi-user.target

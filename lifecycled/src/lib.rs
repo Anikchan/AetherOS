@@ -1,4 +1,4 @@
-//! AetherOS lifecycle daemon (`aether-lifecycled`, P5, design D3).
+//! Kuttu-OS lifecycle daemon (`kuttu-lifecycled`, P5, design D3).
 //!
 //! Modules:
 //! - [`identity`]: app identity and one cgroup v2 scope per app (P5-T01)

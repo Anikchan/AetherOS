@@ -166,7 +166,7 @@ struct ShmFrame {
 impl ShmFrame {
     fn new(len: usize) -> Result<Self, String> {
         let raw_fd = unsafe {
-            libc::memfd_create(b"aether-spike-client\0".as_ptr().cast::<libc::c_char>(), 0)
+            libc::memfd_create(b"kuttu-spike-client\0".as_ptr().cast::<libc::c_char>(), 0)
         };
         if raw_fd < 0 {
             return Err(format!(

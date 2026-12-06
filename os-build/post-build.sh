@@ -1,6 +1,6 @@
 #!/bin/sh
 # os-build/post-build.sh — Buildroot BR2_ROOTFS_POST_BUILD_SCRIPT for the
-# AetherOS image (2026-11-28, UI image workstream).
+# Kuttu-OS image (2026-11-28, UI image workstream).
 #
 # Buildroot runs this from the Buildroot top directory, after every package and
 # after BR2_ROOTFS_OVERLAY has been copied, with $1 = $TARGET_DIR:
@@ -8,7 +8,7 @@
 #   ../../post-build.sh output/target
 #
 # Why a post-build step instead of a Buildroot cargo package: the workspace
-# needs per-package cargo features (aether-compositor must be built with
+# needs per-package cargo features (kuttu-compositor must be built with
 # --features drm) and resolves ~500 crates through path dependencies, which
 # Buildroot's vendor-tarball cargo infrastructure does not model cleanly. This
 # step builds the workspace on the build host, which is the same toolchain CI
@@ -17,9 +17,9 @@
 # (2.35), so the binaries run unchanged. See os-build/buildroot/ui/README.md.
 #
 # Guards:
-# - AETHER_SKIP_RUST_BUILD=1 skips the Rust build (image-only rebuilds).
+# - KUTTU_SKIP_RUST_BUILD=1 skips the Rust build (image-only rebuilds).
 # - A missing Rust toolchain, or a missing dev package, is reported as a
-#   GitHub Actions annotation and in /etc/aether/ui-build.txt; only a total
+#   GitHub Actions annotation and in /etc/kuttu/ui-build.txt; only a total
 #   failure to produce every `core` binary fails the build.
 
 set -eu
@@ -31,19 +31,19 @@ REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/.." && pwd)
 # the config it actually resolved (after defconfig + olddefconfig).
 BUILDROOT_CONFIG="$PWD/.config"
 LIST_FILE="$SCRIPT_DIR/buildroot/ui/binaries.txt"
-MANIFEST_DIR="$TARGET_DIR/etc/aether"
+MANIFEST_DIR="$TARGET_DIR/etc/kuttu"
 MANIFEST="$MANIFEST_DIR/ui-build.txt"
 BIN_DIR="$TARGET_DIR/usr/bin"
 BUILD_DIR="${CARGO_TARGET_DIR:-$REPO_ROOT/target}/release"
 
-log() { printf 'AETHER_UI_IMAGE: %s\n' "$*"; }
+log() { printf 'KUTTU_UI_IMAGE: %s\n' "$*"; }
 warn() {
-    printf 'AETHER_UI_IMAGE_WARN: %s\n' "$*"
-    printf '::warning title=AetherOS UI image::%s\n' "$*"
+    printf 'KUTTU_UI_IMAGE_WARN: %s\n' "$*"
+    printf '::warning title=Kuttu-OS UI image::%s\n' "$*"
 }
 fail() {
-    printf 'AETHER_UI_IMAGE_ERROR: %s\n' "$*"
-    printf '::error title=AetherOS UI image::%s\n' "$*"
+    printf 'KUTTU_UI_IMAGE_ERROR: %s\n' "$*"
+    printf '::error title=Kuttu-OS UI image::%s\n' "$*"
 }
 
 INSTALLED=""
@@ -59,7 +59,7 @@ mkdir -p "$MANIFEST_DIR"
 
 write_manifest() {
     {
-        printf 'aether_ui_image_manifest: 1\n'
+        printf 'kuttu_ui_image_manifest: 1\n'
         printf 'built_utc: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
         printf 'rustc: %s\n' "$RUSTC_VERSION"
         printf 'profile: release (lto=false for the image build, strip=symbols)\n'
@@ -88,9 +88,9 @@ finish_error() {
 
 # --------------------------------------------------------------- rust toolchain ---
 
-if [ "${AETHER_SKIP_RUST_BUILD:-0}" = "1" ]; then
+if [ "${KUTTU_SKIP_RUST_BUILD:-0}" = "1" ]; then
     RESULT="skipped"
-    log "AETHER_SKIP_RUST_BUILD=1: leaving the target root untouched"
+    log "KUTTU_SKIP_RUST_BUILD=1: leaving the target root untouched"
     write_manifest
     exit 0
 fi
@@ -116,7 +116,7 @@ if ! command -v cargo >/dev/null 2>&1; then
 fi
 
 if ! command -v cargo >/dev/null 2>&1; then
-    finish_error "no Rust toolchain (cargo) available: the image would ship no aether-* binaries"
+    finish_error "no Rust toolchain (cargo) available: the image would ship no kuttu-* binaries"
 fi
 
 RUSTC_VERSION="$(rustc --version 2>/dev/null || echo unavailable)"
@@ -189,30 +189,30 @@ CARGO_NET_RETRY=5
 export CARGO_NET_RETRY
 
 COMPOSITOR_MODE="drm"
-log "building aether-compositor with --features drm"
+log "building kuttu-compositor with --features drm"
 # The drm feature is mandatory for the image: a headless-only compositor cannot
 # open /dev/dri, so the first boot shows a failed session (2026-11-28).
 # NOTE: no pipe here — `cargo ... | tee` returns tee's status, which made a
 # failed build look successful and shipped a missing compositor (build
-# 46135588530: "built (features: drm)" then "MISSING: aether-compositor").
+# 46135588530: "built (features: drm)" then "MISSING: kuttu-compositor").
 # The log is captured and the produced binary is checked, which is the fact
 # that actually matters.
-COMPOSITOR_LOG=/tmp/aether-compositor-build.log
-if cargo build --release -p aether-compositor --features drm >"$COMPOSITOR_LOG" 2>&1 \
-   && [ -f "$BUILD_DIR/aether-compositor" ]; then
-    log "aether-compositor built with the drm feature"
+COMPOSITOR_LOG=/tmp/kuttu-compositor-build.log
+if cargo build --release -p kuttu-compositor --features drm >"$COMPOSITOR_LOG" 2>&1 \
+   && [ -f "$BUILD_DIR/kuttu-compositor" ]; then
+    log "kuttu-compositor built with the drm feature"
 else
     COMPOSITOR_MODE="not-built"
-    FAILED="$FAILED aether-compositor"
-    fail "aether-compositor --features drm did not produce $BUILD_DIR/aether-compositor"
+    FAILED="$FAILED kuttu-compositor"
+    fail "kuttu-compositor --features drm did not produce $BUILD_DIR/kuttu-compositor"
     warn "last lines of the build log:"
     tail -25 "$COMPOSITOR_LOG" | while IFS= read -r line; do warn "  $line"; done
 fi
 
-log "building aether-shell (also provides aether-greeter)"
-if ! cargo build --release -p aether-shell; then
-    FAILED="$FAILED aether-shell"
-    fail "aether-shell failed to build; aether-session.service will have no shell"
+log "building kuttu-shell (also provides kuttu-greeter)"
+if ! cargo build --release -p kuttu-shell; then
+    FAILED="$FAILED kuttu-shell"
+    fail "kuttu-shell failed to build; kuttu-session.service will have no shell"
 fi
 
 # Apps: one cargo invocation for all of them (dependencies are shared with the
@@ -259,7 +259,7 @@ fi
 # Fail only when the image would ship none of the session binaries at all:
 # that is the regression this step exists to prevent.
 SESSION_BINARIES=0
-for binary in aether-compositor aether-shell aether-greeter; do
+for binary in kuttu-compositor kuttu-shell kuttu-greeter; do
     if [ -f "$BIN_DIR/$binary" ]; then
         SESSION_BINARIES=$((SESSION_BINARIES + 1))
     fi
@@ -267,7 +267,7 @@ done
 if [ "$SESSION_BINARIES" -eq 0 ]; then
     RESULT="failed"
     write_manifest
-    fail "no session binary installed (aether-compositor, aether-shell, aether-greeter all missing)"
+    fail "no session binary installed (kuttu-compositor, kuttu-shell, kuttu-greeter all missing)"
     exit 1
 fi
 
@@ -275,9 +275,9 @@ log "session binaries installed: $SESSION_BINARIES/3"
 
 # Prototype artefacts the session needs at runtime: the wrappers and the unit
 # files come from the rootfs overlay, so only their presence is asserted here.
-for path in usr/bin/aether-session usr/bin/aether-shell-host \
-    etc/systemd/system/aether-session.service \
-    etc/systemd/system/aether-shell.service; do
+for path in usr/bin/kuttu-session usr/bin/kuttu-shell-host \
+    etc/systemd/system/kuttu-session.service \
+    etc/systemd/system/kuttu-shell.service; do
     if [ -e "$TARGET_DIR/$path" ]; then
         log "present: /$path"
     else

@@ -1,7 +1,7 @@
 //! P3-T04 window management skeleton: floating, snap, tiling, workspaces.
 //!
 //! Pure data model (no Wayland/DRM) so it unit-tests on the dev host and in CI.
-//! `AetherCompositor` in `lib.rs` owns a `WorkspaceManager`, registers each
+//! `KuttuCompositor` in `lib.rs` owns a `WorkspaceManager`, registers each
 //! xdg-toplevel as a floating window on the active workspace, and pushes the
 //! managed geometry back to clients (`snap_toplevel`, `tile_active_workspace`,
 //! `activate_workspace`). Layer surfaces are shell chrome and are not managed.

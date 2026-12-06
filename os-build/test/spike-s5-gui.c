@@ -5,7 +5,7 @@
 #include <windows.h>
 #include <stdio.h>
 
-static const char CLASS_NAME[] = "AetherSpikeS5Gui";
+static const char CLASS_NAME[] = "KuttuSpikeS5Gui";
 
 static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam)
 {
@@ -20,7 +20,7 @@ static LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lpara
         DeleteObject(b);
         SetTextColor(hdc, RGB(0x00, 0xff, 0x88));
         SetBkMode(hdc, TRANSPARENT);
-        DrawTextA(hdc, "AetherOS Wine GUI spike", -1, &r,
+        DrawTextA(hdc, "Kuttu-OS Wine GUI spike", -1, &r,
                   DT_CENTER | DT_VCENTER | DT_SINGLELINE);
         EndPaint(hwnd, &ps);
         return 0;
@@ -50,7 +50,7 @@ int WINAPI WinMain(HINSTANCE hinst, HINSTANCE prev, LPSTR cmdline, int show)
     QueryPerformanceFrequency(&freq);
     QueryPerformanceCounter(&t0);
 
-    HWND hwnd = CreateWindowExA(0, CLASS_NAME, "AetherOS spike S5 GUI",
+    HWND hwnd = CreateWindowExA(0, CLASS_NAME, "Kuttu-OS spike S5 GUI",
                                 WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT,
                                 480, 320, NULL, NULL, hinst, NULL);
     if (!hwnd) {

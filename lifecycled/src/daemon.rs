@@ -77,7 +77,7 @@ fn default_socket_dir() -> String {
         .unwrap_or_else(|_| "/run/user/1000".into())
         .trim_end_matches('/')
         .to_string()
-        + "/aether/lifecycle"
+        + "/kuttu/lifecycle"
 }
 fn default_state_dir() -> String {
     std::env::var("XDG_STATE_HOME")
@@ -87,7 +87,7 @@ fn default_state_dir() -> String {
         })
         .trim_end_matches('/')
         .to_string()
-        + "/aether/lifecycled"
+        + "/kuttu/lifecycled"
 }
 fn default_grace_ac() -> u64 {
     30
@@ -136,14 +136,14 @@ impl RuntimeConfig {
         }
     }
 
-    /// Load `/etc/aether/lifecycle.toml` then `$XDG_CONFIG_HOME/aether/lifecycle.toml`
+    /// Load `/etc/kuttu/lifecycle.toml` then `$XDG_CONFIG_HOME/kuttu/lifecycle.toml`
     /// (later wins), falling back to defaults for every missing value.
     pub fn load() -> Self {
-        let system = PathBuf::from("/etc/aether/lifecycle.toml");
+        let system = PathBuf::from("/etc/kuttu/lifecycle.toml");
         let user = std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
-            .map(|p| p.join("aether/lifecycle.toml"));
+            .map(|p| p.join("kuttu/lifecycle.toml"));
         let mut merged = FileConfig {
             cgroup_root: default_cgroup_root(),
             socket_dir: default_socket_dir(),
@@ -594,7 +594,7 @@ impl Daemon {
         &mut self.policy
     }
 
-    /// Apply the background policy written by `aether-powerd`.
+    /// Apply the background policy written by `kuttu-powerd`.
     pub fn apply_background_policy(
         &mut self,
         grace: Duration,
@@ -612,7 +612,7 @@ impl Daemon {
         );
     }
 
-    /// User-requested suspend (`aetherctl apps suspend`).
+    /// User-requested suspend (`kuttuctl apps suspend`).
     pub fn suspend_app(&mut self, id: &AppId, now: Instant) -> bool {
         self.now = now;
         let Some(state) = self.state_of(id) else {
@@ -628,7 +628,7 @@ impl Daemon {
         self.state_of(id) == Some(AppState::Suspended)
     }
 
-    /// User-requested quit (`aetherctl apps quit`).
+    /// User-requested quit (`kuttuctl apps quit`).
     pub fn quit_app(&mut self, id: &AppId, now: Instant) -> bool {
         self.now = now;
         if self.state_of(id).is_none() {
@@ -638,7 +638,7 @@ impl Daemon {
         self.state_of(id).is_none()
     }
 
-    /// Read append-only control commands written by `aetherctl`.
+    /// Read append-only control commands written by `kuttuctl`.
     /// Format: one JSON object per line, `{"command":"suspend","app":"..."}`.
     pub fn process_control_file(&mut self, path: &Path, now: Instant) -> usize {
         let Ok(text) = fs::read_to_string(path) else {
@@ -881,7 +881,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-daemon-{tag}-{}-{}-{}",
+            "kuttu-daemon-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(UNIX_EPOCH)
@@ -1067,7 +1067,7 @@ mod tests {
         let root = Path::new("/sys/fs/cgroup");
         assert!(is_managed_scope(
             root,
-            Path::new("/sys/fs/cgroup/aether.slice/aether-apps.slice/x.scope")
+            Path::new("/sys/fs/cgroup/kuttu.slice/kuttu-apps.slice/x.scope")
         ));
         assert!(!is_managed_scope(root, Path::new("/proc/1")));
     }
@@ -1100,7 +1100,7 @@ mod tests {
         symlink("/dev/dri/renderD128", pid_dir.join("fd/7")).unwrap();
         fs::write(
             pid_dir.join("cgroup"),
-            "0::/aether.slice/aether-apps.slice/aether-app-org.example.Mail-1a2b3c4d.scope\n",
+            "0::/kuttu.slice/kuttu-apps.slice/kuttu-app-org.example.Mail-1a2b3c4d.scope\n",
         )
         .unwrap();
         let write_render = |ns: u64| {

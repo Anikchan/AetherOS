@@ -1,6 +1,6 @@
 //! Codec policy and media discovery for the Player (P4-T14, DA-AC-06).
 //!
-//! The codec **policy** itself lives in `aether-media` so the Player and the
+//! The codec **policy** itself lives in `kuttu-media` so the Player and the
 //! Browser share one decision table (P4-T18a): the public image ships
 //! GStreamer (`gst-plugins-base`/`good`) but **not** H.264/AAC (P0-T03); those
 //! stay in the optional codec bundle. This module adds the Player side:
@@ -21,7 +21,7 @@ use std::process::Command;
 use std::time::Duration;
 
 use crate::engine::{find_program, EngineCommand, EngineError};
-pub use aether_media::{codec_policy, restricted_codec, CodecPolicy, RESTRICTED_CODECS};
+pub use kuttu_media::{codec_policy, restricted_codec, CodecPolicy, RESTRICTED_CODECS};
 
 /// What discovery found.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -38,16 +38,16 @@ pub struct MediaInfo {
 impl MediaInfo {
     /// Which restricted codecs the file carries.
     pub fn restricted_codecs(&self) -> Vec<String> {
-        aether_media::restricted_codecs(self.audio.iter().chain(self.video.iter()))
+        kuttu_media::restricted_codecs(self.audio.iter().chain(self.video.iter()))
     }
 
     pub fn codec_policy(&self) -> CodecPolicy {
-        aether_media::codec_policy(&self.restricted_codecs())
+        kuttu_media::codec_policy(&self.restricted_codecs())
     }
 
     /// Message the player shows for a blocked file.
     pub fn blocked_message(&self) -> Option<String> {
-        aether_media::blocked_message(&self.restricted_codecs())
+        kuttu_media::blocked_message(&self.restricted_codecs())
     }
 }
 
@@ -271,7 +271,7 @@ mod tests {
 
     fn fake_discoverer(tag: &str, output: &str) -> PathBuf {
         let base = std::env::temp_dir().join(format!(
-            "aether-discoverer-{tag}-{}-{}",
+            "kuttu-discoverer-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

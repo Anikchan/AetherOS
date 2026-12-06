@@ -5,14 +5,14 @@
 //!
 //! 1. follows the compositor journal as it grows ([`Journal`], so tests inject a
 //!    [`MemoryJournal`] and the device reads a [`FileJournal`]),
-//! 2. feeds `AETHER_COMPOSITOR_APP_STATE` decisions to
-//!    [`ShellController::observe_health`] and `AETHER_COMPOSITOR_SHELL_WATCHDOG`
+//! 2. feeds `KUTTU_COMPOSITOR_APP_STATE` decisions to
+//!    [`ShellController::observe_health`] and `KUTTU_COMPOSITOR_SHELL_WATCHDOG`
 //!    markers to [`ShellController::observe_watchdog`],
 //! 3. ticks the dialog clock so a waived app is re-offered after the wait grace
 //!    ([`ShellController::tick_dialog`]),
 //! 4. presents the Slint surfaces and, when asked, captures a frame as evidence,
 //! 5. publishes every marker the controller produced (Wait / Force Quit,
-//!    recovery, `AETHER_SHELL_NOHANG_TERMINATE`, safe mode) to the shell's own
+//!    recovery, `KUTTU_SHELL_NOHANG_TERMINATE`, safe mode) to the shell's own
 //!    journal, and
 //! 6. owns the `--start-begin` / `--start-confirm` ledger handshake: the start is
 //!    counted before the surfaces exist and confirmed once the first frame is
@@ -22,8 +22,8 @@
 //! (`FileJournal` keeps a byte offset) and nothing here waits on a client.
 //!
 //! ```text
-//! aether-shell --interactive --journal /var/log/aether-compositor.log
-//! aether-shell --interactive --journal fixture.log --frames 4 --frames-out /tmp/shots
+//! kuttu-shell --interactive --journal /var/log/kuttu-compositor.log
+//! kuttu-shell --interactive --journal fixture.log --frames 4 --frames-out /tmp/shots
 //! ```
 
 use std::path::{Path, PathBuf};
@@ -36,7 +36,7 @@ use crate::app::ShellController;
 use crate::nohang::{self, DialogAction, DialogEvent, StartOutcome, WatchdogReport};
 
 /// Journal the session launcher points the shell at.
-pub const DEFAULT_JOURNAL: &str = "/var/log/aether-compositor.log";
+pub const DEFAULT_JOURNAL: &str = "/var/log/kuttu-compositor.log";
 /// Journal poll / dialog tick interval.
 pub const DEFAULT_STEP: Duration = Duration::from_millis(250);
 /// Dialog clock interval (the wait grace is 15 s, so 1 s is fine).
@@ -169,7 +169,7 @@ pub struct HostRun {
     pub dialogs: u32,
     /// Wait / Force Quit actions taken from the dialog.
     pub actions: u32,
-    /// Clients whose `AETHER_SHELL_NOHANG_TERMINATE` marker was published.
+    /// Clients whose `KUTTU_SHELL_NOHANG_TERMINATE` marker was published.
     pub terminations: Vec<u64>,
     /// The session reached "surfaces presented" and the start was confirmed.
     pub ready: bool,
@@ -178,7 +178,7 @@ pub struct HostRun {
 impl HostRun {
     pub fn summary_line(&self) -> String {
         format!(
-            "AETHER_SHELL_HOST_DONE: frames={} polls={} dialogs={} actions={} terminations={} ready={}",
+            "KUTTU_SHELL_HOST_DONE: frames={} polls={} dialogs={} actions={} terminations={} ready={}",
             self.frames,
             self.polls,
             self.dialogs,
@@ -255,7 +255,7 @@ impl ShellHost {
 
     /// The ledger start: count this launch before any surface is shown and arm
     /// safe mode if the previous compositor run stalled three times. Emits
-    /// `AETHER_SHELL_START` (and `AETHER_SHELL_SAFE_MODE` when it applies).
+    /// `KUTTU_SHELL_START` (and `KUTTU_SHELL_SAFE_MODE` when it applies).
     pub fn start(&mut self, now: Instant) -> StartOutcome {
         if self.started {
             return StartOutcome {
@@ -301,7 +301,7 @@ impl ShellHost {
 
     /// Press `action` once, at the first pump where a dialog is on screen. The
     /// acceptance harness uses it to prove the terminate marker without a
-    /// pointer (`aether-shell --interactive … --act force-quit`).
+    /// pointer (`kuttu-shell --interactive … --act force-quit`).
     pub fn set_auto_action(&mut self, action: Option<DialogAction>) {
         self.auto_action = action;
     }
@@ -320,7 +320,7 @@ impl ShellHost {
             } else if self.watchdog.observe_line(line) {
                 let armed = self.controller.observe_watchdog(&self.watchdog);
                 self.publish_line(format!(
-                    "AETHER_SHELL_HOST_WATCHDOG: timeouts={} restart_required={} armed_safe_mode={}",
+                    "KUTTU_SHELL_HOST_WATCHDOG: timeouts={} restart_required={} armed_safe_mode={}",
                     self.watchdog.timeouts,
                     self.watchdog.needs_restart(),
                     armed
@@ -365,21 +365,21 @@ impl ShellHost {
             self.ready = true;
             controller.session_ready();
             let attempts = controller.startup().attempts;
-            self.publish_line(format!("AETHER_SHELL_START_CONFIRMED: attempts={attempts}"));
+            self.publish_line(format!("KUTTU_SHELL_START_CONFIRMED: attempts={attempts}"));
             self.publish_line(format!(
-                "AETHER_SHELL_HOST_READY: frames={} polls={}",
+                "KUTTU_SHELL_HOST_READY: frames={} polls={}",
                 self.frames, self.polls
             ));
         }
         if let Some(dir) = capture {
             let path = dir.join(format!("shell-host-{:04}.png", self.frames));
             if let Err(error) =
-                aether_ui::render::render_png(ui, CAPTURE_SIZE.0, CAPTURE_SIZE.1, &path)
+                kuttu_ui::render::render_png(ui, CAPTURE_SIZE.0, CAPTURE_SIZE.1, &path)
             {
                 // A real display backend cannot be captured; that is not fatal.
                 if !self.capture_error_reported {
                     self.capture_error_reported = true;
-                    self.publish_line(format!("AETHER_SHELL_HOST_CAPTURE_SKIPPED: {error}"));
+                    self.publish_line(format!("KUTTU_SHELL_HOST_CAPTURE_SKIPPED: {error}"));
                 }
             }
         }
@@ -438,7 +438,7 @@ impl ShellHost {
 
     /// Clients whose Force Quit the host must end (the compositor's xdg
     /// unresponsive error, or the service manager consuming
-    /// `AETHER_SHELL_NOHANG_TERMINATE`). Draining clears the list.
+    /// `KUTTU_SHELL_NOHANG_TERMINATE`). Draining clears the list.
     pub fn take_terminations(&mut self) -> Vec<u64> {
         std::mem::take(&mut self.terminations)
     }
@@ -461,7 +461,7 @@ impl ShellHost {
         self.published += lines.len();
         for line in lines {
             if let Some(client) = line
-                .strip_prefix("AETHER_SHELL_NOHANG_TERMINATE: client=")
+                .strip_prefix("KUTTU_SHELL_NOHANG_TERMINATE: client=")
                 .and_then(|rest| rest.split_whitespace().next())
                 .and_then(|value| value.parse::<u64>().ok())
             {
@@ -469,7 +469,7 @@ impl ShellHost {
                     self.terminations.push(client);
                 }
             }
-            if line.starts_with("AETHER_SHELL_NOHANG_ACTION:") {
+            if line.starts_with("KUTTU_SHELL_NOHANG_ACTION:") {
                 self.actions += 1;
             }
             self.publish_line(line);
@@ -490,7 +490,7 @@ mod tests {
 
     fn temp_path(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "aether-shell-host-{tag}-{}-{}.log",
+            "kuttu-shell-host-{tag}-{}-{}.log",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -504,7 +504,7 @@ mod tests {
         let path = temp_path("file");
         std::fs::write(
             &path,
-            "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\nhalf",
+            "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\nhalf",
         )
         .unwrap();
         let mut journal = FileJournal::new(&path);
@@ -512,14 +512,14 @@ mod tests {
         let first = journal.poll().unwrap();
         assert_eq!(
             first,
-            "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n"
+            "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n"
         );
         // The partial line waits for its newline.
         assert_eq!(journal.poll().unwrap(), "");
 
         // Append the rest plus another marker: only the new text is returned.
         let mut text = std::fs::read_to_string(&path).unwrap();
-        text.push_str(" line\nAETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout timeouts=1\n");
+        text.push_str(" line\nKUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout timeouts=1\n");
         std::fs::write(&path, text).unwrap();
         let second = journal.poll().unwrap();
         assert!(second.starts_with("half line\n"), "{second}");
@@ -558,7 +558,7 @@ mod tests {
     fn health_decisions_are_parsed_line_by_line() {
         assert_eq!(
             nohang::parse_health_line(
-                "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100"
+                "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100"
             ),
             Some(nohang::HangEvent::NotResponding {
                 client: 7,
@@ -567,12 +567,12 @@ mod tests {
         );
         assert_eq!(
             nohang::parse_health_line(
-                "AETHER_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true"
+                "KUTTU_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true"
             ),
             Some(nohang::HangEvent::Recovered { client: 7 })
         );
         assert_eq!(
-            nohang::parse_health_line("AETHER_COMPOSITOR_APP_STATE: client=7 state=ping_pending"),
+            nohang::parse_health_line("KUTTU_COMPOSITOR_APP_STATE: client=7 state=ping_pending"),
             None
         );
     }
@@ -580,20 +580,20 @@ mod tests {
     #[test]
     fn a_watchdog_report_grows_marker_by_marker() {
         let mut report = WatchdogReport::default();
-        assert!(!report.observe_line("AETHER_COMPOSITOR_PING: client=7 serial=1"));
+        assert!(!report.observe_line("KUTTU_COMPOSITOR_PING: client=7 serial=1"));
         assert!(report.observe_line(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=2"
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=2"
         ));
         assert!(report.needs_restart());
         assert_eq!(report.timeouts, 2);
         assert_eq!(report.last_idle_ms, Some(6200));
         assert!(report
-            .observe_line("AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=2"));
+            .observe_line("KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=2"));
         assert!(!report.needs_restart());
         assert!(report.recovered);
         assert_eq!(report, WatchdogReport::scan(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=2\n\
-             AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=2\n"
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=2\n\
+             KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=2\n"
         ));
     }
 
@@ -609,7 +609,7 @@ mod tests {
         };
         assert_eq!(
             run.summary_line(),
-            "AETHER_SHELL_HOST_DONE: frames=4 polls=4 dialogs=1 actions=1 terminations=1 ready=true"
+            "KUTTU_SHELL_HOST_DONE: frames=4 polls=4 dialogs=1 actions=1 terminations=1 ready=true"
         );
     }
 }

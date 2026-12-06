@@ -12,16 +12,16 @@
 //! with 200 pages of Helvetica text and one searchable marker on page 150.
 //!
 //! ```text
-//! cargo test -p aether-documents --test pdf_real -- --nocapture
+//! cargo test -p kuttu-documents --test pdf_real -- --nocapture
 //! ```
 
 use std::path::{Path, PathBuf};
 
 use slint::{ComponentHandle, Model};
 
-use aether_documents::document::RecentFiles;
-use aether_documents::pdf::PdfAdapter;
-use aether_documents::{DocumentsApp, DocumentsController};
+use kuttu_documents::document::RecentFiles;
+use kuttu_documents::pdf::PdfAdapter;
+use kuttu_documents::{DocumentsApp, DocumentsController};
 
 const PAGES: u32 = 200;
 /// Marker that only appears on page 150 (one-based).
@@ -30,7 +30,7 @@ const MARKER_PAGE_ONE_BASED: u32 = 150;
 
 fn temp_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-documents-pdfreal-{tag}-{}-{}",
+        "kuttu-documents-pdfreal-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -177,7 +177,7 @@ fn write_pdf(path: &Path, pages: u32) {
 
         // Content stream: a heading line plus the marker on page 150.
         let mut content = format!(
-            "BT /F1 20 Tf 72 720 Td (AetherOS field manual) Tj 0 -28 Td \
+            "BT /F1 20 Tf 72 720 Td (Kuttu-OS field manual) Tj 0 -28 Td \
              (Page {number} of {pages}) Tj ET\n"
         );
         if number == MARKER_PAGE_ONE_BASED {

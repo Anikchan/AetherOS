@@ -1,4 +1,4 @@
-// AetherOS Archive (P4-T17, DA-AC-08).
+// Kuttu-OS Archive (P4-T17, DA-AC-08).
 //
 // Presentation only: format detection, listing, extraction, creation and
 // rebuild-based deletion live in Rust (`src/lib.rs` over `src/archive.rs`).
@@ -7,7 +7,7 @@ import {
     Icon,
     IconKind,
     Divider,
-    AetherButton,
+    KuttuButton,
     IconButton,
     Pill,
     SectionLabel,
@@ -153,7 +153,7 @@ export component ArchiveApp inherits Window {
                         accepted => { root.open_archive(root.open_path); }
                     }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Open";
                     primary: true;
                     icon: IconKind.folder;
@@ -199,18 +199,18 @@ export component ArchiveApp inherits Window {
                 padding-top: Tokens.space(2);
                 padding-bottom: Tokens.space(2);
                 spacing: Tokens.space(2);
-                AetherButton {
+                KuttuButton {
                     text: "Extract all";
                     primary: true;
                     icon: IconKind.download;
                     show-icon: true;
                     clicked => { root.extract_all_here(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Extract selected";
                     clicked => { root.extract_selected_here(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Delete selected";
                     icon: IconKind.trash;
                     show-icon: true;
@@ -248,7 +248,7 @@ export component ArchiveApp inherits Window {
                         accepted => { root.create_archive(root.folder_path); }
                     }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Create .tar.gz";
                     clicked => { root.create_archive(root.folder_path); }
                 }

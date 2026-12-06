@@ -1,4 +1,4 @@
-# os-build/Makefile — common developer operations for AetherOS build/test tooling.
+# os-build/Makefile — common developer operations for Kuttu-OS build/test tooling.
 # Run from the os-build/ directory: `make <target>`.
 #
 # Targets are intentionally thin wrappers around the scripts in os-build/test/
@@ -27,11 +27,11 @@ test: ## Run the Rust workspace tests
 
 .PHONY: seccomp-plan
 seccomp-plan: ## Print the seccomp filter plan (works on any host; pure plan)
-	cargo run -q -p aether-sandbox --bin aether-sandbox -- seccomp
+	cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- seccomp
 
 .PHONY: landlock-probe
 landlock-probe: ## Probe Landlock on this host (exit 126 = unavailable, fail-closed)
-	cargo run -q -p aether-sandbox --bin aether-landlock -- --probe
+	cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe
 
 .PHONY: check-budgets
 check-budgets: ## Compare metrics/sample.txt against budgets.toml
@@ -76,10 +76,10 @@ rauc-bundle: ## Build a RAUC bundle: make rauc-bundle VERSION=0.1.0 [IMAGE=rootf
 
 .PHONY: soak-smoke
 soak-smoke: ## Compressed soak smoke test (G-PM5 harness, model host)
-	cd $(ROOT_DIR) && cargo build -q -p aether-lifecycled --bin aether-bench
+	cd $(ROOT_DIR) && cargo build -q -p kuttu-lifecycled --bin kuttu-bench
 	cd $(ROOT_DIR) && PATH="$(ROOT_DIR)/target/debug:$$PATH" SOAK_HOURS=0.01 \
 		CYCLES=$(or $(CYCLES),2) CYCLE_SECONDS=0 APPS=$(or $(APPS),50) \
-		OUT_DIR=$(or $(OUT_DIR),/tmp/aether-soak) \
+		OUT_DIR=$(or $(OUT_DIR),/tmp/kuttu-soak) \
 		bash lifecycled/bench/soak-72h.sh
 
 .PHONY: gate-report-selftest
@@ -88,25 +88,25 @@ gate-report-selftest: ## Self-test the G-PM1/G-PM5 gate report generator
 
 .PHONY: energy-contract
 energy-contract: ## Print the Activity Manager Energy column contract (JSON)
-	cd $(ROOT_DIR) && cargo run -q -p aether-taskmanager -- --energy-contract
+	cd $(ROOT_DIR) && cargo run -q -p kuttu-taskmanager -- --energy-contract
 
 .PHONY: service-actions
 service-actions: ## Print the TM-17 service-action permission-prompt contract (JSON)
-	cd $(ROOT_DIR) && cargo run -q -p aether-taskmanager -- --service-actions
+	cd $(ROOT_DIR) && cargo run -q -p kuttu-taskmanager -- --service-actions
 
 .PHONY: service-action-policy
 service-action-policy: ## Print the polkit policy generated from the TM-17 contract (XML)
-	cd $(ROOT_DIR) && cargo run -q -p aether-taskmanager -- --polkit-policy
+	cd $(ROOT_DIR) && cargo run -q -p kuttu-taskmanager -- --polkit-policy
 
 .PHONY: check-service-action-policy
 check-service-action-policy: ## Fail if polkit/ and the TM-17 contract drift apart
-	cd $(ROOT_DIR) && cargo run -q -p aether-taskmanager -- --polkit-policy \
-		| diff -u apps/taskmanager/polkit/org.aether.taskmanager.service-action.policy -
+	cd $(ROOT_DIR) && cargo run -q -p kuttu-taskmanager -- --polkit-policy \
+		| diff -u apps/taskmanager/polkit/org.kuttu.taskmanager.service-action.policy -
 	@echo "polkit policy matches the TM-17 contract"
 
 .PHONY: pack-d-contract
 pack-d-contract: ## Print the Pack D monitoring contract (JSON)
-	cd $(ROOT_DIR) && cargo run -q -p aether-taskmanager -- --pack-d-contract
+	cd $(ROOT_DIR) && cargo run -q -p kuttu-taskmanager -- --pack-d-contract
 
 .PHONY: ci-local
 ci-local: ## Run the local CI checks (build + test + budgets)

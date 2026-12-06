@@ -15,16 +15,16 @@ from `04-test-and-acceptance.md` section 4.
 Environment: `APPS` (default 50), `CYCLES`, `SOAK_HOURS`, `CYCLE_SECONDS`,
 `OUT_DIR`, `REFERENCE_HARDWARE=1`, `B2_RESTORE_MS`, `B6_SHARE`.
 
-Both scripts call `aether-bench`, which drives the real daemon/policy against
+Both scripts call `kuttu-bench`, which drives the real daemon/policy against
 real client processes:
 
 ```bash
-aether-bench --apps 50 --cycles 1 --report docs/2026/11/23/results/p5-t08-bench-50.md
+kuttu-bench --apps 50 --cycles 1 --report docs/2026/11/23/results/p5-t08-bench-50.md
 ```
 
 ## Gate report (D6)
 
-`gate-report.py` reads `aether-bench --json` output and emits a Markdown gate
+`gate-report.py` reads `kuttu-bench --json` output and emits a Markdown gate
 report with an explicit verdict per gate: `PASS`, `FAIL`, `PENDING` or
 `INCOMPLETE`. Exit codes: `0` pass/pending, `1` fail, `2` missing
 reference-hardware evidence.
@@ -44,7 +44,7 @@ is measured, not assumed.
 
 | File | Content |
 |---|---|
-| `p5-t08-soak-cycles/cycle-NNN.json` | Raw `aether-bench --json` per cycle (kept as evidence) |
+| `p5-t08-soak-cycles/cycle-NNN.json` | Raw `kuttu-bench --json` per cycle (kept as evidence) |
 | `p5-t08-soak.json` | All cycles merged, read by `gate-report.py` |
 | `p5-t08-soak-samples.tsv` | `cycle<TAB>MemAvailable_before_kb<TAB>MemAvailable_after_kb<TAB>exit` |
 | `p5-t08-gate-report.md` / `.json` | D6 verdict for G-PM1/G-PM5 |

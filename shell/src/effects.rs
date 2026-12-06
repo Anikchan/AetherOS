@@ -4,17 +4,17 @@
 //! Minimal). The contract with the compositor is one environment variable plus
 //! the compositor's own markers, which this module reads back:
 //!
-//! * `AETHER_COMPOSITOR_EFFECT_TIER=full|reduced|minimal` — read by the
-//!   compositor once at startup (`AetherCompositor::new`).
-//! * `AETHER_COMPOSITOR_EFFECT_TIER: <tier>`,
-//!   `AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=… to=… reason=…`,
-//!   `AETHER_COMPOSITOR_EFFECT_SUMMARY: tier=… tier_switches=…`,
-//!   `AETHER_COMPOSITOR_FRAME: … tier=… est_ms=…`,
-//!   `AETHER_COMPOSITOR_FRAME_STATS: frames=… idle_skips=… idle_pct=…`.
+//! * `KUTTU_COMPOSITOR_EFFECT_TIER=full|reduced|minimal` — read by the
+//!   compositor once at startup (`KuttuCompositor::new`).
+//! * `KUTTU_COMPOSITOR_EFFECT_TIER: <tier>`,
+//!   `KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH: from=… to=… reason=…`,
+//!   `KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier=… tier_switches=…`,
+//!   `KUTTU_COMPOSITOR_FRAME: … tier=… est_ms=…`,
+//!   `KUTTU_COMPOSITOR_FRAME_STATS: frames=… idle_skips=… idle_pct=…`.
 //!
 //! The choice is persisted through the F4 settings store (`theme.effects-tier`
 //! in `theme/tokens.toml`, `theme.reduce-transparency` for the accessibility
-//! override) and published as the env above. `aether-shell --effects-tier`,
+//! override) and published as the env above. `kuttu-shell --effects-tier`,
 //! `--effects-env` and `--effects-check` are the stable interface for the
 //! session launcher and the on-device acceptance harness.
 //!
@@ -29,10 +29,10 @@
 
 use crate::config::SettingsStore;
 use crate::host::field;
-use aether_ui::theme::Tier;
+use kuttu_ui::theme::Tier;
 
 /// Environment variable the compositor reads at startup (P3-T05).
-pub const ENV_TIER: &str = "AETHER_COMPOSITOR_EFFECT_TIER";
+pub const ENV_TIER: &str = "KUTTU_COMPOSITOR_EFFECT_TIER";
 /// F4 settings key the control centre writes (`theme/tokens.toml`).
 pub const SETTING_TIER: &str = "theme.effects-tier";
 /// Accessibility override: forcing transparency off selects the Minimal tier.
@@ -59,7 +59,7 @@ pub fn next(tier: Tier) -> Tier {
 }
 
 /// Slint enum used by the shell surfaces (`surfaces.slint` compiles its own
-/// `GlassTier`, so `aether_ui`'s enum cannot be assigned directly).
+/// `GlassTier`, so `kuttu_ui`'s enum cannot be assigned directly).
 pub fn to_slint(tier: Tier) -> crate::GlassTier {
     match tier {
         Tier::Full => crate::GlassTier::Full,
@@ -126,7 +126,7 @@ impl EffectSettings {
         Ok(EffectSettings::load(store))
     }
 
-    /// `AETHER_COMPOSITOR_EFFECT_TIER=<tier>` for the session environment.
+    /// `KUTTU_COMPOSITOR_EFFECT_TIER=<tier>` for the session environment.
     pub fn env_line(&self) -> String {
         format!("{ENV_TIER}={}", self.effective().as_str())
     }
@@ -153,25 +153,25 @@ pub struct TierSwitch {
 /// What a compositor log says about effects and frame scheduling.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EffectsReport {
-    /// `AETHER_COMPOSITOR_EFFECT_TIER` / `EFFECT_SUMMARY tier=`.
+    /// `KUTTU_COMPOSITOR_EFFECT_TIER` / `EFFECT_SUMMARY tier=`.
     pub tier: Option<String>,
     /// Runtime switches (`EFFECT_SUMMARY tier_switches=` or the marker count).
     pub tier_switches: u32,
     /// Last recorded switch, when the compositor printed one.
     pub last_switch: Option<TierSwitch>,
-    /// `AETHER_COMPOSITOR_FRAME_STATS frames=`.
+    /// `KUTTU_COMPOSITOR_FRAME_STATS frames=`.
     pub frames: Option<u64>,
-    /// `AETHER_COMPOSITOR_FRAME_STATS idle_skips=`.
+    /// `KUTTU_COMPOSITOR_FRAME_STATS idle_skips=`.
     pub idle_skips: Option<u64>,
-    /// `AETHER_COMPOSITOR_FRAME_STATS idle_pct=` (or the `IDLE` marker).
+    /// `KUTTU_COMPOSITOR_FRAME_STATS idle_pct=` (or the `IDLE` marker).
     pub idle_pct: Option<f64>,
-    /// `AETHER_COMPOSITOR_FRAME` lines seen (printed at n≤5 and every 120).
+    /// `KUTTU_COMPOSITOR_FRAME` lines seen (printed at n≤5 and every 120).
     pub frame_markers: u64,
-    /// `AETHER_COMPOSITOR_FRAME_CALLBACKS n=` / `EFFECT_SUMMARY frame_callbacks=`.
+    /// `KUTTU_COMPOSITOR_FRAME_CALLBACKS n=` / `EFFECT_SUMMARY frame_callbacks=`.
     pub frame_callbacks: Option<u64>,
-    /// Last `AETHER_COMPOSITOR_FRAME est_ms=` (modelled frame cost).
+    /// Last `KUTTU_COMPOSITOR_FRAME est_ms=` (modelled frame cost).
     pub est_ms: Option<f64>,
-    /// Last `AETHER_COMPOSITOR_FRAME tier=`.
+    /// Last `KUTTU_COMPOSITOR_FRAME tier=`.
     pub frame_tier: Option<String>,
     /// Target frame rate the budget is derived from.
     pub target_fps: f64,
@@ -200,15 +200,15 @@ impl EffectsReport {
     pub fn scan(log: &str) -> EffectsReport {
         let mut report = EffectsReport::default();
         for line in log.lines() {
-            if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_FRAME_RATE:") {
+            if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_FRAME_RATE:") {
                 if let Ok(fps) = rest.trim().parse::<f64>() {
                     if fps > 0.0 {
                         report.target_fps = fps;
                     }
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_EFFECT_TIER:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_EFFECT_TIER:") {
                 report.tier = Some(rest.trim().to_string());
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_EFFECT_TIER_SWITCH:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH:") {
                 report.tier_switches += 1;
                 if let (Some(from), Some(to)) = (field(rest, "from"), field(rest, "to")) {
                     report.last_switch = Some(TierSwitch {
@@ -217,7 +217,7 @@ impl EffectsReport {
                         reason: field(rest, "reason").unwrap_or("unknown").to_string(),
                     });
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_EFFECT_SUMMARY:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_EFFECT_SUMMARY:") {
                 if let Some(tier) = field(rest, "tier") {
                     report.tier = Some(tier.to_string());
                 }
@@ -229,7 +229,7 @@ impl EffectsReport {
                 {
                     report.frame_callbacks = Some(count);
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_FRAME:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_FRAME:") {
                 report.frame_markers += 1;
                 if let Some(tier) = field(rest, "tier") {
                     report.frame_tier = Some(tier.to_string());
@@ -237,15 +237,15 @@ impl EffectsReport {
                 if let Some(ms) = field(rest, "est_ms").and_then(|value| value.parse().ok()) {
                     report.est_ms = Some(ms);
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_FRAME_CALLBACKS:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_FRAME_CALLBACKS:") {
                 if let Some(count) = field(rest, "n").and_then(|value| value.parse().ok()) {
                     report.frame_callbacks = Some(count);
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_IDLE:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_IDLE:") {
                 if let Some(pct) = field(rest, "idle_pct").and_then(|value| value.parse().ok()) {
                     report.idle_pct = Some(pct);
                 }
-            } else if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_FRAME_STATS:") {
+            } else if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_FRAME_STATS:") {
                 if let Some(count) = field(rest, "frames").and_then(|value| value.parse().ok()) {
                     report.frames = Some(count);
                 }
@@ -274,7 +274,7 @@ impl EffectsReport {
         let mut problems = Vec::new();
         match &self.tier {
             None => problems.push(
-                "no AETHER_COMPOSITOR_EFFECT_TIER marker: is this a compositor log?".to_string(),
+                "no KUTTU_COMPOSITOR_EFFECT_TIER marker: is this a compositor log?".to_string(),
             ),
             Some(tier) if *tier != expected.as_str() => problems.push(format!(
                 "compositor runs tier {tier}, the setting resolves to {} — restart the compositor to apply it",
@@ -284,7 +284,7 @@ impl EffectsReport {
         }
         match self.frames {
             None => problems.push(
-                "no AETHER_COMPOSITOR_FRAME_STATS marker: the compositor did not report frames"
+                "no KUTTU_COMPOSITOR_FRAME_STATS marker: the compositor did not report frames"
                     .to_string(),
             ),
             Some(0) => problems.push(
@@ -294,7 +294,7 @@ impl EffectsReport {
         }
         if self.idle_pct.is_none() {
             problems.push(
-                "no idle measurement: AETHER_COMPOSITOR_FRAME_STATS carries no idle_pct"
+                "no idle measurement: KUTTU_COMPOSITOR_FRAME_STATS carries no idle_pct"
                     .to_string(),
             );
         }
@@ -348,12 +348,12 @@ impl EffectsReport {
         ));
         let problems = self.problems(expected);
         if problems.is_empty() {
-            out.push_str("AETHER_SHELL_EFFECTS_OK\n");
+            out.push_str("KUTTU_SHELL_EFFECTS_OK\n");
         } else {
             for problem in &problems {
-                out.push_str(&format!("AETHER_SHELL_EFFECTS_PROBLEM: {problem}\n"));
+                out.push_str(&format!("KUTTU_SHELL_EFFECTS_PROBLEM: {problem}\n"));
             }
-            out.push_str("AETHER_SHELL_EFFECTS_FAILED\n");
+            out.push_str("KUTTU_SHELL_EFFECTS_FAILED\n");
         }
         out
     }
@@ -364,18 +364,18 @@ mod tests {
     use super::*;
 
     const HEAD: &str = "\
-AETHER_COMPOSITOR_FRAME_RATE: 60
-AETHER_COMPOSITOR_EFFECT_TIER: reduced
-AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=reduced blur=half
-AETHER_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=2 damage_px=4096 windows=1 tier=reduced est_ms=1.601
+KUTTU_COMPOSITOR_FRAME_RATE: 60
+KUTTU_COMPOSITOR_EFFECT_TIER: reduced
+KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier=reduced blur=half
+KUTTU_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=2 damage_px=4096 windows=1 tier=reduced est_ms=1.601
 ";
 
     const TAIL: &str = "\
-AETHER_COMPOSITOR_FRAME_CALLBACKS: n=3 time_ms=160
-AETHER_COMPOSITOR_IDLE: idle_ms=900 idle_pct=93.8 frames=12
-AETHER_COMPOSITOR_FRAME_STATS: frames=12 idle_skips=48 idle_ms=900 idle_pct=93.8 presented_px=49152 avg_gap_ms=16.02 last_gap_ms=16.01 target_fps=60
-AETHER_COMPOSITOR_EFFECT_SUMMARY: tier=reduced tier_switches=1 frame_callbacks=3
-AETHER_COMPOSITOR_DONE
+KUTTU_COMPOSITOR_FRAME_CALLBACKS: n=3 time_ms=160
+KUTTU_COMPOSITOR_IDLE: idle_ms=900 idle_pct=93.8 frames=12
+KUTTU_COMPOSITOR_FRAME_STATS: frames=12 idle_skips=48 idle_ms=900 idle_pct=93.8 presented_px=49152 avg_gap_ms=16.02 last_gap_ms=16.01 target_fps=60
+KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier=reduced tier_switches=1 frame_callbacks=3
+KUTTU_COMPOSITOR_DONE
 ";
 
     fn complete_log() -> String {
@@ -387,7 +387,7 @@ AETHER_COMPOSITOR_DONE
         let settings = EffectSettings::default();
         assert_eq!(settings.requested, Tier::Full);
         assert_eq!(settings.effective(), Tier::Full);
-        assert_eq!(settings.env_line(), "AETHER_COMPOSITOR_EFFECT_TIER=full");
+        assert_eq!(settings.env_line(), "KUTTU_COMPOSITOR_EFFECT_TIER=full");
         assert_eq!(settings.subtitle(), "Blur, refraction and shadow");
     }
 
@@ -398,7 +398,7 @@ AETHER_COMPOSITOR_DONE
             reduce_transparency: true,
         };
         assert_eq!(settings.effective(), Tier::Minimal);
-        assert_eq!(settings.env_line(), "AETHER_COMPOSITOR_EFFECT_TIER=minimal");
+        assert_eq!(settings.env_line(), "KUTTU_COMPOSITOR_EFFECT_TIER=minimal");
         assert_eq!(settings.subtitle(), "Solid panels (accessibility)");
         let explicit = EffectSettings {
             requested: Tier::Minimal,
@@ -418,7 +418,7 @@ AETHER_COMPOSITOR_DONE
     #[test]
     fn settings_round_trip_through_the_store() {
         let root = std::env::temp_dir().join(format!(
-            "aether-effects-{}-{}",
+            "kuttu-effects-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -447,7 +447,7 @@ AETHER_COMPOSITOR_DONE
         let summary = report.summary(Tier::Reduced);
         assert!(summary.contains("EFFECT_TIER expected=reduced compositor=reduced switches=1"));
         assert!(summary.contains("budget_ms=16.67"));
-        assert!(summary.ends_with("AETHER_SHELL_EFFECTS_OK\n"));
+        assert!(summary.ends_with("KUTTU_SHELL_EFFECTS_OK\n"));
     }
 
     #[test]
@@ -457,19 +457,19 @@ AETHER_COMPOSITOR_DONE
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(problems[0].contains("compositor runs tier reduced"));
         assert!(problems[0].contains("restart the compositor"));
-        assert!(report.summary(Tier::Full).ends_with("AETHER_SHELL_EFFECTS_FAILED\n"));
+        assert!(report.summary(Tier::Full).ends_with("KUTTU_SHELL_EFFECTS_FAILED\n"));
     }
 
     #[test]
     fn missing_frames_idle_and_cost_overruns_are_reported() {
         let empty = EffectsReport::scan("hello\n");
         let problems = empty.problems(Tier::Full);
-        assert!(problems.iter().any(|p| p.contains("no AETHER_COMPOSITOR_EFFECT_TIER")));
-        assert!(problems.iter().any(|p| p.contains("no AETHER_COMPOSITOR_FRAME_STATS")));
+        assert!(problems.iter().any(|p| p.contains("no KUTTU_COMPOSITOR_EFFECT_TIER")));
+        assert!(problems.iter().any(|p| p.contains("no KUTTU_COMPOSITOR_FRAME_STATS")));
         assert!(problems.iter().any(|p| p.contains("no idle measurement")));
 
         let idle_only = EffectsReport::scan(&format!(
-            "AETHER_COMPOSITOR_EFFECT_TIER: full\nAETHER_COMPOSITOR_FRAME_STATS: frames=0 idle_skips=9 idle_ms=100 idle_pct=100.0 presented_px=0 avg_gap_ms=0.00 last_gap_ms=0.00 target_fps=60\n"
+            "KUTTU_COMPOSITOR_EFFECT_TIER: full\nKUTTU_COMPOSITOR_FRAME_STATS: frames=0 idle_skips=9 idle_ms=100 idle_pct=100.0 presented_px=0 avg_gap_ms=0.00 last_gap_ms=0.00 target_fps=60\n"
         ));
         assert!(idle_only
             .problems(Tier::Full)
@@ -477,7 +477,7 @@ AETHER_COMPOSITOR_DONE
             .any(|p| p.contains("presented no frames")));
 
         let overrun = EffectsReport::scan(&format!(
-            "{}AETHER_COMPOSITOR_FRAME: n=120 time_ms=2000 damage_rects=1 damage_px=10 windows=3 tier=full est_ms=18.400\n{TAIL}",
+            "{}KUTTU_COMPOSITOR_FRAME: n=120 time_ms=2000 damage_rects=1 damage_px=10 windows=3 tier=full est_ms=18.400\n{TAIL}",
             HEAD.replace("reduced", "full")
         ));
         assert!(overrun
@@ -489,7 +489,7 @@ AETHER_COMPOSITOR_DONE
     #[test]
     fn switches_are_counted_and_the_last_one_kept() {
         let log = format!(
-            "{HEAD}AETHER_COMPOSITOR_EFFECT_TIER_SWITCH: from=full to=reduced reason=frame-budget\n{TAIL}"
+            "{HEAD}KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH: from=full to=reduced reason=frame-budget\n{TAIL}"
         );
         let report = EffectsReport::scan(&log);
         let switch = report.last_switch.as_ref().expect("switch marker parsed");

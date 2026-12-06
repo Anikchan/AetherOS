@@ -1,7 +1,7 @@
 //! P3-T12: layer-surface keyboard focus + headless key injection.
 //!
-//! Boots the real `aether-compositor` binary (headless backend) with
-//! `AETHER_COMPOSITOR_INJECT_KEYS` and drives it with one Wayland client that
+//! Boots the real `kuttu-compositor` binary (headless backend) with
+//! `KUTTU_COMPOSITOR_INJECT_KEYS` and drives it with one Wayland client that
 //! binds `wl_seat`/`wl_keyboard` and creates:
 //!
 //! 1. an xdg toplevel (maps first, takes the keyboard, receives injected keys);
@@ -11,7 +11,7 @@
 //! 4. a `none` layer surface (must never take focus).
 //!
 //! It asserts both sides: the compositor's own markers
-//! (`AETHER_COMPOSITOR_SEAT_FOCUS`, `AETHER_COMPOSITOR_KEY_INJECTED`) and what
+//! (`KUTTU_COMPOSITOR_SEAT_FOCUS`, `KUTTU_COMPOSITOR_KEY_INJECTED`) and what
 //! the client actually saw on its `wl_keyboard` (evdev + 8 keycodes).
 //!
 //! Needs no DRM, input device or GPU, so it runs in CI and on the macOS dev
@@ -270,7 +270,7 @@ fn layer_keyboard_focus_and_headless_key_injection() {
         .expect("compositor advertises zwlr_layer_shell_v1");
 
     // --- The injection hook gives the headless backend a seat ----------------
-    // Without `AETHER_COMPOSITOR_INJECT_KEYS` the headless backend advertises no
+    // Without `KUTTU_COMPOSITOR_INJECT_KEYS` the headless backend advertises no
     // `wl_seat` at all, so this also proves the seat is created only on demand.
     assert!(
         state.seat.is_some(),
@@ -322,7 +322,7 @@ fn layer_keyboard_focus_and_headless_key_injection() {
         &mut queue,
         &mut state,
         &runtime_dir,
-        "aether-shell-panel",
+        "kuttu-shell-panel",
         zwlr_layer_shell_v1::Layer::Top,
         zwlr_layer_surface_v1::KeyboardInteractivity::OnDemand,
         360,
@@ -345,7 +345,7 @@ fn layer_keyboard_focus_and_headless_key_injection() {
         &mut queue,
         &mut state,
         &runtime_dir,
-        "aether-shell-launcher",
+        "kuttu-shell-launcher",
         zwlr_layer_shell_v1::Layer::Overlay,
         zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
         320,
@@ -373,7 +373,7 @@ fn layer_keyboard_focus_and_headless_key_injection() {
         &mut queue,
         &mut state,
         &runtime_dir,
-        "aether-shell-silent",
+        "kuttu-shell-silent",
         zwlr_layer_shell_v1::Layer::Top,
         zwlr_layer_surface_v1::KeyboardInteractivity::None,
         200,
@@ -390,19 +390,19 @@ fn layer_keyboard_focus_and_headless_key_injection() {
 
     // --- Compositor-side markers --------------------------------------------
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
     assert!(
-        log.contains("AETHER_COMPOSITOR_KEY_INJECTION: backend=headless keys=2 evdev=30,48"),
+        log.contains("KUTTU_COMPOSITOR_KEY_INJECTION: backend=headless keys=2 evdev=30,48"),
         "the injection hook must announce its queue:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_SEAT_FOCUS: surface=yes"),
+        log.contains("KUTTU_COMPOSITOR_SEAT_FOCUS: surface=yes"),
         "the mapped toplevel must be focused:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=aether-shell-launcher"),
+        log.contains("KUTTU_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=kuttu-shell-launcher"),
         "the exclusive overlay must be focused and named:\n{log}"
     );
     assert!(
@@ -410,11 +410,11 @@ fn layer_keyboard_focus_and_headless_key_injection() {
         "an on_demand panel must never take focus while a toplevel is focused:\n{log}"
     );
     assert!(
-        !log.contains("layer=aether-shell-silent"),
+        !log.contains("layer=kuttu-shell-silent"),
         "a keyboard_interactivity=none surface must never be focused:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_KEY_INJECTED: evdev=30 focus=surface"),
+        log.contains("KUTTU_COMPOSITOR_KEY_INJECTED: evdev=30 focus=surface"),
         "the injected key must be delivered to a focused surface:\n{log}"
     );
 
@@ -481,7 +481,7 @@ impl CompositorProcess {
     /// for `keys` (evdev codes).
     fn start(keys: &str) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p3-t12-{}-{}",
+            "kuttu-p3-t12-{}-{}",
             std::process::id(),
             keys.replace(',', "-")
         ));
@@ -493,15 +493,15 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_INJECT_KEYS", keys)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_INJECT_KEYS", keys)
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

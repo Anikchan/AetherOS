@@ -1,6 +1,6 @@
 //! Overlay focus return (F1 SHL-18): opening Settings, overview or lock takes
 //! the keyboard (`exclusive` layer surface); closing it gives the ring back to
-//! the surface it came from and logs `AETHER_SHELL_FOCUS_RETURN: to=<surface>`.
+//! the surface it came from and logs `KUTTU_SHELL_FOCUS_RETURN: to=<surface>`.
 //!
 //! The compositor owns the seat. This test covers the shell's half — the
 //! `kbdnav` focus bookkeeping and the marker — through the real controller, so
@@ -10,12 +10,12 @@
 
 use std::path::PathBuf;
 
-use aether_shell::auth::{AuthOutcome, Authenticator};
-use aether_shell::config::SettingsStore;
-use aether_shell::kbdnav::Surface;
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::auth::{AuthOutcome, Authenticator};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::kbdnav::Surface;
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -63,7 +63,7 @@ impl Authenticator for AllowAll {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-focus-return-{}-{}",
+        "kuttu-focus-return-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -77,14 +77,14 @@ fn focus_return_lines(controller: &ShellController) -> Vec<String> {
         .log
         .borrow()
         .iter()
-        .filter(|line| line.starts_with("AETHER_SHELL_FOCUS_RETURN: "))
+        .filter(|line| line.starts_with("KUTTU_SHELL_FOCUS_RETURN: "))
         .cloned()
         .collect()
 }
 
 #[test]
 fn closing_an_exclusive_overlay_returns_the_keyboard_focus() {
-    aether_ui::render::init().expect("software renderer platform");
+    kuttu_ui::render::init().expect("software renderer platform");
     let root = temp_config_root();
     let ui = ShellRoot::new().expect("ShellRoot");
     let controller = ShellController::new(
@@ -120,7 +120,7 @@ fn closing_an_exclusive_overlay_returns_the_keyboard_focus() {
     assert_eq!(focus.index, dock_index, "and to the same dock item");
     assert_eq!(
         focus_return_lines(&controller),
-        vec!["AETHER_SHELL_FOCUS_RETURN: to=dock".to_string()]
+        vec!["KUTTU_SHELL_FOCUS_RETURN: to=dock".to_string()]
     );
     // The scene received the restored ring, not just the Rust model.
     assert_eq!(
@@ -141,7 +141,7 @@ fn closing_an_exclusive_overlay_returns_the_keyboard_focus() {
     );
     assert_eq!(
         focus_return_lines(&controller).last().unwrap(),
-        "AETHER_SHELL_FOCUS_RETURN: to=notifications"
+        "KUTTU_SHELL_FOCUS_RETURN: to=notifications"
     );
 
     // --- overview is exclusive too ------------------------------------------
@@ -154,7 +154,7 @@ fn closing_an_exclusive_overlay_returns_the_keyboard_focus() {
     assert_eq!(controller.focus().surface, Surface::Dock);
     assert_eq!(
         focus_return_lines(&controller).last().unwrap(),
-        "AETHER_SHELL_FOCUS_RETURN: to=dock"
+        "KUTTU_SHELL_FOCUS_RETURN: to=dock"
     );
 
     // --- the lock screen returns focus only after a successful unlock -------
@@ -171,16 +171,16 @@ fn closing_an_exclusive_overlay_returns_the_keyboard_focus() {
     );
     assert_eq!(
         focus_return_lines(&controller).last().unwrap(),
-        &format!("AETHER_SHELL_FOCUS_RETURN: to={}", before_lock.as_str())
+        &format!("KUTTU_SHELL_FOCUS_RETURN: to={}", before_lock.as_str())
     );
 
     // --- no remembered surface: the marker says none ------------------------
-    controller.settings_category(aether_shell::config::Category::Display);
+    controller.settings_category(kuttu_shell::config::Category::Display);
     assert_eq!(controller.state().overlay, Overlay::Settings);
     controller.open(Overlay::None);
     assert_eq!(
         focus_return_lines(&controller).last().unwrap(),
-        "AETHER_SHELL_FOCUS_RETURN: to=none",
+        "KUTTU_SHELL_FOCUS_RETURN: to=none",
         "an overlay opened without focus to return to falls back to the menu bar"
     );
     assert_eq!(controller.focus().surface, Surface::Menubar);

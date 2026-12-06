@@ -53,7 +53,7 @@ Purpose: prove that inactive apps use little memory and that the foreground app 
 
 ### 4.1 Setup
 1. Reference machines: one with 8 GB RAM and one with 4 GB RAM.
-2. Boot AetherOS with no other apps running. Record baseline memory.
+2. Boot Kuttu-OS with no other apps running. Record baseline memory.
 3. Launch 50 test apps. Use a mix: 30 synthetic Wayland test clients (each allocates about 20 MB, with a 5 MB working set) and 20 real apps (browser tab set, text editor, file manager, music player, chat, terminal, and others).
 
 ### 4.2 Procedure
@@ -120,11 +120,11 @@ filled in by the coverage report (P2-T08) on first boot.
 
 | Machine | CPU and GPU | Wi-Fi | Status | Notes |
 | --- | --- | --- | --- | --- |
-| Reference 1: spare Dell laptop (owner) — Dell Inspiron 5402 | Intel Core i7-1165G7 (Tiger Lake), Intel Iris Xe (i915) + NVIDIA GeForce MX330 (nvidia), 22 GB RAM, NVMe SSD (Sandisk SN530) | Qualcomm Atheros QCA6174 (ath10k_pci), Bluetooth 0cf3:e007 | Partially tested 2026-11-23 (Ubuntu host): graphics/Wi-Fi/audio/NVMe/USB all Working; sleep/resume + checklist 6.1 pending | Primary OS test machine (M2); dual boot with Windows planned (P8); bare-metal AetherOS tests pending |
+| Reference 1: spare Dell laptop (owner) — Dell Inspiron 5402 | Intel Core i7-1165G7 (Tiger Lake), Intel Iris Xe (i915) + NVIDIA GeForce MX330 (nvidia), 22 GB RAM, NVMe SSD (Sandisk SN530) | Qualcomm Atheros QCA6174 (ath10k_pci), Bluetooth 0cf3:e007 | Partially tested 2026-11-23 (Ubuntu host): graphics/Wi-Fi/audio/NVMe/USB all Working; sleep/resume + checklist 6.1 pending | Primary OS test machine (M2); dual boot with Windows planned (P8); bare-metal Kuttu-OS tests pending |
 | Reference 2 (owner's Windows machine, to be named, P8) | — | — | Not tested | Needed for the P8 install/uninstall cycles |
 | Reference 3 (owner's Windows machine, to be named, P8) | — | — | Not tested | Same |
 | Reference 4 (owner's Windows machine, to be named, P8) | — | — | Not tested | Same |
-| Development host: Apple Silicon Mac (Q9) | Apple M3 Pro, 18 GB RAM | — | VM testing only | Not an AetherOS target (Q5); Linux x86-64 VMs via QEMU (ADR-017) |
+| Development host: Apple Silicon Mac (Q9) | Apple M3 Pro, 18 GB RAM | — | VM testing only | Not an Kuttu-OS target (Q5); Linux x86-64 VMs via QEMU (ADR-017) |
 
 ## 7. Compatibility Test List
 
@@ -193,7 +193,7 @@ Setup: the owner's laptop, full charge, charge limit at 100%, brightness fixed a
 | W3 Local video playback (fixed file) | 1 hour | Battery percentage drop |
 
 Procedure:
-1. Run W1, W2, and W3 on AetherOS. Repeat 3 times and take the median.
+1. Run W1, W2, and W3 on Kuttu-OS. Repeat 3 times and take the median.
 2. Run the same three workloads on Windows 11 on the same laptop (dual boot). Same brightness, Wi-Fi, and browser.
 3. Record the readings with the sampler script in `powerd/bench/`.
 

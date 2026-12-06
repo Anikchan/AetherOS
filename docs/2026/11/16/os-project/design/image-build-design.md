@@ -9,11 +9,11 @@ Scope: how the system image is built, the size budget, the firmware policy, the 
 | 1. Fetch sources at pinned versions | Buildroot download cache | Source archives with checksums |
 | 2. Build cross-toolchain and base packages | Buildroot | Root filesystem tree |
 | 3. Apply kernel config fragment | Buildroot kernel build | `bzImage` and modules |
-| 4. Add AetherOS packages (services, shell, compositor) | Buildroot external tree (`os-build/`) | Packages in rootfs |
+| 4. Add Kuttu-OS packages (services, shell, compositor) | Buildroot external tree (`os-build/`) | Packages in rootfs |
 | 5. Pack root filesystem | `mksquashfs` with zstd compression | `root.squashfs` |
 | 6. Build initramfs | Dracut or Buildroot cpio | `initrd` |
 | 7. Build unified kernel image | `ukify` | Signed `nexa.efi` (section 5) |
-| 8. Build installer ISO | `xorriso` | `aether-<version>.iso` |
+| 8. Build installer ISO | `xorriso` | `kuttu-<version>.iso` |
 | 9. Run boot test in QEMU | Test script (04) | Pass or fail report |
 | 10. Sign and publish | Signing scripts (P9-T05) | Signed image and checksums |
 
@@ -45,15 +45,15 @@ artifacts; it does not touch the installed-disk layout above.
 
 | Partition | Type | Size | Purpose |
 | --- | --- | --- | --- |
-| AETHEROS-ESP | FAT32 | 64 MB | GRUB2 EFI (`EFI/BOOT/BOOTX64.EFI`), `bzImage`, live `grub.cfg` |
-| AETHEROS-ROOT | squashfs | rootfs size | Read-only live root |
-| AETHEROS-PERSIST | ext4 | 1024 MB (default) | Live overlay store (`.aether-persistence/`) |
+| KUTTUOS-ESP | FAT32 | 64 MB | GRUB2 EFI (`EFI/BOOT/BOOTX64.EFI`), `bzImage`, live `grub.cfg` |
+| KUTTUOS-ROOT | squashfs | rootfs size | Read-only live root |
+| KUTTUOS-PERSIST | ext4 | 1024 MB (default) | Live overlay store (`.kuttu-persistence/`) |
 
 Build:
 
 ```bash
 os-build/scripts/make-live-usb.sh --binaries os-build/buildroot/output/images \
-  --out os-build/buildroot/output/images/aetheros-live.img --persist-mb 1024
+  --out os-build/buildroot/output/images/kuttuos-live.img --persist-mb 1024
 ```
 
 - Runs without root and without loop mounts (GPT written with `sgdisk`, FAT with
@@ -66,12 +66,12 @@ os-build/scripts/make-live-usb.sh --binaries os-build/buildroot/output/images \
   live session runs read-only.
 - Verify with `os-build/test/disk-image-test.sh <image> uefi`, then write with
   `dd if=<image> of=/dev/sdX bs=4M status=progress`.
-- BIOS live boot is out of scope for P8-T01; `aetheros-bios.img` remains the P1
+- BIOS live boot is out of scope for P8-T01; `kuttuos-bios.img` remains the P1
   legacy test image.
 
 ## 2.2 Root Encryption Plan (P9-T03, F5 INS-08)
 
-`--encrypt` on `aether-installer plan` produces a *plan*; the encryption itself
+`--encrypt` on `kuttu-installer plan` produces a *plan*; the encryption itself
 runs only from the live image (`apply` stays refused off the live medium).
 
 | Step | Command / artefact | Notes |
@@ -79,10 +79,10 @@ runs only from the live image (`apply` stays refused off the live medium).
 | 1. Partition | `CreatePartition` on the root partition | Same size as an unencrypted root; the LUKS2 header lives inside it |
 | 2. Container | `cryptsetup luksFormat --type luks2 --cipher aes-xts-plain64 --key-size 512 --pbkdf argon2id` | Passphrase is prompted, never passed as an argument |
 | 3. Recovery key | cryptsetup prints it once; the plan warns to store it offline | INS-08 requires showing it exactly once |
-| 4. Open | `cryptsetup luksOpen --type luks2` as `aether-root` (`--luks-mapper` changes the name) | The mapper device is what the filesystem is created on |
-| 5. crypttab | `aether-root UUID=<LUKS-UUID> none luks,discard` | Written at install time; the plan carries the token until `luksFormat` reports the UUID |
-| 6. Format | `mkfs.ext4` on `/dev/mapper/aether-root` | 16 MiB of the partition is the LUKS2 header (`LUKS2_HEADER_BYTES`) |
-| 7. Boot entry | `rd.luks.name=<LUKS-UUID>=aether-root root=/dev/mapper/aether-root` | `InstallPlan::set_luks_uuid` rewrites the command line once the UUID exists |
+| 4. Open | `cryptsetup luksOpen --type luks2` as `kuttu-root` (`--luks-mapper` changes the name) | The mapper device is what the filesystem is created on |
+| 5. crypttab | `kuttu-root UUID=<LUKS-UUID> none luks,discard` | Written at install time; the plan carries the token until `luksFormat` reports the UUID |
+| 6. Format | `mkfs.ext4` on `/dev/mapper/kuttu-root` | 16 MiB of the partition is the LUKS2 header (`LUKS2_HEADER_BYTES`) |
+| 7. Boot entry | `rd.luks.name=<LUKS-UUID>=kuttu-root root=/dev/mapper/kuttu-root` | `InstallPlan::set_luks_uuid` rewrites the command line once the UUID exists |
 
 Prerequisites (blocking an encrypted *boot*, not the plan):
 
@@ -181,7 +181,7 @@ prerequisites are recorded in
 | Slots | Root A and Root B (section 2) |
 | Update bundle | Signed full image of the new root (RAUC bundle) |
 | Install | Write to inactive slot, verify checksum and signature, mark slot as next-boot |
-| Health check | After boot, `aether-updater` checks that the shell, compositor, and network start within 120 s. If it passes, the slot is confirmed. |
+| Health check | After boot, `kuttu-updater` checks that the shell, compositor, and network start within 120 s. If it passes, the slot is confirmed. |
 | Rollback | If the health check fails, the bootloader returns to the previous slot |
 | Data | `/var` and `/home` are not part of the slots; they survive updates |
 
@@ -191,16 +191,16 @@ Update size is about the size of the root image (around 1 GB uncompressed for a 
 
 The A/B configuration is real, not a sketch:
 
-- `update/config/system.conf` — `compatible=aetheros`, `bootloader=grub`,
+- `update/config/system.conf` — `compatible=kuttuos`, `bootloader=grub`,
   `grubenv=/boot/grub/grubenv`, `rootfs.0`/`rootfs.1` on
-  `/dev/disk/by-partlabel/aetheros-a|b` as `type=raw` with boot names `A`/`B`.
+  `/dev/disk/by-partlabel/kuttuos-a|b` as `type=raw` with boot names `A`/`B`.
   It is embedded in `update/src/rauc.rs` (`include_str!`) and validated by
   `validate_system_conf()`.
 - `update/config/manifest.raucm.tmpl` — bundle manifest (verity format, one
   rootfs image with sha256 and size).
 - `os-build/scripts/rauc-bundle.sh` — renders the manifest, copies the image and
   calls `rauc bundle --cert … --key …`, then `rauc info`.
-- `aether-update` — `rauc-status` parses `rauc status --output-format=json`,
+- `kuttu-update` — `rauc-status` parses `rauc status --output-format=json`,
   `rauc-sync` makes the bootloader authoritative, `rauc-install` writes the
   inactive slot via RAUC, `rauc-mark-good`/`rauc-mark-bad` drive the health
   handshake. Development keys are in `update/config/README.md`; production keys
@@ -230,7 +230,7 @@ Health service:
   path (`df -Pk`). Each probe is required or optional; only required probes
   gate the report, and an empty report never confirms an update.
 - Default probes: `boot-services` (`multi-user.target`), `storage` (200 MiB
-  free on `/var`), `update-state` (`/var/lib/aether/update` exists), plus
+  free on `/var`), `update-state` (`/var/lib/kuttu/update` exists), plus
   optional `socket` (`graphical.target`) and `audio` (`pipewire`). They are the
   boot service's list and can be replaced by a policy file.
 - Policy (`HealthPolicy`): `deadline_secs` (120 s to confirm), `max_retries`
@@ -238,15 +238,15 @@ Health service:
 - `HealthService::evaluate` returns `confirmed`, `waiting`, `rolled-back` or
   `not-pending`. The retry counter and the last attempt time live in
   `UpdateState` (`health_attempts`, `last_health_at`), so a fresh
-  `aether-update health-check` process — or the next boot — continues the same
+  `kuttu-update health-check` process — or the next boot — continues the same
   count instead of restarting it.
 - `HealthService::enforce_deadline` rolls back a slot that never confirms; the
   deadline is measured from the boot timestamp that the boot service passes in.
 - `install` and `stage_pending` refuse to stage a second image while
   `update_in_progress` is set, so a second update cannot overwrite the last
   good slot before the first one is confirmed.
-- CLI: `aether-update probes [--save-report FILE]` runs the default probes and
-  records the report; `aether-update health-check [--report FILE] [--boot-at
+- CLI: `kuttu-update probes [--save-report FILE]` runs the default probes and
+  records the report; `kuttu-update health-check [--report FILE] [--boot-at
   EPOCH] [--policy-file FILE]` applies the policy. A recorded report can be
   evaluated without any A/B slot, which is how the policy is tested off
   hardware.

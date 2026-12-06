@@ -8,10 +8,10 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_player::demo_playlist;
-use aether_player::engine::MockEngine;
-use aether_player::playlist::Repeat;
-use aether_player::{PlaybackState, PlayerApp, PlayerController};
+use kuttu_player::demo_playlist;
+use kuttu_player::engine::MockEngine;
+use kuttu_player::playlist::Repeat;
+use kuttu_player::{PlaybackState, PlayerApp, PlayerController};
 
 /// Click the visible instance with this accessible label.
 async fn click(ui: &PlayerApp, label: &str) {

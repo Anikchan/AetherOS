@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use aether_pkg::manifest::{AppId, FileScope, PackageManifest, Permission};
+use kuttu_pkg::manifest::{AppId, FileScope, PackageManifest, Permission};
 
 /// Asks the user about one permission.
 pub trait PermissionPrompt {
@@ -184,7 +184,7 @@ mod tests {
             id: AppId::new("org.example.App").unwrap(),
             name: "App".into(),
             version: "1".into(),
-            kind: aether_pkg::PackageKind::NativeBundle,
+            kind: kuttu_pkg::PackageKind::NativeBundle,
             permissions,
             entry: "app".into(),
             installed_bytes: 0,
@@ -199,7 +199,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         std::env::temp_dir().join(format!(
-            "aether-perm-{tag}-{}-{}-{}.json",
+            "kuttu-perm-{tag}-{}-{}-{}.json",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

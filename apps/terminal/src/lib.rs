@@ -1,4 +1,4 @@
-//! AetherOS Terminal (P4-T15, DA-AC-07).
+//! Kuttu-OS Terminal (P4-T15, DA-AC-07).
 //!
 //! * [`vt`] — the VT100/ANSI screen model: printing, cursor movement, erase,
 //!   SGR colours and bounded scrollback. It is unit tested on its own.
@@ -60,7 +60,7 @@ impl TerminalController {
             .unwrap_or_else(|| "sh".to_string());
         let mut tab = Tab::new(shell_name.clone(), shell.program().to_path_buf());
         tab.vt.feed_str(&format!(
-            "\x1b[1mAetherOS Terminal\x1b[0m \x1b[2m0.1.0-p4 · {} · UTF-8\x1b[0m\r\n\r\n",
+            "\x1b[1mKuttu-OS Terminal\x1b[0m \x1b[2m0.1.0-p4 · {} · UTF-8\x1b[0m\r\n\r\n",
             shell_name
         ));
         let controller = Rc::new(TerminalController {
@@ -84,8 +84,8 @@ impl TerminalController {
         {
             let mut state = controller.state.borrow_mut();
             let cwd =
-                PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/aether".to_string()))
-                    .join("Projects/aetheros");
+                PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/home/kuttu".to_string()))
+                    .join("Projects/kuttuos");
             state.tabs[0].cwd = cwd.clone();
             state.tabs[0].title = "zsh".to_string();
             state.tabs[0].shell = "/bin/zsh".to_string();
@@ -95,11 +95,11 @@ impl TerminalController {
             let mut second = Tab::new("build".to_string(), PathBuf::from("/bin/sh"));
             second.cwd = cwd;
             second.vt.feed_str(
-                "\x1b[1mBuild log\x1b[0m \x1b[2m· aether-terminal\x1b[0m\r\n\r\n\
-                 \x1b[32m✓\x1b[0m cargo test -p aether-terminal\r\n\
-                 \x1b[32m✓\x1b[0m cargo test -p aether-text\r\n\
-                 \x1b[32m✓\x1b[0m cargo test -p aether-calculator\r\n\
-                 \x1b[33m・\x1b[0m cargo run -p aether-terminal -- --render docs\r\n",
+                "\x1b[1mBuild log\x1b[0m \x1b[2m· kuttu-terminal\x1b[0m\r\n\r\n\
+                 \x1b[32m✓\x1b[0m cargo test -p kuttu-terminal\r\n\
+                 \x1b[32m✓\x1b[0m cargo test -p kuttu-text\r\n\
+                 \x1b[32m✓\x1b[0m cargo test -p kuttu-calculator\r\n\
+                 \x1b[33m・\x1b[0m cargo run -p kuttu-terminal -- --render docs\r\n",
             );
             state.tabs.push(second);
         }
@@ -213,8 +213,8 @@ impl TerminalController {
             let mut state = self.state.borrow_mut();
             std::mem::take(&mut state.prompt)
         };
-        if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
-            println!("AETHER_TERMINAL_SUBMIT: {line}");
+        if std::env::var("KUTTU_TERMINAL_DEBUG").as_deref() == Ok("1") {
+            println!("KUTTU_TERMINAL_SUBMIT: {line}");
         }
         if self.has_pty() {
             let mut bytes = line.clone().into_bytes();
@@ -354,8 +354,8 @@ impl TerminalController {
             if let Some(mut pty) = state.tabs[active].pty.take() {
                 match pty.read_available(timeout_ms) {
                     Ok(bytes) if !bytes.is_empty() => {
-                        if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
-                            println!("AETHER_TERMINAL_PTY: bytes={}", bytes.len());
+                        if std::env::var("KUTTU_TERMINAL_DEBUG").as_deref() == Ok("1") {
+                            println!("KUTTU_TERMINAL_PTY: bytes={}", bytes.len());
                         }
                         state.tabs[active].vt.feed(&bytes);
                         drew = true;
@@ -427,8 +427,8 @@ impl TerminalController {
                 if let Some(controller) = weak.upgrade() {
                     // Typed text can contain secrets (sudo passwords); only
                     // emit it when the operator explicitly asks for debugging.
-                    if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
-                        println!("AETHER_TERMINAL_EDIT: {}", text);
+                    if std::env::var("KUTTU_TERMINAL_DEBUG").as_deref() == Ok("1") {
+                        println!("KUTTU_TERMINAL_EDIT: {}", text);
                     }
                     controller.state.borrow_mut().prompt = text.to_string();
                 }
@@ -573,14 +573,14 @@ fn short_cwd(path: &PathBuf) -> String {
 /// Prompt printed into the screen (with SGR colours).
 fn prompt_for(cwd: &PathBuf) -> String {
     format!(
-        "\x1b[32maether@aether\x1b[0m:\x1b[34m{}\x1b[0m$ ",
+        "\x1b[32mkuttu@kuttu\x1b[0m:\x1b[34m{}\x1b[0m$ ",
         short_cwd(cwd)
     )
 }
 
 /// Prompt shown next to the input row (plain text).
 fn prompt_label(cwd: &PathBuf) -> String {
-    format!("aether@aether:{} $", short_cwd(cwd))
+    format!("kuttu@kuttu:{} $", short_cwd(cwd))
 }
 
 /// The built-in shell. Real output, real ANSI, no display host needed.
@@ -603,13 +603,13 @@ fn execute(tab: &mut Tab, line: &str) -> String {
         "echo" => format!("{}\r\n", args.join(" ")),
         "pwd" => format!("{}\r\n", tab.cwd.display()),
         "uname" => format!(
-            "AetherOS 0.1.0-p4 {} {}\r\n",
+            "Kuttu-OS 0.1.0-p4 {} {}\r\n",
             std::env::consts::OS,
             std::env::consts::ARCH
         ),
         "whoami" => format!(
             "{}\r\n",
-            std::env::var("USER").unwrap_or_else(|_| "aether".to_string())
+            std::env::var("USER").unwrap_or_else(|_| "kuttu".to_string())
         ),
         "cd" => {
             let target = args.first().copied().unwrap_or("~");
@@ -628,7 +628,7 @@ fn execute(tab: &mut Tab, line: &str) -> String {
             }
         }
         "ls" => list_directory(tab, args.first().copied()),
-        other => format!("\x1b[31maether-shell: command not found: {other}\x1b[0m\r\n"),
+        other => format!("\x1b[31mkuttu-shell: command not found: {other}\x1b[0m\r\n"),
     }
 }
 
@@ -670,7 +670,7 @@ fn list_directory(tab: &Tab, argument: Option<&str>) -> String {
 }
 
 /// Rendered demo transcript (fed through the VT parser at startup).
-const DEMO_TRANSCRIPT: &str = "\x1b[32maether@aether\x1b[0m:\x1b[34m~/Projects/aetheros\x1b[0m$ git status\r\n\
+const DEMO_TRANSCRIPT: &str = "\x1b[32mkuttu@kuttu\x1b[0m:\x1b[34m~/Projects/kuttuos\x1b[0m$ git status\r\n\
 On branch main\r\n\
 Your branch is up to date with 'origin/main'.\r\n\
 \r\n\
@@ -680,10 +680,10 @@ Changes not staged for commit:\r\n\
         \x1b[31mmodified:   ui/design.slint\x1b[0m\r\n\
         \x1b[32mnew file:   apps/text/src/document.rs\x1b[0m\r\n\
 \r\n\
-\x1b[32maether@aether\x1b[0m:\x1b[34m~/Projects/aetheros\x1b[0m$ cargo test -p aether-terminal\r\n\
-   Compiling aether-terminal v0.1.0 (/home/aether/Projects/aetheros/apps/terminal)\r\n\
+\x1b[32mkuttu@kuttu\x1b[0m:\x1b[34m~/Projects/kuttuos\x1b[0m$ cargo test -p kuttu-terminal\r\n\
+   Compiling kuttu-terminal v0.1.0 (/home/kuttu/Projects/kuttuos/apps/terminal)\r\n\
     Finished `test` profile [unoptimized + debuginfo] target(s) in 1.42s\r\n\
-     Running unittests src/lib.rs (target/debug/deps/aether_terminal-3f1c)\r\n\
+     Running unittests src/lib.rs (target/debug/deps/kuttu_terminal-3f1c)\r\n\
 \r\n\
 running 11 tests\r\n\
 test vt::tests::prints_text_and_wraps_at_the_grid_width ... \x1b[32mok\x1b[0m\r\n\
@@ -698,7 +698,7 @@ test session::tests::argv_is_program_then_arguments ... \x1b[32mok\x1b[0m\r\n\
 \x1b[33mwarning\x1b[0m: unused variable: `spike`\r\n\
 \x1b[2m  --> apps/terminal/src/session.rs:42:9\x1b[0m\r\n\
 \r\n\
-\x1b[32maether@aether\x1b[0m:\x1b[34m~/Projects/aetheros\x1b[0m$ \x1b[1m█\x1b[0m";
+\x1b[32mkuttu@kuttu\x1b[0m:\x1b[34m~/Projects/kuttuos\x1b[0m$ \x1b[1m█\x1b[0m";
 
 /// Clipboard text for the visible screen: trailing blanks removed per line and
 /// trailing empty lines dropped, so a copy never pastes a wall of spaces.

@@ -1,4 +1,4 @@
-//! Contracts for `aether-powerd` (P5-T09..T17, design D5 section 4).
+//! Contracts for `kuttu-powerd` (P5-T09..T17, design D5 section 4).
 //!
 //! The policy has no I/O; every mechanism is behind a trait so the rules can
 //! be tested on any host.
@@ -209,7 +209,7 @@ pub trait SleepController {
     fn hibernate(&self) -> Result<(), PowerError>;
 }
 
-/// Forwards background limits to `aether-lifecycled` (D5 section 3).
+/// Forwards background limits to `kuttu-lifecycled` (D5 section 3).
 pub trait BackgroundPolicySink {
     fn set(&self, policy: BackgroundPolicy) -> Result<(), PowerError>;
 }

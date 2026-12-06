@@ -7,7 +7,7 @@
 #
 # The bundle layout is the one described by update/config/manifest.raucm.tmpl:
 #
-#   out/aetheros-<version>.raucb
+#   out/kuttuos-<version>.raucb
 #     manifest.raucm
 #     rootfs.squashfs
 #
@@ -41,7 +41,7 @@ done
 
 [ -n "$IMAGE" ] && [ -f "$IMAGE" ] || { echo "ERROR: --image FILE is required" >&2; exit 2; }
 [ -n "$VERSION" ] || { echo "ERROR: --version V is required" >&2; exit 2; }
-[ -n "$OUT" ] || OUT="out/aetheros-${VERSION}.raucb"
+[ -n "$OUT" ] || OUT="out/kuttuos-${VERSION}.raucb"
 
 sha256_of() {
   if command -v sha256sum >/dev/null 2>&1; then
@@ -72,13 +72,13 @@ fi
 [ -f "$KEY" ] || { echo "ERROR: signing key not found: $KEY" >&2; exit 1; }
 command -v rauc >/dev/null 2>&1 || { echo "ERROR: rauc is not installed on this host" >&2; exit 1; }
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/aether-rauc.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/kuttu-rauc.XXXXXX")
 trap 'rm -rf "$WORK"' EXIT
 
 mkdir -p "$WORK/bundle"
 cp "$IMAGE" "$WORK/bundle/$IMAGE_NAME"
 sed -e "s|@VERSION@|$VERSION|g" \
-    -e "s|@DESCRIPTION@|AetherOS $VERSION|g" \
+    -e "s|@DESCRIPTION@|Kuttu-OS $VERSION|g" \
     -e "s|@IMAGE@|$IMAGE_NAME|g" \
     -e "s|@IMAGE_SHA256@|$DIGEST|g" \
     -e "s|@IMAGE_SIZE@|$SIZE|g" \

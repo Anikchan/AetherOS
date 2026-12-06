@@ -1,10 +1,10 @@
 # F5 — Installer and Dual Boot
 
-Owner component: `aether-install` (installer), `aether-boot` (boot entries and Windows detection). Partition and boot details: D4.
+Owner component: `kuttu-install` (installer), `kuttu-boot` (boot entries and Windows detection). Partition and boot details: D4.
 
 ## 1. Goal
 
-A Windows user can try AetherOS from a USB drive, install it beside Windows, choose which system to boot at startup, and remove AetherOS later without damaging Windows.
+A Windows user can try Kuttu-OS from a USB drive, install it beside Windows, choose which system to boot at startup, and remove Kuttu-OS later without damaging Windows.
 
 ## 2. Feature List
 
@@ -15,10 +15,10 @@ A Windows user can try AetherOS from a USB drive, install it beside Windows, cho
 | INS-03 | Install beside Windows | MVP | Uses free space or shrinks the Windows partition. |
 | INS-04 | Shrink Windows partition | MVP | Checks free space, runs the NTFS check, and shows the new size before changing anything. |
 | INS-05 | Erase disk install | MVP | Full-disk install with a confirmation that names the disk, size, and model. |
-| INS-06 | Boot menu | MVP | Shows AetherOS and Windows Boot Manager. Default and timeout are configurable. |
+| INS-06 | Boot menu | MVP | Shows Kuttu-OS and Windows Boot Manager. Default and timeout are configurable. |
 | INS-07 | Secure Boot | Later (public release) | Works with Secure Boot on using a signed boot path (D4 section 5). Not needed for Personal Edition. |
 | INS-08 | Disk encryption | v1 | LUKS2 option during install. Recovery key shown once. |
-| INS-09 | Uninstall | MVP | Removes AetherOS partitions and boot entry. Windows boot entry is restored. |
+| INS-09 | Uninstall | MVP | Removes Kuttu-OS partitions and boot entry. Windows boot entry is restored. |
 | INS-10 | Repair and rescue | v1 | Boots a repair environment to fix the boot menu or reinstall the bootloader. |
 | INS-11 | Pre-checks | MVP | Warns about BitLocker, Fast Startup, low battery, missing backup, and pending Windows updates. |
 | INS-12 | Dry run | MVP | Shows the full partition plan without writing to disk. |
@@ -33,7 +33,7 @@ A Windows user can try AetherOS from a USB drive, install it beside Windows, cho
 5. Review the partition plan (INS-12). This is the dry run.
 6. Confirm the disk name and size.
 7. Installation writes the system image and the boot entries.
-8. Restart. The boot menu shows AetherOS and Windows.
+8. Restart. The boot menu shows Kuttu-OS and Windows.
 9. First-run setup: language, time zone, account, network, optional encryption.
 
 ## 4. Windows Pre-Checks (Required Before Resizing)
@@ -55,15 +55,15 @@ and the installer's default for UEFI; systemd-boot stays supported as an
 option.** ADR-010 chose systemd-boot with a signed unified kernel image (UKI),
 and that remains the plan for the Secure Boot path at public release (INS-07,
 P8-T05). What changed is this document, not the code, because the image is the
-part that is built, booted and tested (`os-build/board/aetheros/post-image.sh`
-produces `aetheros-efi.img` with standalone GRUB, and that image boots under
+part that is built, booted and tested (`os-build/board/kuttuos/post-image.sh`
+produces `kuttuos-efi.img` with standalone GRUB, and that image boots under
 OVMF — P1-T05 Done, run 45141636923 `S_UEFI_BOOT_OK`), while systemd-boot has
 only ever existed here as a dry-run plan. An
 installer that registered a systemd-boot entry on this image would point the
 firmware at a manager the ESP does not boot from — a ghost entry.
 
 - UEFI, default: `installer/src/bootloader.rs` copies the standalone GRUB EFI
-  binary to `\EFI\aether\grubx64.efi`, writes a generated `boot/grub/grub.cfg`
+  binary to `\EFI\kuttu\grubx64.efi`, writes a generated `boot/grub/grub.cfg`
   with one `menuentry` per system, validates it with `grub-script-check`, then
   registers it with `efibootmgr --create` and reads the entry back. `BootOrder`
   is never written.
@@ -72,7 +72,7 @@ firmware at a manager the ESP does not boot from — a ghost entry.
   (`chainloader \EFI\Microsoft\Boot\bootmgfw.efi`), not by boot sector.
 - The image's own ESP layout is `\EFI\BOOT\BOOTX64.EFI` (standalone GRUB) plus
   `/boot/grub/grub.cfg` and `/bzImage` as the kernel path
-  (`os-build/board/aetheros/post-image.sh`).
+  (`os-build/board/kuttuos/post-image.sh`).
 - UEFI, option: `--boot-manager systemd-boot` installs
   `/usr/lib/systemd/boot/efi/systemd-bootx64.efi` (present in the image,
   `BR2_PACKAGE_SYSTEMD_BOOT=y`) with `loader/loader.conf` and one
@@ -98,12 +98,12 @@ The installer plans an optional LUKS2 container around the root partition; the
 dry run shows every step, and the encryption itself runs only from the live
 image.
 
-- Entry point: `aether-installer plan --disk DEV --encrypt [--luks-mapper NAME]`.
+- Entry point: `kuttu-installer plan --disk DEV --encrypt [--luks-mapper NAME]`.
 - The plan orders `luksFormat` → `luksOpen` → `/etc/crypttab` → `mkfs.ext4` on
   `/dev/mapper/<mapper>`, and reserves the 16 MiB LUKS2 header inside the
   partition (D4 §2.2).
-- The boot entry carries `rd.luks.name=<uuid>=aether-root` and
-  `root=/dev/mapper/aether-root`; the real UUID is filled in after
+- The boot entry carries `rd.luks.name=<uuid>=kuttu-root` and
+  `root=/dev/mapper/kuttu-root`; the real UUID is filled in after
   `luksFormat`.
 - The passphrase is prompted, never passed on the command line. The recovery
   key is shown once and must be stored offline.
@@ -114,8 +114,8 @@ image.
 ## 6. Uninstall Flow
 
 1. Boot Windows.
-2. Use Windows' "Uninstall AetherOS" tool, or boot the USB and choose "Uninstall".
-3. The tool removes the AetherOS partitions and boot entry.
+2. Use Windows' "Uninstall Kuttu-OS" tool, or boot the USB and choose "Uninstall".
+3. The tool removes the Kuttu-OS partitions and boot entry.
 4. Free space is added back to the Windows partition, or to an unallocated area (the user chooses).
 
 ## 7. Dependencies
@@ -132,10 +132,10 @@ image.
 | INS-AC-02 | Pre-checks block resizing when Fast Startup is on, and pass when it is off | Not tested |
 | INS-AC-03 | Dry run output matches the final partition layout | Not tested |
 | INS-AC-04 | Install beside Windows 11 on 3 machines; both systems boot | Not tested |
-| INS-AC-05 | Uninstall restores Windows boot and removes AetherOS partitions | Not tested |
+| INS-AC-05 | Uninstall restores Windows boot and removes Kuttu-OS partitions | Not tested |
 | INS-AC-06 | 10 of 10 install and uninstall cycles succeed on 3 machines (G5) | Not tested |
 | INS-AC-07 | Windows data is unchanged after install and uninstall (file hash check) | Not tested |
-| INS-AC-08 | Secure Boot on: AetherOS boots with the signed path | Not tested (Later, public release) |
+| INS-AC-08 | Secure Boot on: Kuttu-OS boots with the signed path | Not tested (Later, public release) |
 | INS-AC-09 | Legacy BIOS install on an MBR machine; both systems boot | Not tested |
 | INS-AC-10 | Encrypted install boots with the passphrase and refuses a wrong one | Not tested (planning verified by tests; hardware-gated) |
 
@@ -144,10 +144,10 @@ image.
 - Always back up before resizing a partition.
 - Keep the BitLocker recovery key somewhere safe.
 - Turn off Fast Startup in Windows before installing.
-- A Windows feature update may reset the boot order. Use the boot menu key (shown at startup) to pick AetherOS, or run the repair tool (INS-10).
+- A Windows feature update may reset the boot order. Use the boot menu key (shown at startup) to pick Kuttu-OS, or run the repair tool (INS-10).
 - Encryption (INS-08): there is no way to recover data if both the passphrase and the recovery key are lost. Write the recovery key down during install.
 
 ## 10. Open Questions
 
 - Minimum free space for installation. Proposed: 32 GB for the base system, 64 GB recommended.
-- Whether to support installing AetherOS on a disk that already has another Linux install. Proposed: out of scope for v1.
+- Whether to support installing Kuttu-OS on a disk that already has another Linux install. Proposed: out of scope for v1.

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Spike S4 (P0-T10): battery state through UPower and sysfs; charge-limit controls.
-# Runs on a booted AetherOS/Linux machine with a battery. Read-only.
+# Runs on a booted Kuttu-OS/Linux machine with a battery. Read-only.
 # Markers (grep-friendly):
 #   S4_BATTERY_PRESENT / S4_BATTERY_ABSENT
 #   S4_SYSFS_OK / S4_SYSFS_FAIL

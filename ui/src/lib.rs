@@ -1,4 +1,4 @@
-//! AetherOS shared design system (P4, S3).
+//! Kuttu-OS shared design system (P4, S3).
 //!
 //! Compiles `design.slint` (tokens from design D1, original icon geometry and
 //! the widget kit used by the shell and the default apps) and adds two Rust

@@ -21,7 +21,7 @@
 //!    `damage_px = 1920 * 1080`), then a 64x64 chrome layer surface with known
 //!    pixels. The next presented frame must carry at least the surface's area,
 //!    a `LAYER_DAMAGE` marker must place it at (0, 0), and the one-shot PPM of
-//!    that frame (`AETHER_COMPOSITOR_DUMP_FRAME`) must contain its pixels.
+//!    that frame (`KUTTU_COMPOSITOR_DUMP_FRAME`) must contain its pixels.
 //!    This test **disproves** the "layer damage never reaches the scheduler"
 //!    hypothesis: `record_layer_damage` → `FrameScheduler::add_damage` works;
 //!    the scheduler damage was never the reason the chrome was missing.
@@ -174,21 +174,21 @@ impl CompositorProcess {
             .expect("chmod runtime dir");
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr = fs::File::create(runtime_dir.join("compositor.err")).expect("create err");
-        let binary = std::env::var_os("AETHER_COMPOSITOR_BIN")
+        let binary = std::env::var_os("KUTTU_COMPOSITOR_BIN")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_aether-compositor")));
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_kuttu-compositor")));
         let child = Command::new(binary)
             .env("XDG_RUNTIME_DIR", runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_GRACE_MS", "15000")
-            .env("AETHER_COMPOSITOR_DUMP_FRAME", dump)
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "15000")
+            .env("KUTTU_COMPOSITOR_DUMP_FRAME", dump)
             // The first frame *after* the initial full repaint: the frame that
             // must carry the layer surface's damage and pixels.
-            .env("AETHER_COMPOSITOR_DUMP_FRAME_AFTER", "2")
+            .env("KUTTU_COMPOSITOR_DUMP_FRAME_AFTER", "2")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         let socket = runtime_dir.join("wayland-0");
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -231,7 +231,7 @@ impl Drop for CompositorProcess {
     }
 }
 
-/// One `AETHER_COMPOSITOR_FRAME` line: `(frame index, damage_px)`.
+/// One `KUTTU_COMPOSITOR_FRAME` line: `(frame index, damage_px)`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct FrameLine {
     index: u64,
@@ -249,7 +249,7 @@ fn frame_value(line: &str, key: &str) -> u64 {
 
 fn frames(log: &str) -> Vec<FrameLine> {
     log.lines()
-        .filter(|line| line.starts_with("AETHER_COMPOSITOR_FRAME:"))
+        .filter(|line| line.starts_with("KUTTU_COMPOSITOR_FRAME:"))
         .map(|line| FrameLine {
             index: frame_value(line, "n="),
             damage_px: frame_value(line, "damage_px="),
@@ -372,7 +372,7 @@ fn close(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
 #[test]
 fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
     let runtime_dir = std::env::temp_dir().join(format!(
-        "aether-chrome-damage-{}",
+        "kuttu-chrome-damage-{}",
         std::process::id()
     ));
     let dump = runtime_dir.join("frame.ppm");
@@ -401,7 +401,7 @@ fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
         &wallpaper_surface,
         None,
         zwlr_layer_shell_v1::Layer::Background,
-        "aether-chrome-wallpaper".to_string(),
+        "kuttu-chrome-wallpaper".to_string(),
         &qh,
         (),
     );
@@ -460,7 +460,7 @@ fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-chrome-damage".to_string(),
+        "kuttu-chrome-damage".to_string(),
         &qh,
         (),
     );
@@ -509,7 +509,7 @@ fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
     );
     assert!(
         log.contains(
-            "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace=aether-chrome-damage placement=0,0"
+            "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace=kuttu-chrome-damage placement=0,0"
         ),
         "the layer surface's damage was never translated into output space:\n{log}"
     );
@@ -517,13 +517,13 @@ fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
     // 4. And the pixels are in the frame that was dumped for index 2.
     compositor.wait_for(
         "the dumped frame",
-        |log| log.contains("AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN:"),
+        |log| log.contains("KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN:"),
         Duration::from_secs(10),
     );
     let bytes = fs::read(&dump).expect("read the dumped frame");
-    // Keep the image for the D6 evidence (`AETHER_CHROME_DAMAGE_KEEP=<path>`),
+    // Keep the image for the D6 evidence (`KUTTU_CHROME_DAMAGE_KEEP=<path>`),
     // before the assertions: a failing run's image is the interesting one.
-    if let Some(path) = std::env::var_os("AETHER_CHROME_DAMAGE_KEEP") {
+    if let Some(path) = std::env::var_os("KUTTU_CHROME_DAMAGE_KEEP") {
         fs::copy(&dump, PathBuf::from(path)).expect("keep the dumped frame");
     }
     let (width, height, pixels) = parse_ppm(&bytes);
@@ -550,7 +550,7 @@ fn layer_damage_after_a_full_frame_reaches_the_next_frame() {
 
     let log = compositor.log();
     assert!(
-        log.contains("AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=aether-chrome-damage"),
+        log.contains("KUTTU_COMPOSITOR_SURFACE_ELEMENT: surface=kuttu-chrome-damage"),
         "the layer surface produced no render element:\n{log}"
     );
 

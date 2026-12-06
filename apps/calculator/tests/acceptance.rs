@@ -4,7 +4,7 @@
 //! associativity, unary signs, parentheses, percentages/modulo, powers,
 //! decimals, constants, functions and the documented error cases.
 
-use aether_calculator::{evaluate, format_number, EvalError};
+use kuttu_calculator::{evaluate, format_number, EvalError};
 
 const CASES: &[(&str, &str)] = &[
     ("1 + 1", "2"),

@@ -25,14 +25,14 @@ pub const MIN_ESP_BYTES: u64 = 64 * 1024 * 1024;
 /// Where the live image keeps the x86_64 systemd-boot binary.
 pub const SYSTEMD_BOOT_SOURCE: &str = "/usr/lib/systemd/boot/efi/systemd-bootx64.efi";
 /// Where the live image keeps the standalone x86_64 GRUB EFI binary (this is
-/// what `os-build/board/aetheros/post-image.sh` puts on the shipped ESP).
+/// what `os-build/board/kuttuos/post-image.sh` puts on the shipped ESP).
 pub const GRUB_EFI_SOURCE: &str = "/usr/lib/grub/x86_64-efi/grubx64.efi";
 /// GRUB path inside the ESP for the installed system.
-pub const GRUB_EFI_LOADER: &str = "\\EFI\\aether\\grubx64.efi";
+pub const GRUB_EFI_LOADER: &str = "\\EFI\\kuttu\\grubx64.efi";
 /// Boot manager path inside the ESP (registered in NVRAM).
 pub const SYSTEMD_BOOT_LOADER: &str = "\\EFI\\systemd\\systemd-bootx64.efi";
-/// Unified kernel image the AetherOS menu entry loads.
-pub const AETHER_UKI_PATH: &str = "\\EFI\\aether\\aetheros-linuxx64.efi";
+/// Unified kernel image the Kuttu-OS menu entry loads.
+pub const KUTTU_UKI_PATH: &str = "\\EFI\\kuttu\\kuttuos-linuxx64.efi";
 /// Windows Boot Manager path inside the ESP.
 pub const WINDOWS_EFI_PATH: &str = "\\EFI\\Microsoft\\Boot\\bootmgfw.efi";
 /// Filled in once the root filesystem exists (same pattern as the LUKS UUID).
@@ -124,10 +124,15 @@ impl NvramEntry {
         label.contains("windows")
     }
 
-    pub fn is_aetheros(&self) -> bool {
-        self.label.eq_ignore_ascii_case("aetheros")
-            || self.label.eq_ignore_ascii_case("aether os")
-            || self.label.eq_ignore_ascii_case("aether")
+    pub fn is_kuttuos(&self) -> bool {
+        // Accept the wordmark with or without its hyphen/space (`Kuttu-OS`,
+        // `Kuttu OS`, `KuttuOS`, `Kuttu`): the NVRAM label may be any of them
+        // depending on the installer version that wrote it.
+        let label = self
+            .label
+            .to_ascii_lowercase()
+            .replace([' ', '-', '_', '.'], "");
+        label == "kuttuos" || label == "kuttu"
     }
 }
 
@@ -139,8 +144,8 @@ pub struct Nvram {
 }
 
 impl Nvram {
-    pub fn aetheros_entries(&self) -> Vec<&NvramEntry> {
-        self.entries.iter().filter(|entry| entry.is_aetheros()).collect()
+    pub fn kuttuos_entries(&self) -> Vec<&NvramEntry> {
+        self.entries.iter().filter(|entry| entry.is_kuttuos()).collect()
     }
 
     pub fn windows_entry(&self) -> Option<&NvramEntry> {
@@ -243,7 +248,7 @@ impl Manager {
 pub struct BootOptions {
     pub default_entry: String,
     pub timeout_secs: u32,
-    /// Delete a stale `AetherOS` NVRAM entry with the same name first.
+    /// Delete a stale `Kuttu-OS` NVRAM entry with the same name first.
     pub replace_existing: bool,
     pub systemd_boot_source: String,
     pub grub_efi_source: String,
@@ -254,7 +259,7 @@ pub struct BootOptions {
 impl Default for BootOptions {
     fn default() -> Self {
         Self {
-            default_entry: "aetheros".into(),
+            default_entry: "kuttuos".into(),
             timeout_secs: 5,
             replace_existing: false,
             systemd_boot_source: SYSTEMD_BOOT_SOURCE.into(),
@@ -281,7 +286,7 @@ pub struct BootTarget {
     pub windows_boot_partition: Option<u32>,
     /// A 1 MiB `bios_grub` partition exists (needed for GRUB on GPT).
     pub bios_boot_partition: bool,
-    /// Partition AetherOS is installed to (root).
+    /// Partition Kuttu-OS is installed to (root).
     pub root_partition: Option<u32>,
     /// Files found on the mounted ESP (backslash paths). `None` means the ESP
     /// was not inspected, which is a warning, not a refusal.
@@ -316,7 +321,7 @@ pub struct BootPlan {
     /// NVRAM entries the plan deletes; must never contain a Windows entry.
     pub deleted_entries: Vec<String>,
     pub keeps_windows_entry: bool,
-    /// How Windows is reached from the AetherOS menu.
+    /// How Windows is reached from the Kuttu-OS menu.
     pub windows_chainload: Option<String>,
     pub warnings: Vec<String>,
     /// Always true: writes only happen from the live image.
@@ -429,7 +434,7 @@ pub enum BootError {
     NvramParse(String),
     #[error("Windows is installed but {path} is missing from the ESP; its menu entry would not boot")]
     WindowsEfiMissing { path: String },
-    #[error("an AetherOS boot entry already exists (Boot{number}); pass --replace to rewrite it")]
+    #[error("an Kuttu-OS boot entry already exists (Boot{number}); pass --replace to rewrite it")]
     AlreadyRegistered { number: String },
     #[error("refusing to delete boot entry {0}")]
     WindowsEntryWouldBeDeleted(String),
@@ -507,7 +512,7 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
     }
 
     let mut deleted_entries = Vec::new();
-    let existing = nvram.aetheros_entries();
+    let existing = nvram.kuttuos_entries();
     if !existing.is_empty() && !options.replace_existing {
         return Err(BootError::AlreadyRegistered {
             number: existing[0].number.clone(),
@@ -515,7 +520,7 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
     }
     if existing.len() > 1 {
         warnings.push(format!(
-            "{} stale AetherOS entries in the NVRAM; --replace removes all of them.",
+            "{} stale Kuttu-OS entries in the NVRAM; --replace removes all of them.",
             existing.len()
         ));
     }
@@ -525,7 +530,7 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
     let (loader_path, manager_dirs, manager_copy) = match options.manager {
         Manager::SystemdBoot => (
             SYSTEMD_BOOT_LOADER,
-            vec!["EFI/systemd", "EFI/aether", "loader/entries"],
+            vec!["EFI/systemd", "EFI/kuttu", "loader/entries"],
             Some((
                 options.systemd_boot_source.clone(),
                 format!("{esp_dir}/EFI/systemd/systemd-bootx64.efi"),
@@ -534,10 +539,10 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
         ),
         Manager::Grub => (
             GRUB_EFI_LOADER,
-            vec!["EFI/aether", "boot/grub"],
+            vec!["EFI/kuttu", "boot/grub"],
             Some((
                 options.grub_efi_source.clone(),
-                format!("{esp_dir}/EFI/aether/grubx64.efi"),
+                format!("{esp_dir}/EFI/kuttu/grubx64.efi"),
                 "Install the standalone GRUB EFI binary on the ESP",
             )),
         ),
@@ -576,7 +581,7 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
                 entry.number.clone(),
                 "--delete".to_string(),
             ],
-            "Remove the stale AetherOS entry before recreating it",
+            "Remove the stale Kuttu-OS entry before recreating it",
             true,
         ));
     }
@@ -589,17 +594,17 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
             "--part".to_string(),
             esp.partition.to_string(),
             "--label".to_string(),
-            "AetherOS".to_string(),
+            "Kuttu-OS".to_string(),
             "--loader".to_string(),
             loader_path.to_string(),
         ],
-        "Register AetherOS in the EFI NVRAM (appends to BootOrder, never rewrites it)",
+        "Register Kuttu-OS in the EFI NVRAM (appends to BootOrder, never rewrites it)",
         true,
     ));
     commands.push(CommandStep::new(
         "efibootmgr",
         Vec::new(),
-        "Read the entries back and confirm the AetherOS entry (Boot####) exists",
+        "Read the entries back and confirm the Kuttu-OS entry (Boot####) exists",
         false,
     ));
 
@@ -610,7 +615,7 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
     };
     let files = match options.manager {
         Manager::SystemdBoot => {
-            let mut entries = vec![BootEntry::aetheros("AetherOS")];
+            let mut entries = vec![BootEntry::kuttuos("Kuttu-OS")];
             if target.windows_present {
                 entries.push(BootEntry::windows("Windows Boot Manager"));
             }
@@ -633,13 +638,13 @@ pub fn plan_uefi(target: &BootTarget, options: &BootOptions) -> Result<BootPlan,
 
     if existing.iter().any(|entry| entry.device_path.is_empty()) {
         warnings.push(
-            "a stale AetherOS entry has no device path; it is removed before the new entry is created."
+            "a stale Kuttu-OS entry has no device path; it is removed before the new entry is created."
                 .into(),
         );
     }
     if nvram.windows_entry().is_none() && target.windows_present {
         warnings.push(
-            "no Windows Boot Manager entry in the NVRAM; Windows is only reachable from the AetherOS menu."
+            "no Windows Boot Manager entry in the NVRAM; Windows is only reachable from the Kuttu-OS menu."
                 .into(),
         );
     }
@@ -708,8 +713,8 @@ pub fn plan_legacy(target: &BootTarget, options: &BootOptions) -> Result<BootPla
     // A zero-byte marker so the live image can tell a generated menu from a
     // hand-edited one before grub-install runs again (INS-10 repair).
     files.push((
-        "grub/aether-menu.stamp".to_string(),
-        "generated by aether-installer (P8-T04)\n".to_string(),
+        "grub/kuttu-menu.stamp".to_string(),
+        "generated by kuttu-installer (P8-T04)\n".to_string(),
     ));
 
     let commands = vec![
@@ -761,20 +766,20 @@ pub fn plan_legacy(target: &BootTarget, options: &BootOptions) -> Result<BootPla
 impl BootTarget {
     /// Where the live image mounts the new root filesystem.
     pub fn root_mount(&self) -> String {
-        "/mnt/aether-root".to_string()
+        "/mnt/kuttu-root".to_string()
     }
 }
 
-/// Deterministic GRUB menu for a UEFI system: AetherOS boots the kernel from
+/// Deterministic GRUB menu for a UEFI system: Kuttu-OS boots the kernel from
 /// the root filesystem, Windows is chainloaded by its ESP path (no `os-prober`).
 ///
 /// The image ships `/boot/bzImage` plus a `PARTUUID` root (see
-/// `os-build/board/aetheros/post-image.sh`), so the same kernel path is used
+/// `os-build/board/kuttuos/post-image.sh`), so the same kernel path is used
 /// here; the PARTUUID is filled in once the filesystem exists.
 pub fn render_grub_efi_cfg(timeout_secs: u32, windows_chainload: Option<&str>) -> String {
     let mut out = format!(
         "set default=0\nset timeout={timeout_secs}\n\n\
-         menuentry 'AetherOS' {{\n  \
+         menuentry 'Kuttu-OS' {{\n  \
          linux /boot/bzImage root=PARTUUID={ROOT_PARTUUID_TOKEN} quiet loglevel=3\n}}\n"
     );
     if let Some(path) = windows_chainload {
@@ -797,9 +802,9 @@ pub fn render_grub_cfg(
     let mut out = format!(
         "set default=0\nset timeout={timeout_secs}\n\ninsmod part_{naming}\ninsmod ext2\n\
          set root=({naming}{root_partition})\n\n\
-         menuentry 'AetherOS' {{\n  set root=({naming}{root_partition})\n  \
-         linux /boot/vmlinuz-aetheros root=PARTUUID={ROOT_PARTUUID_TOKEN} quiet loglevel=3\n  \
-         initrd /boot/initramfs-aetheros.img\n}}\n"
+         menuentry 'Kuttu-OS' {{\n  set root=({naming}{root_partition})\n  \
+         linux /boot/vmlinuz-kuttuos root=PARTUUID={ROOT_PARTUUID_TOKEN} quiet loglevel=3\n  \
+         initrd /boot/initramfs-kuttuos.img\n}}\n"
     );
     if let Some(number) = windows_partition {
         out.push_str(&format!(
@@ -826,7 +831,7 @@ Boot2001* EFI USB Device\tRC
         EspTarget {
             partition: 1,
             device: "/dev/nvme0n1p1".into(),
-            mount: "/mnt/aether-esp".into(),
+            mount: "/mnt/kuttu-esp".into(),
             size_bytes: 512 * 1024 * 1024,
         }
     }
@@ -855,7 +860,7 @@ Boot2001* EFI USB Device\tRC
         assert_eq!(nvram.order, vec!["0001", "0000", "2001"]);
         assert_eq!(nvram.entries.len(), 3);
         assert_eq!(nvram.windows_entry().unwrap().number, "0000");
-        assert!(nvram.aetheros_entries().is_empty());
+        assert!(nvram.kuttuos_entries().is_empty());
     }
 
     #[test]
@@ -913,7 +918,7 @@ Boot2001* EFI USB Device\tRC
             .find(|(name, _)| name == "boot/grub/grub.cfg")
             .expect("grub.cfg on the ESP");
         assert_eq!(name, "boot/grub/grub.cfg");
-        assert!(cfg.contains("menuentry 'AetherOS'"));
+        assert!(cfg.contains("menuentry 'Kuttu-OS'"));
         assert!(cfg.contains("menuentry 'Windows Boot Manager'"));
         // Windows is chainloaded by ESP path on UEFI, not by boot sector.
         assert!(cfg.contains("chainloader \\EFI\\Microsoft\\Boot\\bootmgfw.efi"));
@@ -983,8 +988,8 @@ Boot2001* EFI USB Device\tRC
     }
 
     #[test]
-    fn stale_aetheros_entry_needs_an_explicit_replace() {
-        let stale = format!("{EFIBOOTMGR}Boot0002* AetherOS\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\aether\\aetheros-linuxx64.efi)\n");
+    fn stale_kuttuos_entry_needs_an_explicit_replace() {
+        let stale = format!("{EFIBOOTMGR}Boot0002* Kuttu-OS\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\kuttu\\kuttuos-linuxx64.efi)\n");
         let mut target = target();
         target.nvram = Some(parse_efibootmgr(&stale).unwrap());
         assert_eq!(
@@ -998,7 +1003,7 @@ Boot2001* EFI USB Device\tRC
             ..Default::default()
         };
         let plan = plan(&target, &options).unwrap();
-        assert_eq!(plan.deleted_entries, vec!["Boot0002 AetherOS"]);
+        assert_eq!(plan.deleted_entries, vec!["Boot0002 Kuttu-OS"]);
         let deletes: Vec<&CommandStep> = plan
             .commands
             .iter()
@@ -1108,7 +1113,7 @@ Boot2001* EFI USB Device\tRC
             .iter()
             .find(|(name, _)| name.ends_with("grub.cfg"))
             .expect("grub.cfg");
-        assert!(cfg.contains("menuentry 'AetherOS'"));
+        assert!(cfg.contains("menuentry 'Kuttu-OS'"));
         assert!(cfg.contains("menuentry 'Windows Boot Manager'"));
         assert!(cfg.contains("chainloader +1"));
         assert!(cfg.contains("set root=(msdos1)"));

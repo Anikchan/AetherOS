@@ -6,7 +6,7 @@
 
 use std::time::{Duration, Instant};
 
-use aether_shell::supervise::{
+use kuttu_shell::supervise::{
     disconnected, error_line, loss_of, panic_line, protocol_error, reconnect_line, HostLoss,
     Keepalive, KeepaliveClock, Reconnect, ReconnectPolicy, HOST_ERROR_MARKER, KEEPALIVE_INTERVAL,
     KEEPALIVE_LOG_INTERVAL,
@@ -126,7 +126,7 @@ fn keepalive_fires_after_the_interval_and_logs_at_most_once_a_minute() {
         clock.poll(base + KEEPALIVE_INTERVAL),
         Keepalive::Send {
             count: 1,
-            log: Some("AETHER_SHELL_KEEPALIVE: n=1".to_string())
+            log: Some("KUTTU_SHELL_KEEPALIVE: n=1".to_string())
         }
     );
 
@@ -154,7 +154,7 @@ fn keepalive_fires_after_the_interval_and_logs_at_most_once_a_minute() {
         clock.poll(base + KEEPALIVE_INTERVAL * 31),
         Keepalive::Send {
             count: 31,
-            log: Some("AETHER_SHELL_KEEPALIVE: n=31".to_string())
+            log: Some("KUTTU_SHELL_KEEPALIVE: n=31".to_string())
         }
     );
     assert_eq!(clock.sent(), 31);
@@ -188,7 +188,7 @@ fn the_markers_carry_the_bounded_attempt_and_the_reason() {
     );
     assert_eq!(
         line,
-        "AETHER_SHELL_RECONNECT: attempt=2 after_ms=600 \
+        "KUTTU_SHELL_RECONNECT: attempt=2 after_ms=600 \
          reason=disconnected: Wayland roundtrip failed: I/O error: Broken pipe"
     );
 

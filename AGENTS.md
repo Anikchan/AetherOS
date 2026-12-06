@@ -1,4 +1,4 @@
-# Project Instructions — AetherOS
+# Project Instructions — Kuttu-OS
 
 These instructions apply to every AI session working in this repository. They
 extend, and never override, the user-level instructions in
@@ -40,7 +40,7 @@ extend, and never override, the user-level instructions in
 9. **Parallel sessions**: never start or touch a task another session has
    marked In progress; never modify owner-created files (for example
    `docs/2026/11/17/branding/`) — record and leave them.
-10. **Naming**: code uses the `aether-` prefix (ADR-012). Docs keep their
+10. **Naming**: code uses the `kuttu-` prefix (ADR-012). Docs keep their
     historical `nexa-` mentions; fix them opportunistically in a docs pass
     only.
 

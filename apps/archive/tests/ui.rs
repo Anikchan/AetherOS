@@ -12,8 +12,8 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::ComponentHandle;
 
-use aether_archive::archive;
-use aether_archive::{ArchiveApp, ArchiveController};
+use kuttu_archive::archive;
+use kuttu_archive::{ArchiveApp, ArchiveController};
 
 fn temp_root() -> PathBuf {
     static TEST_COUNTER: std::sync::atomic::AtomicU64 =
@@ -23,7 +23,7 @@ fn temp_root() -> PathBuf {
         .unwrap()
         .as_nanos();
     let path = std::env::temp_dir().join(format!(
-        "aether-archive-ui-{}-{stamp}-{}",
+        "kuttu-archive-ui-{}-{stamp}-{}",
         std::process::id(),
         TEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));

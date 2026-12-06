@@ -1,6 +1,6 @@
 //! Layered configuration store (P7-T01, F4 sections 1–4, 6 and 11).
 //!
-//! Layers: `/usr/share/aether/defaults`, `/etc/aether`, `~/.config/aether`.
+//! Layers: `/usr/share/kuttu/defaults`, `/etc/kuttu`, `~/.config/kuttu`.
 //! Later layers win. An invalid layer is reported and skipped, so the last
 //! valid configuration stays active (CUS-AC-02).
 
@@ -43,12 +43,12 @@ impl Roots {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/home/user"));
         Self {
-            defaults: PathBuf::from("/usr/share/aether/defaults"),
-            system: PathBuf::from("/etc/aether"),
+            defaults: PathBuf::from("/usr/share/kuttu/defaults"),
+            system: PathBuf::from("/etc/kuttu"),
             user: std::env::var_os("XDG_CONFIG_HOME")
                 .map(PathBuf::from)
                 .unwrap_or_else(|| home.join(".config"))
-                .join("aether"),
+                .join("kuttu"),
         }
     }
 
@@ -500,7 +500,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-config-{tag}-{}-{}-{}",
+            "kuttu-config-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -610,7 +610,7 @@ mod tests {
     #[test]
     fn typed_parsing_handles_lists() {
         let spec = spec_for("dock.pinned").unwrap();
-        let value = parse_typed(spec, "org.aether.text, org.aether.files").unwrap();
+        let value = parse_typed(spec, "org.kuttu.text, org.kuttu.files").unwrap();
         assert_eq!(value.as_array().unwrap().len(), 2);
         let value = parse_typed(spec, "[\"a\", \"b\", \"c\"]").unwrap();
         assert_eq!(value.as_array().unwrap().len(), 3);

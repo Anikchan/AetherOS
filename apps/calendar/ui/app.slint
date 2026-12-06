@@ -1,4 +1,4 @@
-// AetherOS Calendar & Clock — month grid, day detail and the clock tab
+// Kuttu-OS Calendar & Clock — month grid, day detail and the clock tab
 // (P4-T16, DA-07).
 //
 // Presentation only: every rule (month grid, event store, clock maths,
@@ -7,7 +7,7 @@
 // 4 px grid through `Tokens.space()`.
 
 import {
-    Tokens, Icon, IconKind, GlassPanel, AetherButton, IconButton, ToggleSwitch,
+    Tokens, Icon, IconKind, GlassPanel, KuttuButton, IconButton, ToggleSwitch,
     SegmentedControl, Divider, SectionLabel, Pill,
 } from "../../../ui/design.slint";
 
@@ -215,7 +215,7 @@ export component CalendarApp inherits Window {
                             label: "Previous month";
                             clicked => { root.prev-month(); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "Today";
                             clicked => { root.today(); }
                         }
@@ -414,7 +414,7 @@ export component CalendarApp inherits Window {
                             horizontal-stretch: 1;
                         }
                     }
-                    AetherButton {
+                    KuttuButton {
                         text: "Add event";
                         primary: true;
                         clicked => { root.add-event(); }
@@ -452,7 +452,7 @@ export component CalendarApp inherits Window {
                         label: "Previous week";
                         clicked => { root.prev-week(); }
                     }
-                    AetherButton {
+                    KuttuButton {
                         text: "Today";
                         clicked => { root.today(); }
                     }
@@ -546,7 +546,7 @@ export component CalendarApp inherits Window {
                         horizontal-stretch: 1;
                         overflow: elide;
                     }
-                    AetherButton {
+                    KuttuButton {
                         text: "Dismiss";
                         clicked => { root.alarm-dismiss(); }
                     }
@@ -671,17 +671,17 @@ export component CalendarApp inherits Window {
                     HorizontalLayout {
                         alignment: center;
                         spacing: Tokens.space(2);
-                        AetherButton {
+                        KuttuButton {
                             text: root.stopwatch-running ? "Stop" : "Start";
                             primary: true;
                             clicked => { root.stopwatch-toggle(); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "Lap";
                             enabled: root.stopwatch-running;
                             clicked => { root.stopwatch-lap(); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "Reset";
                             clicked => { root.stopwatch-reset(); }
                         }
@@ -748,19 +748,19 @@ export component CalendarApp inherits Window {
                     Rectangle { vertical-stretch: 1; background: transparent; }
                     HorizontalLayout {
                         spacing: Tokens.space(2);
-                        AetherButton {
+                        KuttuButton {
                             text: root.timer-running ? "Pause" : "Start";
                             primary: true;
                             horizontal-stretch: 1;
                             clicked => { root.timer-toggle(); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "Reset";
                             horizontal-stretch: 1;
                             clicked => { root.timer-reset(); }
                         }
                     }
-                    AetherButton {
+                    KuttuButton {
                         text: "+5 min";
                         clicked => { root.timer-add(5); }
                     }
@@ -840,7 +840,7 @@ export component CalendarApp inherits Window {
                                 text <=> root.new-alarm-time;
                                 width: 120px;
                             }
-                            AetherButton {
+                            KuttuButton {
                                 text: "Add alarm";
                                 primary: true;
                                 clicked => { root.alarm-add(); }
@@ -870,7 +870,7 @@ export component CalendarApp inherits Window {
                         }
                         GridLayout {
                             spacing: 4px;
-                            for zone[idx] in root.zones : AetherButton {
+                            for zone[idx] in root.zones : KuttuButton {
                                 row: Math.floor(idx / 2);
                                 col: Math.mod(idx, 2);
                                 horizontal-stretch: 1;

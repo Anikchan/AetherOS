@@ -11,10 +11,10 @@
 //! shell side can be built and tested without a Wayland client library (the
 //! Linux image links `wayland-client`; the macOS dev host does not have
 //! `libwayland`). If a value here disagreed with the protocol, the compositor's
-//! `AETHER_COMPOSITOR_LAYER_SURFACE` / `LAYER_CONFIGURE` markers would not match
+//! `KUTTU_COMPOSITOR_LAYER_SURFACE` / `LAYER_CONFIGURE` markers would not match
 //! the plan and [`BindingReport`] would fail.
 //!
-//! `aether-shell --host-check <compositor.log>` prints the report for the
+//! `kuttu-shell --host-check <compositor.log>` prints the report for the
 //! on-device acceptance harness.
 
 #[cfg(test)]
@@ -187,11 +187,11 @@ pub struct SurfaceBinding {
     pub namespace: &'static str,
     /// Layer the plan asks for (`Top`, `Overlay`, ...).
     pub expected_layer: &'static str,
-    /// `AETHER_COMPOSITOR_LAYER_SURFACE` was seen for this namespace.
+    /// `KUTTU_COMPOSITOR_LAYER_SURFACE` was seen for this namespace.
     pub bound: bool,
     /// Layer the compositor reported, when it reported one.
     pub reported_layer: Option<String>,
-    /// `AETHER_COMPOSITOR_LAYER_CONFIGURE` size, when the compositor sent one.
+    /// `KUTTU_COMPOSITOR_LAYER_CONFIGURE` size, when the compositor sent one.
     pub configured_size: Option<(i32, i32)>,
     /// Size the plan expects on the reported output.
     pub expected_size: (i32, i32),
@@ -217,7 +217,7 @@ impl SurfaceBinding {
                 return None;
             }
             return Some(format!(
-                "{} was never created (no AETHER_COMPOSITOR_LAYER_SURFACE for namespace={})",
+                "{} was never created (no KUTTU_COMPOSITOR_LAYER_SURFACE for namespace={})",
                 self.name, self.namespace
             ));
         }
@@ -231,7 +231,7 @@ impl SurfaceBinding {
         }
         match self.configured_size {
             None => Some(format!(
-                "{} bound but was never configured (no AETHER_COMPOSITOR_LAYER_CONFIGURE)",
+                "{} bound but was never configured (no KUTTU_COMPOSITOR_LAYER_CONFIGURE)",
                 self.name
             )),
             Some(size) if size != self.expected_size => Some(format!(
@@ -262,7 +262,7 @@ impl BindingReport {
     pub fn scan(log: &str) -> BindingReport {
         let mut output: Option<OutputInfo> = None;
         for line in log.lines() {
-            if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_OUTPUT: ") {
+            if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_OUTPUT: ") {
                 // `name=… mode=WxH scale=S logical=WxH position=x,y`
                 let name = field(rest, "name").unwrap_or_default();
                 let logical = field(rest, "logical")
@@ -290,13 +290,13 @@ impl BindingReport {
                 let mut reported_layer = None;
                 let mut configured_size = None;
                 for line in log.lines() {
-                    if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_LAYER_SURFACE: ") {
+                    if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_LAYER_SURFACE: ") {
                         if field(rest, "namespace") == Some(request.namespace) {
                             bound = true;
                             reported_layer = field(rest, "layer").map(str::to_string);
                         }
                     } else if let Some(rest) =
-                        line.strip_prefix("AETHER_COMPOSITOR_LAYER_CONFIGURE: ")
+                        line.strip_prefix("KUTTU_COMPOSITOR_LAYER_CONFIGURE: ")
                     {
                         if field(rest, "namespace") == Some(request.namespace) {
                             if let Some(size) = field(rest, "size").and_then(parse_dimensions) {
@@ -332,7 +332,7 @@ impl BindingReport {
         let mut problems = Vec::new();
         match &self.output {
             None => problems
-                .push("no AETHER_COMPOSITOR_OUTPUT marker: is this a compositor log?".to_string()),
+                .push("no KUTTU_COMPOSITOR_OUTPUT marker: is this a compositor log?".to_string()),
             Some(output) => {
                 if output.logical_size.0 <= 0 || output.logical_size.1 <= 0 {
                     problems.push(format!("output {} reports no logical size", output.name));
@@ -371,12 +371,12 @@ impl BindingReport {
         }
         let problems = self.problems();
         if problems.is_empty() {
-            out.push_str("AETHER_SHELL_LAYER_HOST_OK\n");
+            out.push_str("KUTTU_SHELL_LAYER_HOST_OK\n");
         } else {
             for problem in &problems {
-                out.push_str(&format!("AETHER_SHELL_LAYER_HOST_PROBLEM: {problem}\n"));
+                out.push_str(&format!("KUTTU_SHELL_LAYER_HOST_PROBLEM: {problem}\n"));
             }
-            out.push_str("AETHER_SHELL_LAYER_HOST_FAILED\n");
+            out.push_str("KUTTU_SHELL_LAYER_HOST_FAILED\n");
         }
         out
     }
@@ -408,7 +408,7 @@ mod tests {
     use super::*;
 
     fn output_line() -> &'static str {
-        "AETHER_COMPOSITOR_OUTPUT: name=aether-headless-0 mode=1920x1080 scale=1 logical=1920x1080 position=0,0"
+        "KUTTU_COMPOSITOR_OUTPUT: name=kuttu-headless-0 mode=1920x1080 scale=1 logical=1920x1080 position=0,0"
     }
 
     fn complete_log() -> String {
@@ -416,12 +416,12 @@ mod tests {
         log.push('\n');
         for request in plan() {
             log.push_str(&format!(
-                "AETHER_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=aether-headless-0 scale=1\n",
+                "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=kuttu-headless-0 scale=1\n",
                 request.namespace, request.layer_name
             ));
             let size = request.negotiate((1920, 1080));
             log.push_str(&format!(
-                "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
+                "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
                 request.namespace, size.0, size.1
             ));
         }
@@ -437,7 +437,7 @@ mod tests {
             .iter()
             .find(|request| request.name == "menubar")
             .unwrap();
-        assert_eq!(menubar.namespace, "aether-shell-menubar");
+        assert_eq!(menubar.namespace, "kuttu-shell-menubar");
         assert_eq!(menubar.layer, 2, "Top is 2 in zwlr_layer_shell_v1");
         assert_eq!(menubar.layer_name, "Top");
         assert_eq!(
@@ -526,7 +526,7 @@ mod tests {
         let summary = report.summary();
         assert!(summary.contains("LAYER_SURFACE name=menubar"));
         assert!(summary.contains("configured=1920x28 expected=1920x28 ok=true"));
-        assert!(summary.ends_with("AETHER_SHELL_LAYER_HOST_OK\n"));
+        assert!(summary.ends_with("KUTTU_SHELL_LAYER_HOST_OK\n"));
     }
 
     #[test]
@@ -536,13 +536,13 @@ mod tests {
         log = log
             .lines()
             .filter(|line| {
-                !(line.contains("namespace=aether-shell-dock") && line.contains("CONFIGURE"))
+                !(line.contains("namespace=kuttu-shell-dock") && line.contains("CONFIGURE"))
             })
             .collect::<Vec<_>>()
             .join("\n");
         log = log.replace(
-            "namespace=aether-shell-menubar size=1920x28",
-            "namespace=aether-shell-menubar size=1920x12",
+            "namespace=kuttu-shell-menubar size=1920x28",
+            "namespace=kuttu-shell-menubar size=1920x12",
         );
 
         let report = BindingReport::scan(&log);
@@ -560,13 +560,13 @@ mod tests {
                 .any(|problem| problem.contains("menubar configured at 1920x12")),
             "{problems:?}"
         );
-        assert!(report.summary().contains("AETHER_SHELL_LAYER_HOST_FAILED"));
+        assert!(report.summary().contains("KUTTU_SHELL_LAYER_HOST_FAILED"));
     }
 
     #[test]
     fn an_unbound_surface_and_a_missing_output_are_reported() {
         let log = complete_log().replace(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-launcher layer=Overlay output=aether-headless-0 scale=1\n",
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=kuttu-shell-launcher layer=Overlay output=kuttu-headless-0 scale=1\n",
             "",
         );
         let report = BindingReport::scan(&log);
@@ -583,14 +583,14 @@ mod tests {
         assert!(empty
             .problems()
             .iter()
-            .any(|problem| problem.contains("no AETHER_COMPOSITOR_OUTPUT marker")));
+            .any(|problem| problem.contains("no KUTTU_COMPOSITOR_OUTPUT marker")));
     }
 
     #[test]
     fn a_wrong_layer_is_reported() {
         let log = complete_log().replace(
-            "namespace=aether-shell-launcher layer=Overlay",
-            "namespace=aether-shell-launcher layer=Top",
+            "namespace=kuttu-shell-launcher layer=Overlay",
+            "namespace=kuttu-shell-launcher layer=Top",
         );
         let report = BindingReport::scan(&log);
         assert!(!report.is_complete());

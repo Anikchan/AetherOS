@@ -24,7 +24,7 @@
 #
 # Options: --manifest FILE, --strict, --paths DIR..., --also TOOL..., --quiet
 #
-# Default paths are the things that actually run on an AetherOS box: the rootfs
+# Default paths are the things that actually run on an Kuttu-OS box: the rootfs
 # overlay.  Host-side harness scripts (os-build/test/boot-test.sh and friends)
 # legitimately use host tools, so they are opt-in via --paths.
 #
@@ -277,7 +277,7 @@ if [ -z "$TOOLS" ]; then
     exit 3
 fi
 
-[ -n "$PATHS" ] || PATHS="$ROOT_DIR/os-build/board/aetheros/overlay"
+[ -n "$PATHS" ] || PATHS="$ROOT_DIR/os-build/board/kuttuos/overlay"
 
 run_scan "$PATHS" "$TOOLS"
 exit $?

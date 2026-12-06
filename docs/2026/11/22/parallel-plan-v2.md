@@ -1,4 +1,4 @@
-# 4-Session Parallel Development Plan v2 — AetherOS (dependency-sliced)
+# 4-Session Parallel Development Plan v2 — Kuttu-OS (dependency-sliced)
 
 - Date: 2026-11-22
 - Owner: Anik
@@ -35,14 +35,14 @@
 
 ### Task sequence (sequential within S1)
 1. **P1-T05 UEFI debug (investigation, not a retry):** root cause of "BdsDxe: failed to load Boot0001 … Not Found" / no serial output. Steps:
-   - Inspect the GRUB2 EFI ESP from the latest build artifact (`aetheros-images.zip`).
+   - Inspect the GRUB2 EFI ESP from the latest build artifact (`kuttuos-images.zip`).
    - Boot the built image on the Dell's real UEFI firmware (USB or QEMU-on-Dell) and capture serial output.
    - Compare OVMF vs. real firmware behavior; adjust `post-image.sh` (GRUB2 EFI config/console) or the workflow's OVMF invocation.
    - If it works on real hardware, record as "verified on real hardware; QEMU/OVMF limitation noted" and unblock M1.
 2. **P1-T08 D6 boot-speed log:** write available numbers (image 15 MB; direct 23–24 s, BIOS 27 s, TCG; UEFI n/a) — **Done 2026-11-23**.
 3. **M1 closure:** mark P1 Done once UEFI passes (or document the QEMU-only limitation with owner acceptance).
 4. **P2-T01 Firmware list:** fill `p2-t01-firmware-list-template.md` from S2's coverage report; update defconfig firmware subset.
-5. **P2-T02 Graphics:** Mesa + Vulkan (ANV, RADV) in defconfig; KMS on Intel/AMD. Merge `aetheros-p2-additions.defconfig` graphics block.
+5. **P2-T02 Graphics:** Mesa + Vulkan (ANV, RADV) in defconfig; KMS on Intel/AMD. Merge `kuttuos-p2-additions.defconfig` graphics block.
 6. **P2-T03 Wi-Fi/Bluetooth:** connect, pair, reconnect after sleep.
 7. **P2-T04 Audio (PipeWire):** output, input, HDMI audio.
 8. **P2-T05 Input:** touchpad, keyboard backlight, brightness keys.
@@ -103,7 +103,7 @@ Shell block:
 9. **P4-T09** Overview (all windows and workspaces).
 
 Default apps + browser block (after shell):
-10. **P4-T10** Text app (AetherPad).
+10. **P4-T10** Text app (KuttuPad).
 11. **P4-T11** Calculator.
 12. **P4-T12** Images.
 13. **P4-T13** Documents / PDF viewer.
@@ -138,7 +138,7 @@ Process management block:
 8. **P5-T08** 50-app benchmark + 72-hour soak harness.
 
 Battery management block:
-9. **P5-T09** `aether-powerd` policy engine (UPower, power-profiles-daemon).
+9. **P5-T09** `kuttu-powerd` policy engine (UPower, power-profiles-daemon).
 10. **P5-T10** Runtime power management tuner.
 11. **P5-T11** Battery telemetry + time-remaining estimate.
 12. **P5-T12** Charge limit control.
@@ -172,7 +172,7 @@ Optional packs / AI / installer / updates (after M5):
 
 Documentation & design (continuous, interleaved):
 34. Design doc review (internal-architecture, power-management, process-manager, ui-design).
-35. Feature doc updates, README status, opportunistic `nexa-` → `aether-` pass.
+35. Feature doc updates, README status, opportunistic `nexa-` → `kuttu-` pass.
 36. D6 results logs as tasks complete.
 
 ### Soft blocks
@@ -210,7 +210,7 @@ budgets, Makefile, scripts.
 - **S3:** P4 shell surfaces + default apps implemented headlessly; next is on-device
   acceptance once S2's layer-shell host (P3-T02) lands.
 - **Territory note (2026-11-23):** S3 also owns the new top-level `ui/` crate
-  (`aether-ui`: design tokens, widget kit, icons, headless renderer) so the
+  (`kuttu-ui`: design tokens, widget kit, icons, headless renderer) so the
   shell and every app share one visual language.
 - **S4:** Start P5-T01 (app identity + cgroup scope) and the docs/design pass.
 

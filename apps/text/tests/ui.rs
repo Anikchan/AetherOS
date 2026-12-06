@@ -1,4 +1,4 @@
-//! Headless interaction test for AetherPad (P4-T10).
+//! Headless interaction test for KuttuPad (P4-T10).
 //!
 //! Drives the real Slint tree: typing into the model, then clicking the
 //! toolbar and the find toggle. Asserts both the Rust-side document state and
@@ -12,11 +12,11 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::ComponentHandle;
 
-use aether_text::{TextApp, TextController};
+use kuttu_text::{TextApp, TextController};
 
 fn temp_root(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-text-ui-{tag}-{}-{}",
+        "kuttu-text-ui-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -44,7 +44,7 @@ async fn click(ui: &TextApp, label: &str) {
 }
 
 #[test]
-fn aetherpad_toolbar_drives_the_document_model() {
+fn kuttupad_toolbar_drives_the_document_model() {
     i_slint_backend_testing::init_integration_test_with_system_time();
     slint::spawn_local(async move {
         let root = temp_root("toolbar");

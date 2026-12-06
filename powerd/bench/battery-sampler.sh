@@ -16,7 +16,7 @@ OUT="$OUT_DIR/p5-t14-${LABEL,,}.csv"
 
 mkdir -p "$OUT_DIR"
 echo "battery sampler: label=$LABEL hours=$HOURS interval=${INTERVAL}s"
-aether-battery-sampler \
+kuttu-battery-sampler \
   --label "$LABEL" \
   --hours "$HOURS" \
   --interval "$INTERVAL" \

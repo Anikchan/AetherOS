@@ -1,6 +1,6 @@
 # F1 — Desktop Shell
 
-Owner component: `aether-shell` (menu bar, dock, launcher, control center, notifications, lock screen, file manager, overview) on top of `aether-compositor`.
+Owner component: `kuttu-shell` (menu bar, dock, launcher, control center, notifications, lock screen, file manager, overview) on top of `kuttu-compositor`.
 
 Priority key: MVP (needed for the first daily-driver build), v1 (needed for release), Later (after release).
 
@@ -57,13 +57,13 @@ Priority key: MVP (needed for the first daily-driver build), v1 (needed for rele
 | SHL-AC-01 | Menu bar shows the active app menu and updates within 100 ms of focus change | Implemented, headless-verified (2026-11-23) — menus are property-driven; the 100 ms figure needs compositor focus events (P3-T02) |
 | SHL-AC-02 | Dock shows running indicators; a closed app's indicator disappears within 1 s | Implemented, headless-verified — indicator is bound to `App.running`; live timing needs the session |
 | SHL-AC-03 | Launcher opens by keyboard shortcut within 200 ms and finds apps by partial name | Implemented, headless-verified — Super+Space opens it, ranking is a pure function (no I/O) and partial names rank above substrings |
-| SHL-AC-04 | Control center changes Wi-Fi, Bluetooth, volume, and brightness | Implemented, headless-verified with mock services — nmcli/bluetoothctl/wpctl/brightnessctl adapters exist; 2026-11-27 adds the Full/Reduced/Minimal effects-tier switch (persisted, published to the compositor, verified by `aether-shell --effects-check`); on-device confirmation pending |
+| SHL-AC-04 | Control center changes Wi-Fi, Bluetooth, volume, and brightness | Implemented, headless-verified with mock services — nmcli/bluetoothctl/wpctl/brightnessctl adapters exist; 2026-11-27 adds the Full/Reduced/Minimal effects-tier switch (persisted, published to the compositor, verified by `kuttu-shell --effects-check`); on-device confirmation pending |
 | SHL-AC-05 | Focus mode hides notifications during the scheduled time and shows them after | Implemented, headless-verified — the daily window comes from `notifications.toml` (`focus-start`/`focus-end`, overnight supported), manual Focus runs two hours, the minute tick expires it and refreshes cards and badge; the settings pane edits the keys |
 | SHL-AC-06 | Snap to halves and quarters works with a mouse drag and a keyboard shortcut | Not tested — compositor work (P3-T04) |
-| SHL-AC-07 | Glass tiers switch without restart; Minimal tier used when reduce transparency is on | Implemented, headless-verified (2026-11-27) — the control centre's Full/Reduced/Minimal switch writes `theme.effects-tier` through aether-config, every panel re-renders at the resolved tier, and `theme.reduce-transparency` forces Minimal (D1 §9). The running compositor reads `AETHER_COMPOSITOR_EFFECT_TIER` at startup, so a tier change applies to the next compositor start; `aether-shell --effects-check` reads the compositor's own markers and reports the mismatch instead of claiming a live switch. Live full→reduced switch on the Dell is the remaining on-device step |
-| SHL-AC-08 | Lock screen rejects a wrong password and accepts the right one | Implemented, headless-verified (2026-11-26) — the screen is modal (scrim, Escape and shortcuts cannot dismiss it), five wrong attempts rate-limit the surface, and authentication goes through an `Authenticator` backend: greetd + PAM for login, `libpam` (`aether-lock` service) for the in-session lock, with the salted-digest prototype as the development fallback. PAM FFI is type-checked (`cargo check --features pam`); on-device PAM confirmation pending the image build |
+| SHL-AC-07 | Glass tiers switch without restart; Minimal tier used when reduce transparency is on | Implemented, headless-verified (2026-11-27) — the control centre's Full/Reduced/Minimal switch writes `theme.effects-tier` through kuttu-config, every panel re-renders at the resolved tier, and `theme.reduce-transparency` forces Minimal (D1 §9). The running compositor reads `KUTTU_COMPOSITOR_EFFECT_TIER` at startup, so a tier change applies to the next compositor start; `kuttu-shell --effects-check` reads the compositor's own markers and reports the mismatch instead of claiming a live switch. Live full→reduced switch on the Dell is the remaining on-device step |
+| SHL-AC-08 | Lock screen rejects a wrong password and accepts the right one | Implemented, headless-verified (2026-11-26) — the screen is modal (scrim, Escape and shortcuts cannot dismiss it), five wrong attempts rate-limit the surface, and authentication goes through an `Authenticator` backend: greetd + PAM for login, `libpam` (`kuttu-lock` service) for the in-session lock, with the salted-digest prototype as the development fallback. PAM FFI is type-checked (`cargo check --features pam`); on-device PAM confirmation pending the image build |
 | SHL-AC-09 | Every settings category opens and every change is written to the config file | Implemented, headless-verified — categories switch the page (clicked in the test), rows are generated from the F4 schema, each shows file+key, and writes are atomic and read back from disk |
-| SHL-AC-10 | Two monitors with different scales work without restart | Partially verified (headless, 2026-11-26) — the compositor's `p3_t02_headless` test asserts two outputs at 1× and 1.5× including the logical layout, and the shell verifies the configure size per output with `aether-shell --host-check` (menubar 1920×28 on a 1.5×/1920-logical panel). Live re-scale on a real second monitor pending the on-device run |
+| SHL-AC-10 | Two monitors with different scales work without restart | Partially verified (headless, 2026-11-26) — the compositor's `p3_t02_headless` test asserts two outputs at 1× and 1.5× including the logical layout, and the shell verifies the configure size per output with `kuttu-shell --host-check` (menubar 1920×28 on a 1.5×/1920-logical panel). Live re-scale on a real second monitor pending the on-device run |
 | SHL-AC-11 | Screen reader announces menu bar items and launcher results | Partially verified — every interactive element sets an accessible role/label (asserted by the headless tests); AT-SPI session pending |
 | SHL-AC-12 | Reduce motion, reduce transparency and text scale apply to every shell surface; every shell surface is reachable by keyboard and the focus indicator is always visible | Implemented, headless-verified (2026-11-27) — `theme.reduce-motion` collapses slides to a 120 ms fade, `theme.reduce-transparency` forces Minimal (SHL-AC-07) and `theme.text-scale` (100–200 %) scales the font tokens, menu bar and row heights; Tab/Shift+Tab reach the menu bar, dock, launcher, control centre and notifications with a 2 px accent ring. On-device visual confirmation and AT-SPI announcement pending |
 
@@ -102,7 +102,7 @@ Status values: Not tested, Pass (date and evidence), Fail (ticket ID).
 
 Two surfaces share one protocol implementation:
 
-- **Login (before a session exists).** `aether-greeter` runs as the unprivileged
+- **Login (before a session exists).** `kuttu-greeter` runs as the unprivileged
   `greeter` user under greetd. It speaks the documented greetd IPC protocol
   (`shell/src/greetd.rs`: native-endian `u32` length prefix + JSON, requests
   `create_session` / `post_auth_message_response` / `start_session` /
@@ -116,28 +116,28 @@ Two surfaces share one protocol implementation:
   password response and start-session.
 - **Lock (inside a running session).** There is no greetd to ask, so the lock
   screen uses the `Authenticator` trait (`shell/src/auth.rs`). With
-  `--features pam` the shell authenticates against the `/etc/pam.d/aether-lock`
+  `--features pam` the shell authenticates against the `/etc/pam.d/kuttu-lock`
   service through a small `libpam` binding (`pam_start` / `pam_authenticate` /
   `pam_acct_mgmt` / `pam_end`, plus one conversation callback) — but that
   feature is opt-in and the image does not pass it (2026-11-29: `post-build.sh`
-  builds `cargo build --release -p aether-shell`), so the image currently runs
+  builds `cargo build --release -p kuttu-shell`), so the image currently runs
   the prototype (§18). Only `PAM_SUCCESS` unlocks; `auth_error`, `maxtries`
   and account states show a specific message; service errors show "unavailable"
   and do not count as a wrong password. The FFI compiles only with the feature,
   so the macOS development host and default CI builds use the salted-digest
-  prototype (the demo account `aether`/`aether`).
+  prototype (the demo account `kuttu`/`kuttu`).
 
 Deployment files live in `shell/greetd/`:
 
 | File | Installed as | Purpose |
 | --- | --- | --- |
-| `greetd-config.toml` | `/etc/greetd/config.toml` | terminal VT and `default_session` = `aether-greeter` |
-| `greeter.toml` | `/etc/aether/greetd/greeter.toml` | pre-filled user, attempt budget, session command and environment |
-| `aether-lock.pam` | `/etc/pam.d/aether-lock` | auth/account only, no session or password change |
+| `greetd-config.toml` | `/etc/greetd/config.toml` | terminal VT and `default_session` = `kuttu-greeter` |
+| `greeter.toml` | `/etc/kuttu/greetd/greeter.toml` | pre-filled user, attempt budget, session command and environment |
+| `kuttu-lock.pam` | `/etc/pam.d/kuttu-lock` | auth/account only, no session or password change |
 
 Behaviour and evidence:
 
-- `aether-greeter --status` reports the socket, session command and whether the
+- `kuttu-greeter --status` reports the socket, session command and whether the
   build links PAM; `--render <dir>` writes `greeter-login.png` and
   `greeter-denied.png`; `--stdin` logs in on a terminal (usable in the QEMU
   image before the layer-shell host lands).
@@ -163,14 +163,14 @@ overview and lock) are described once, in `shell/src/layers.rs`.
 - `negotiate()` mirrors the compositor's size rules, so the shell draws a
   surface at the size it will be configured to.
 - `BindingReport::scan()` reads the compositor's markers
-  (`AETHER_COMPOSITOR_OUTPUT`, `..._LAYER_SURFACE`, `..._LAYER_CONFIGURE`) and
+  (`KUTTU_COMPOSITOR_OUTPUT`, `..._LAYER_SURFACE`, `..._LAYER_CONFIGURE`) and
   fails when a surface never bound, bound without a configure, moved layer or
   was configured at a different size.
 
 ```sh
-aether-shell --host-plan                      # requests the host sends
-aether-shell --host-check /tmp/compositor.log # exit 0 only when all bind+configure
-cargo test -p aether-shell --test layer_host  # 6 tests, drives the real binary
+kuttu-shell --host-plan                      # requests the host sends
+kuttu-shell --host-check /tmp/compositor.log # exit 0 only when all bind+configure
+cargo test -p kuttu-shell --test layer_host  # 6 tests, drives the real binary
 ```
 
 ### 9.1 Nine surfaces, three of them lazy (2026-11-29)
@@ -181,15 +181,15 @@ output (`keyboard` is the `zwlr_layer_surface_v1.keyboard_interactivity` value:
 
 | # | name | namespace | layer | anchors | size (logical) | zone | margin top | keyboard | created |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | background | `aether-shell-background` | Background (0) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | none | boot |
-| 2 | menubar | `aether-shell-menubar` | Top (2) | top+left+right (13) | 0×28 | 28 | — | none | boot |
-| 3 | dock | `aether-shell-dock` | Top (2) | bottom (2) | 720×64 | 0 | — | none | boot |
-| 4 | launcher | `aether-shell-launcher` | Overlay (3) | none (0) | 640×420 | 0 | — | exclusive | boot |
-| 5 | notifications | `aether-shell-notifications` | Top (2) | top+bottom+right (11) | 360×0 → 1052 | 0 | 28 | on_demand | boot |
-| 6 | control-center | `aether-shell-control-center` | Top (2) | top+bottom+right (11) | 340×0 → 1052 | 0 | 28 | on_demand | boot |
-| 7 | settings | `aether-shell-settings` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
-| 8 | overview | `aether-shell-overview` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
-| 9 | lock | `aether-shell-lock` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
+| 1 | background | `kuttu-shell-background` | Background (0) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | none | boot |
+| 2 | menubar | `kuttu-shell-menubar` | Top (2) | top+left+right (13) | 0×28 | 28 | — | none | boot |
+| 3 | dock | `kuttu-shell-dock` | Top (2) | bottom (2) | 720×64 | 0 | — | none | boot |
+| 4 | launcher | `kuttu-shell-launcher` | Overlay (3) | none (0) | 640×420 | 0 | — | exclusive | boot |
+| 5 | notifications | `kuttu-shell-notifications` | Top (2) | top+bottom+right (11) | 360×0 → 1052 | 0 | 28 | on_demand | boot |
+| 6 | control-center | `kuttu-shell-control-center` | Top (2) | top+bottom+right (11) | 340×0 → 1052 | 0 | 28 | on_demand | boot |
+| 7 | settings | `kuttu-shell-settings` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
+| 8 | overview | `kuttu-shell-overview` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
+| 9 | lock | `kuttu-shell-lock` | Overlay (3) | all four (15) | 0×0 → fills 1920×1080 | −1 | — | exclusive | **lazy** |
 
 - **Background.** A full-output `Background`-layer surface so the first boot
   shows the design wallpaper instead of the compositor's clear colour;
@@ -208,12 +208,12 @@ The two commands are the acceptance contract:
 
 - `--host-plan` always lists **all nine** `LAYER_REQUEST` lines
   (`name namespace layer anchors size exclusive_zone keyboard`) and ends with
-  `AETHER_SHELL_LAYER_PLAN_OK`.
+  `KUTTU_SHELL_LAYER_PLAN_OK`.
 - `--host-check <log|->` scans a compositor log and prints one
   `LAYER_SURFACE name=… namespace=… bound=… lazy=… configured=… expected=WxH ok=…`
-  line per planned surface, then `AETHER_SHELL_LAYER_HOST_OK` (exit 0) or
-  `AETHER_SHELL_LAYER_HOST_PROBLEM: …` lines and
-  `AETHER_SHELL_LAYER_HOST_FAILED` (exit 1). An unbound *lazy* surface is
+  line per planned surface, then `KUTTU_SHELL_LAYER_HOST_OK` (exit 0) or
+  `KUTTU_SHELL_LAYER_HOST_PROBLEM: …` lines and
+  `KUTTU_SHELL_LAYER_HOST_FAILED` (exit 1). An unbound *lazy* surface is
   `ok=true` (expected later); an unbound eager surface, a missing configure, a
   different layer or a different size is a failure.
 
@@ -221,16 +221,16 @@ Connect-side markers on a fresh session (`--connect`), six created of nine
 planned:
 
 ```
-AETHER_SHELL_LAYER_PLANNED: name=background … layer=Background lazy=false created=true
-AETHER_SHELL_LAYER_PLANNED: name=settings … layer=Overlay lazy=true created=false
-AETHER_SHELL_LAYER_HOST_READY: planned=9 created=6 configured=6 mapped=3 painted=3
+KUTTU_SHELL_LAYER_PLANNED: name=background … layer=Background lazy=false created=true
+KUTTU_SHELL_LAYER_PLANNED: name=settings … layer=Overlay lazy=true created=false
+KUTTU_SHELL_LAYER_HOST_READY: planned=9 created=6 configured=6 mapped=3 painted=3
 ```
 
 with `--act settings` (or `overview`/`lock`) the same run reports
-`planned=9 created=7` and a `AETHER_SHELL_LAYER_PAINT: name=settings
+`planned=9 created=7` and a `KUTTU_SHELL_LAYER_PAINT: name=settings
 mapped=true buffer=1920x1080` line. The compositor answers with
-`AETHER_COMPOSITOR_LAYER_SURFACE: namespace=… layer=…` and
-`AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=… size=…` for every bound
+`KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=… layer=…` and
+`KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace=… size=…` for every bound
 surface, which is exactly what `--host-check` consumes.
 
 Status: verified on the development host (headless compositor, 2026-11-27/28)
@@ -238,18 +238,18 @@ Status: verified on the development host (headless compositor, 2026-11-27/28)
 deployment round's compositor log exits 0:
 
 ```
-$ aether-shell --host-check docs/2026/11/28/results/deploy-20261128T172608Z/compositor-live.log
+$ kuttu-shell --host-check docs/2026/11/28/results/deploy-20261128T172608Z/compositor-live.log
 LAYER_HOST output=eDP-1 logical=1920x1080
-LAYER_SURFACE name=background namespace=aether-shell-background bound=true lazy=false configured=1920x1080 expected=1920x1080 ok=true
-LAYER_SURFACE name=menubar namespace=aether-shell-menubar bound=true lazy=false configured=1920x28 expected=1920x28 ok=true
-LAYER_SURFACE name=dock namespace=aether-shell-dock bound=true lazy=false configured=720x64 expected=720x64 ok=true
-LAYER_SURFACE name=launcher namespace=aether-shell-launcher bound=true lazy=false configured=640x420 expected=640x420 ok=true
-LAYER_SURFACE name=notifications namespace=aether-shell-notifications bound=true lazy=false configured=360x1052 expected=360x1052 ok=true
-LAYER_SURFACE name=control-center namespace=aether-shell-control-center bound=true lazy=false configured=340x1052 expected=340x1052 ok=true
-LAYER_SURFACE name=settings namespace=aether-shell-settings bound=false lazy=true configured=none expected=1920x1080 ok=true
-LAYER_SURFACE name=overview namespace=aether-shell-overview bound=false lazy=true configured=none expected=1920x1080 ok=true
-LAYER_SURFACE name=lock namespace=aether-shell-lock bound=false lazy=true configured=none expected=1920x1080 ok=true
-AETHER_SHELL_LAYER_HOST_OK
+LAYER_SURFACE name=background namespace=kuttu-shell-background bound=true lazy=false configured=1920x1080 expected=1920x1080 ok=true
+LAYER_SURFACE name=menubar namespace=kuttu-shell-menubar bound=true lazy=false configured=1920x28 expected=1920x28 ok=true
+LAYER_SURFACE name=dock namespace=kuttu-shell-dock bound=true lazy=false configured=720x64 expected=720x64 ok=true
+LAYER_SURFACE name=launcher namespace=kuttu-shell-launcher bound=true lazy=false configured=640x420 expected=640x420 ok=true
+LAYER_SURFACE name=notifications namespace=kuttu-shell-notifications bound=true lazy=false configured=360x1052 expected=360x1052 ok=true
+LAYER_SURFACE name=control-center namespace=kuttu-shell-control-center bound=true lazy=false configured=340x1052 expected=340x1052 ok=true
+LAYER_SURFACE name=settings namespace=kuttu-shell-settings bound=false lazy=true configured=none expected=1920x1080 ok=true
+LAYER_SURFACE name=overview namespace=kuttu-shell-overview bound=false lazy=true configured=none expected=1920x1080 ok=true
+LAYER_SURFACE name=lock namespace=kuttu-shell-lock bound=false lazy=true configured=none expected=1920x1080 ok=true
+KUTTU_SHELL_LAYER_HOST_OK
 ```
 
 Evidence: `docs/2026/11/26/results/p3-t02-layer-host-wiring.md`,
@@ -264,9 +264,9 @@ compositor's markers, so neither side needs a new protocol:
 
 | Side | Interface |
 | --- | --- |
-| Shell → compositor | `AETHER_COMPOSITOR_EFFECT_TIER=full\|reduced\|minimal` (read once at startup) |
-| Shell → config | `theme.effects-tier` and `theme.reduce-transparency` in `~/.config/aether/theme/tokens.toml` |
-| Compositor → shell/harness | `AETHER_COMPOSITOR_EFFECT_TIER`, `..._EFFECT_TIER_SWITCH`, `..._EFFECT_SUMMARY`, `..._FRAME`, `..._FRAME_CALLBACKS`, `..._IDLE`, `..._FRAME_STATS` |
+| Shell → compositor | `KUTTU_COMPOSITOR_EFFECT_TIER=full\|reduced\|minimal` (read once at startup) |
+| Shell → config | `theme.effects-tier` and `theme.reduce-transparency` in `~/.config/kuttu/theme/tokens.toml` |
+| Compositor → shell/harness | `KUTTU_COMPOSITOR_EFFECT_TIER`, `..._EFFECT_TIER_SWITCH`, `..._EFFECT_SUMMARY`, `..._FRAME`, `..._FRAME_CALLBACKS`, `..._IDLE`, `..._FRAME_STATS` |
 
 Rules (`shell/src/effects.rs`):
 
@@ -281,12 +281,12 @@ Rules (`shell/src/effects.rs`):
   `--effects-check` compares the log with the setting and names the mismatch.
 
 ```sh
-aether-shell --effects-tier                     # effective tier, one word
-eval "$(aether-shell --effects-env)"            # export the compositor env
-aether-shell --effects-check /tmp/compositor.log # exit 0 only when tier+frames+idle agree
-cargo test -p aether-shell --lib effects         # 8 unit tests
-cargo test -p aether-shell --test effects        # 6 command tests
-cargo test -p aether-shell --test effects_ui     # control-centre switch
+kuttu-shell --effects-tier                     # effective tier, one word
+eval "$(kuttu-shell --effects-env)"            # export the compositor env
+kuttu-shell --effects-check /tmp/compositor.log # exit 0 only when tier+frames+idle agree
+cargo test -p kuttu-shell --lib effects         # 8 unit tests
+cargo test -p kuttu-shell --test effects        # 6 command tests
+cargo test -p kuttu-shell --test effects_ui     # control-centre switch
 ```
 
 Evidence: `docs/2026/11/27/results/p4-t04-t18b-effects-and-browser-security.md`.
@@ -300,35 +300,35 @@ compositor's journal:
 
 | Signal (compositor) | Shell action (`shell/src/nohang.rs`) |
 | --- | --- |
-| `AETHER_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…` | raise `NotRespondingDialog` for that client (app name from the dock/`.desktop` registry) |
-| `AETHER_COMPOSITOR_APP_STATE: client=… state=responsive recovered=true` | close the dialog; the app recovered on its own |
-| `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout timeouts=…` | count a restart; three stalls arm safe mode on the next start |
+| `KUTTU_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…` | raise `NotRespondingDialog` for that client (app name from the dock/`.desktop` registry) |
+| `KUTTU_COMPOSITOR_APP_STATE: client=… state=responsive recovered=true` | close the dialog; the app recovered on its own |
+| `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout timeouts=…` | count a restart; three stalls arm safe mode on the next start |
 
 Rules:
 
 - One dialog at a time (FIFO by client id); other hung apps queue behind it.
 - **Wait** closes the dialog for 15 s and re-offers it while the app is still
   hung, so the user is never trapped in a modal loop.
-- **Force Quit** closes it and emits `AETHER_SHELL_NOHANG_TERMINATE: client=…`;
+- **Force Quit** closes it and emits `KUTTU_SHELL_NOHANG_TERMINATE: client=…`;
   the host/compositor ends the client (xdg unresponsive error). Windows of every
   other app are untouched.
 - The dialog is drawn above every overlay, including the lock screen: a hung app
   must never hide the user's way out.
 - Safe mode counts **consecutive starts that never reached "session ready"**
-  (`~/.config/aether/shell/session.json`): three in a row, or three shell-watchdog timeouts,
+  (`~/.config/kuttu/shell/session.json`): three in a row, or three shell-watchdog timeouts,
   set it. It resolves the glass tier to Minimal (G-NH2 "reduced session") and
   shows an amber banner with **Reset**; `--start-confirm` clears the count but
   keeps the banner until that reset.
 
 ```sh
-aether-shell --nohang-check /tmp/compositor.log  # exit 0 only for a hang ≤ 6 s
-aether-shell --start-begin [journal]             # count a start (arms safe mode)
-aether-shell --start-confirm                     # the session bound its surfaces
-aether-shell --safe-mode-reset                   # leave safe mode (banner Reset)
-aether-shell --interactive [--journal <log>]     # run the shell host (see §12)
-cargo test -p aether-shell --lib nohang           # 12 unit tests
-cargo test -p aether-shell --test nohang          # 7 command tests
-cargo test -p aether-shell --test nohang_ui       # dialog + banner
+kuttu-shell --nohang-check /tmp/compositor.log  # exit 0 only for a hang ≤ 6 s
+kuttu-shell --start-begin [journal]             # count a start (arms safe mode)
+kuttu-shell --start-confirm                     # the session bound its surfaces
+kuttu-shell --safe-mode-reset                   # leave safe mode (banner Reset)
+kuttu-shell --interactive [--journal <log>]     # run the shell host (see §12)
+cargo test -p kuttu-shell --lib nohang           # 12 unit tests
+cargo test -p kuttu-shell --test nohang          # 7 command tests
+cargo test -p kuttu-shell --test nohang_ui       # dialog + banner
 ```
 
 Status: dialog state machine, safe-mode ledger and marker contract verified
@@ -338,7 +338,7 @@ headlessly; on-device steps are in §1c of
 
 ## 12. Interactive shell host (`shell/src/runtime.rs`, 2026-11-27)
 
-The state machines above only matter if something runs them. `aether-shell
+The state machines above only matter if something runs them. `kuttu-shell
 --interactive` is that host:
 
 - **Journal in.** `Journal` is a trait: `FileJournal` follows the compositor log
@@ -346,15 +346,15 @@ The state machines above only matter if something runs them. `aether-shell
   `MemoryJournal` is the test/fixture source. Nothing in the shell speaks a new
   protocol to the compositor.
 - **Timer out.** Each 250 ms step reads the new journal lines, applies every
-  `AETHER_COMPOSITOR_APP_STATE` decision with `observe_health`, folds
-  `AETHER_COMPOSITOR_SHELL_WATCHDOG` into the ledger, and (once per second) ticks
+  `KUTTU_COMPOSITOR_APP_STATE` decision with `observe_health`, folds
+  `KUTTU_COMPOSITOR_SHELL_WATCHDOG` into the ledger, and (once per second) ticks
   the wait grace with `tick_dialog`, so a **Wait** re-offers on its own.
 - **Surfaces presented.** Every step shows the Slint `ShellRoot`, pumps timers
   and animations and requests a redraw. `--frames-out <dir>` captures PNG frames
   as evidence on the software renderer; on an image with a display backend the
   capture is skipped, not fatal.
 - **Markers published.** Everything the controller logs — dialog raised,
-  Wait/Force Quit, recovery, `AETHER_SHELL_NOHANG_TERMINATE`, safe mode, reset —
+  Wait/Force Quit, recovery, `KUTTU_SHELL_NOHANG_TERMINATE`, safe mode, reset —
   is printed to the shell's own journal, so the supervisor/compositor consumes
   the terminate intent from there. `ShellHost::take_terminations` also hands the
   client ids to an in-process supervisor.
@@ -364,11 +364,11 @@ The state machines above only matter if something runs them. `aether-shell
   two is a failed start, which is exactly what safe mode counts.
 
 ```sh
-aether-shell --interactive --journal /var/log/aether-compositor.log   # on the image
-aether-shell --interactive --journal fixture.log --frames 4 \
+kuttu-shell --interactive --journal /var/log/kuttu-compositor.log   # on the image
+kuttu-shell --interactive --journal fixture.log --frames 4 \
     --act force-quit --frames-out /tmp/shots                          # harness form
-cargo test -p aether-shell --test host          # journal → dialog → action → terminate
-cargo test -p aether-shell --test host_ledger   # start/confirm/safe mode through the host
+cargo test -p kuttu-shell --test host          # journal → dialog → action → terminate
+cargo test -p kuttu-shell --test host_ledger   # start/confirm/safe mode through the host
 ```
 
 `--act wait|force-quit` presses the dialog button once when a dialog is on
@@ -379,7 +379,7 @@ default) runs until the service manager stops the process.
 Hardware-gated: the layer-shell `Platform` that maps these surfaces on a real
 output landed on 2026-11-28 (it maps and paints on the image, §9); the
 compositor's side of the terminate intent
-(`AETHER_SHELL_NOHANG_TERMINATE`) is still not consumed by anything, so a
+(`KUTTU_SHELL_NOHANG_TERMINATE`) is still not consumed by anything, so a
 Force Quit is published and logged but no client is ended by it yet. The loop
 itself, the ledger and every marker are covered headlessly. Evidence:
 `docs/2026/11/27/results/g-nh2-shell-host.md`.
@@ -421,24 +421,24 @@ Design D1 sections 8–9 define the contract; `shell/src/a11y.rs` resolves it an
   assert the contract without reading pixels.
 
 ```sh
-aether-shell --a11y-status                     # resolved settings + keyboard plan
-eval "$(aether-shell --a11y-env)"              # export AETHER_SHELL_* for apps
-aether-shell --render-a11y <dir>               # 150 %/200 % and focus-ring evidence
-cargo test -p aether-shell --lib a11y          # 6 unit tests (settings, clamp, markers)
-cargo test -p aether-shell --lib kbdnav        # 5 unit tests (order, wrap, skip)
-cargo test -p aether-shell --test a11y         # 2 command tests (status + env)
-cargo test -p aether-shell --test a11y_ui      # settings + keyboard + focus ring in the widget tree
+kuttu-shell --a11y-status                     # resolved settings + keyboard plan
+eval "$(kuttu-shell --a11y-env)"              # export KUTTU_SHELL_* for apps
+kuttu-shell --render-a11y <dir>               # 150 %/200 % and focus-ring evidence
+cargo test -p kuttu-shell --lib a11y          # 6 unit tests (settings, clamp, markers)
+cargo test -p kuttu-shell --lib kbdnav        # 5 unit tests (order, wrap, skip)
+cargo test -p kuttu-shell --test a11y         # 2 command tests (status + env)
+cargo test -p kuttu-shell --test a11y_ui      # settings + keyboard + focus ring in the widget tree
 ```
 
 Environment contract for apps (the shell publishes, the app honours):
 
 | Variable | Meaning |
 | --- | --- |
-| `AETHER_SHELL_REDUCE_MOTION` | `1` when motion is reduced |
-| `AETHER_SHELL_REDUCE_TRANSPARENCY` | `1` when panels must be solid |
-| `AETHER_SHELL_TEXT_SCALE` | factor, `1.00`–`2.00` |
-| `AETHER_SHELL_MOTION_MS` / `_FADE_MS` | resolved durations |
-| `AETHER_SHELL_FOCUS_RING_PX` | always `2` |
+| `KUTTU_SHELL_REDUCE_MOTION` | `1` when motion is reduced |
+| `KUTTU_SHELL_REDUCE_TRANSPARENCY` | `1` when panels must be solid |
+| `KUTTU_SHELL_TEXT_SCALE` | factor, `1.00`–`2.00` |
+| `KUTTU_SHELL_MOTION_MS` / `_FADE_MS` | resolved durations |
+| `KUTTU_SHELL_FOCUS_RING_PX` | always `2` |
 
 Status: headless-verified on the development host at 100–200 % and with motion
 reduced. Hardware-gated: the visual check of the ring and the 2× layout on the
@@ -486,8 +486,8 @@ compositor (composites the surfaces, no client-side window)
 Measured on the headless compositor (2026-11-27/28):
 
 ```
-idle, 400 ms:        AETHER_SHELL_LAYER_RUN: paints=1 commits=3 … focus=none
-                     AETHER_COMPOSITOR_FRAME_STATS: frames=1 … buffers_released=0
+idle, 400 ms:        KUTTU_SHELL_LAYER_RUN: paints=1 commits=3 … focus=none
+                     KUTTU_COMPOSITOR_FRAME_STATS: frames=1 … buffers_released=0
 one dock click:      paints=2 commits=5 pointers=3, buffers_released=2
 three injected keys: paints=3 commits=10 keys=3, six releases
 ```
@@ -500,8 +500,8 @@ binaries. Evidence: `docs/2026/11/27/results/shell-slint-layer-pixels.md` and
 
 Hardware caveat: the headless compositor answers frame callbacks from its own
 60 Hz scheduler, so the numbers above are not vsync latency. On the image the
-DRM backend does answer them (`AETHER_COMPOSITOR_FRAME` n=1, n=2 and
-`AETHER_COMPOSITOR_FRAME_CALLBACKS` n=3 in the 2026-11-28 boot log), but a
+DRM backend does answer them (`KUTTU_COMPOSITOR_FRAME` n=1, n=2 and
+`KUTTU_COMPOSITOR_FRAME_CALLBACKS` n=3 in the 2026-11-28 boot log), but a
 cadence measurement with two buffers on real page flips is still open (§18).
 
 ## 15. Keyboard, pointer and focus on the device (2026-11-29)
@@ -529,26 +529,26 @@ scene as the rendering path.
   key, separately from its own focus ring:
 
   ```
-  AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-    focus=aether-shell-launcher ring=control-center
+  KUTTU_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
+    focus=kuttu-shell-launcher ring=control-center
   ```
 
   `focus=` is the layer surface holding keyboard focus (it matches the
-  compositor's `AETHER_COMPOSITOR_SEAT_FOCUS … layer=<namespace>`); `ring=` is
+  compositor's `KUTTU_COMPOSITOR_SEAT_FOCUS … layer=<namespace>`); `ring=` is
   `kbdnav::Surface` after the event.
 - **Pointer into the scene.** `PointerRouter` (`shell/src/pointer.rs`) turns
   `enter`/`motion`/`button`/`leave` into Slint `PointerMoved` / `PointerPressed`
   / `PointerReleased` / `PointerExited` at `placement + surface-local`, maps
   `BTN_*` to Slint buttons, and logs
-  `AETHER_SHELL_POINTER: surface=… x=… y=… button=… state=…`, so a click runs the
-  same handler as Enter (`AETHER_SHELL_ACTIVATE: surface=… index=…`).
-- **End to end.** `AETHER_COMPOSITOR_INJECT_KEYS` and
-  `AETHER_COMPOSITOR_INJECT_POINTER` are the compositor's test hooks
-  (`AETHER_COMPOSITOR_KEY_INJECTED`, `…_POINTER_INJECTED`,
-  `AETHER_COMPOSITOR_SEAT_FOCUS`). Three injected keys reach the shell as
+  `KUTTU_SHELL_POINTER: surface=… x=… y=… button=… state=…`, so a click runs the
+  same handler as Enter (`KUTTU_SHELL_ACTIVATE: surface=… index=…`).
+- **End to end.** `KUTTU_COMPOSITOR_INJECT_KEYS` and
+  `KUTTU_COMPOSITOR_INJECT_POINTER` are the compositor's test hooks
+  (`KUTTU_COMPOSITOR_KEY_INJECTED`, `…_POINTER_INJECTED`,
+  `KUTTU_COMPOSITOR_SEAT_FOCUS`). Three injected keys reach the shell as
   evdev 15/15/28, move the ring launcher → control centre → notifications and
   activate the focused item; an injected click at `x=861,y=1048` (surface-local
-  `261,32` on the dock) activates `aether-files`.
+  `261,32` on the dock) activates `kuttu-files`.
 
 Still hardware-gated: the real libinput → xkbcommon path into `wl_keyboard`, the
 cursor image and drag semantics, focus return after an overlay unmaps, and a
@@ -564,32 +564,32 @@ A launched app can now create a Wayland window of its own.
   `taskmanager`, `terminal`, `text`) enable Slint's `backend-winit` +
   `backend-winit-wayland` in their own `Cargo.toml`. The app then renders with
   softbuffer into `wl_shm` — a real `wl_surface`, still no GPU. `--render` is
-  unchanged: `aether_ui::render::init()` installs the headless
+  unchanged: `kuttu_ui::render::init()` installs the headless
   `MinimalSoftwareWindow` platform before any component exists, so the winit
   backend is never selected on that path.
-- **Launch contract.** `aether-launcher-registry` owns it: `launch_argv(id)` is
+- **Launch contract.** `kuttu-launcher-registry` owns it: `launch_argv(id)` is
   `<exec> --launch <id>`, `handle_launch_arg` strips the flag and the app
   continues into its window, `--launch-check <id>` is the dry handshake (prints
-  `AETHER_LAUNCH <id>` and exits 0), and a wrong id or mismatched executable
+  `KUTTU_LAUNCH <id>` and exits 0), and a wrong id or mismatched executable
   exits 2 naming `apps/launcher-registry`.
 - **The shell uses it.** `shell/src/spawn.rs` spawns the registry argv and falls
   back to `sh -c "exec …"` only for installed `.desktop` entries the registry
   does not own; the launcher model is generated from the registry (eleven app
   entries plus the shell-owned Settings, which is handled without a process:
-  `AETHER_SHELL_LAUNCH: id=… handled=shell`).
-- **Activity Manager.** `aether-taskmanager` has a window path too: a bare
+  `KUTTU_SHELL_LAUNCH: id=… handled=shell`).
+- **Activity Manager.** `kuttu-taskmanager` has a window path too: a bare
   launch opens `ActivityManagerWindow` on the Processes tab with a one-second
-  refresh (`AETHER_TM_WINDOW: refresh=<n> rows=<n>`), while any flag
+  refresh (`KUTTU_TM_WINDOW: refresh=<n> rows=<n>`), while any flag
   (`--tab`, `--render`, `--pack-d-history`, `--service-action …`) keeps the CLI
   contract.
-- **Scoping.** `cargo tree -p aether-shell -i winit` prints nothing: the shell
+- **Scoping.** `cargo tree -p kuttu-shell -i winit` prints nothing: the shell
   and `ui` compile without a window backend. A `--workspace` build unifies
   `slint`'s features and links winit into the shell binary as well, so the image
   and the shell's tests build with `-p`.
 
 Status: the Linux runtime proof is `apps/files/tests/window_wayland.rs` (boots
-the headless compositor, launches `aether-files` with no arguments and waits for
-`AETHER_COMPOSITOR_XDG_TOPLEVEL`, `..._WM_WINDOW`, `..._CLIENT_MAPPED`); it
+the headless compositor, launches `kuttu-files` with no arguments and waits for
+`KUTTU_COMPOSITOR_XDG_TOPLEVEL`, `..._WM_WINDOW`, `..._CLIENT_MAPPED`); it
 skips with a printed line on macOS and has not been executed on the Dell yet.
 Evidence: `docs/2026/11/28/results/app-window-backend.md` and
 `docs/2026/11/27/results/apps-launcher-and-gaps.md`.
@@ -599,35 +599,35 @@ Evidence: `docs/2026/11/28/results/app-window-backend.md` and
 The image is a USB-bootable squashfs system that must never leave the machine
 unbootable.
 
-- **One-shot boot switching.** `aether-boot-switch aether` (run on Ubuntu)
+- **One-shot boot switching.** `kuttu-boot-switch kuttu` (run on Ubuntu)
   writes the UEFI `BootNext` variable only, and the firmware consumes and
-  deletes it, so the worst case is one unexpected boot. `aether-boot-return.service`
-  runs on AetherOS after `local-fs.target` and sets `BootNext` to Ubuntu, so the
-  loop is: Ubuntu → `aether-boot-switch aether` → reboot → AetherOS → reboot →
+  deletes it, so the worst case is one unexpected boot. `kuttu-boot-return.service`
+  runs on Kuttu-OS after `local-fs.target` and sets `BootNext` to Ubuntu, so the
+  loop is: Ubuntu → `kuttu-boot-switch kuttu` → reboot → Kuttu-OS → reboot →
   Ubuntu, with nothing to run after the first command. `BootOrder` is never
-  rewritten; the AetherOS entry is registered once with `efibootmgr -c`, which
+  rewritten; the Kuttu-OS entry is registered once with `efibootmgr -c`, which
   prepends, so creation appends it back to the end (2026-11-28: the first
-  hardware boot made AetherOS permanent because of exactly that). An entry whose
+  hardware boot made Kuttu-OS permanent because of exactly that). An entry whose
   ESP PARTUUID no longer matches is recreated, because re-flashing rotates the
   partition GUID.
-- **`aether.boot=stay`.** `aether.boot=stay` on the kernel command line,
-  `/run/aether-boot-stay` (one boot, `aether-boot-switch stay`) or
-  `/etc/aether/no-auto-reboot` (persistent) stop both the automatic return and
+- **`kuttu.boot=stay`.** `kuttu.boot=stay` on the kernel command line,
+  `/run/kuttu-boot-stay` (one boot, `kuttu-boot-switch stay`) or
+  `/etc/kuttu/no-auto-reboot` (persistent) stop both the automatic return and
   the failsafe reboot, which is how a session is debugged on the box.
-- **Hardware watchdog.** `/etc/systemd/system.conf.d/aether-watchdog.conf` sets
+- **Hardware watchdog.** `/etc/systemd/system.conf.d/kuttu-watchdog.conf` sets
   `RuntimeWatchdogSec=45s`, `RebootWatchdogSec=15s`, `ShutdownWatchdogSec=15s`
   and the kernel is built with the watchdog options; a hard hang (kernel or
   compositor) resets the machine and the firmware falls through `BootOrder` to
   Ubuntu. A machine without a watchdog device logs and ignores these.
-- **Session failsafe.** `aether-session.service` owns tty1
+- **Session failsafe.** `kuttu-session.service` owns tty1
   (`Conflicts=getty@tty1.service`, `ConditionPathExists=/dev/dri`,
   `StartLimitBurst=3` in 120 s, so a broken session cannot restart-loop). Its
-  `OnFailure=` starts two units: `aether-session-rescue.service` prints the
+  `OnFailure=` starts two units: `kuttu-session-rescue.service` prints the
   reason and the log commands on the console and starts a login prompt on tty1
   (a failed session used to be a black screen with the getty masked), and
-  `aether-session-failsafe.service` writes `<esp>/aether-fallback.txt` (reason,
+  `kuttu-session-failsafe.service` writes `<esp>/kuttu-fallback.txt` (reason,
   UTC stamp, kernel, manifest, unit status, journal tail) plus an
-  `aether-support --usb` bundle, sets `BootNext` to Ubuntu, waits five seconds
+  `kuttu-support --usb` bundle, sets `BootNext` to Ubuntu, waits five seconds
   and reboots.
 - **Console path.** The console login lives on **tty2** (Ctrl+Alt+F2) and SSH
   answers on the DHCP address; neither depends on the graphical session. This
@@ -636,7 +636,7 @@ unbootable.
 - **The build refuses to ship a headless compositor.** The DRM build is
   mandatory (the image fails instead of silently retrying without the feature),
   the produced binary is checked rather than the pipeline's exit status, and
-  `/var/log/aether` is created by tmpfiles because systemd opens
+  `/var/log/kuttu` is created by tmpfiles because systemd opens
   `StandardOutput=` before any `ExecStartPre`.
 
 Evidence: the 2026-11-28 first boot found the touchpad root cause and two
@@ -659,7 +659,7 @@ Everything below is a limit of the image as built, not a design change:
    the device log says `iris: driver missing` and the renderer is `gles` on the
    software path. There is no Vulkan driver and no XWayland in the image.
 2. **Glass does not compile on softpipe.** The 2026-11-28 boot logged
-   `aether-compositor: glass shaders unavailable: ShaderCompileError` and every
+   `kuttu-compositor: glass shaders unavailable: ShaderCompileError` and every
    frame reported `frost_px=0`, so panels are drawn without the blurred
    backdrop. The tier still resolves (Full/Reduced/Minimal, §10) and
    `reduce-transparency` still forces Minimal; the material is what is missing.
@@ -672,7 +672,7 @@ Everything below is a limit of the image as built, not a design change:
    The `scale=2` path is unit-tested, not exercised on a 2× display.
 4. **Settings do not survive a reboot.** `/` is a read-only squashfs image and
    `/var` and `/home` are tmpfs, so every write the shell makes through
-   aether-config — theme, effects tier, reduce-motion, text scale, notification
+   kuttu-config — theme, effects tier, reduce-motion, text scale, notification
    schedule — is gone after a restart. Persistence is a D4 design item.
 5. **The keymap is the built-in `us` table.** Layout-independent keys work;
    letter shortcuts do not on other layouts (§15).
@@ -682,11 +682,11 @@ Everything below is a limit of the image as built, not a design change:
 7. **An idle shell looks like a stalled shell to the compositor.** The
    compositor's shell watchdog counts five seconds without a commit as a stall;
    the 2026-11-28 boot log recorded
-   `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=5001 timeouts=1` on a
+   `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=5001 timeouts=1` on a
    shell that was correctly idle after painting. Three consecutive stalls arm
    the shell's safe mode (§11), so the watchdog needs to tell idle from a stall.
 8. **In-session lock authentication is the prototype.** The image builds
-   `aether-shell` without `--features pam` (the feature is opt-in for Linux
+   `kuttu-shell` without `--features pam` (the feature is opt-in for Linux
    builds), so the lock screen uses the salted-digest development account, not
    PAM. SHL-AC-08's on-device step is therefore still open (§8).
 9. **Not yet exercised on the device:** app window creation (§16), real page

@@ -1,4 +1,4 @@
-//! AetherOS sandbox, permission broker and profiles (P6-T04).
+//! Kuttu-OS sandbox, permission broker and profiles (P6-T04).
 //!
 //! Enforcement is mandatory: namespaces (bwrap), Landlock and seccomp are all
 //! required by a strict launch, and when any of them is unavailable launch

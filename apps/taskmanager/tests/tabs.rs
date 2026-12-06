@@ -11,12 +11,12 @@ use std::sync::{Arc, Mutex};
 use i_slint_backend_testing::ElementQuery;
 use slint::{ComponentHandle, Model};
 
-use aether_taskmanager::collect::ProcFs;
-use aether_taskmanager::model::{PerformanceHistory, SensorKind, SensorReading, SystemSample, Tab};
-use aether_taskmanager::shortcut::KeyChord;
-use aether_taskmanager::tabs::{battery_view, performance_view, sensors_view, BatteryTabView, SensorsTabView};
-use aether_taskmanager::window::ActivityManagerWindow;
-use aether_taskmanager::{ActivityManager, ShortcutBinding};
+use kuttu_taskmanager::collect::ProcFs;
+use kuttu_taskmanager::model::{PerformanceHistory, SensorKind, SensorReading, SystemSample, Tab};
+use kuttu_taskmanager::shortcut::KeyChord;
+use kuttu_taskmanager::tabs::{battery_view, performance_view, sensors_view, BatteryTabView, SensorsTabView};
+use kuttu_taskmanager::window::ActivityManagerWindow;
+use kuttu_taskmanager::{ActivityManager, ShortcutBinding};
 
 #[test]
 fn tabs_shortcut_and_dialog_are_bound_to_the_core() {
@@ -125,7 +125,7 @@ fn tabs_shortcut_and_dialog_are_bound_to_the_core() {
     assert!(!sections.is_empty(), "the temperatures section is rendered");
 
     // --- end-task / force-quit dialog --------------------------------------
-    let request = manager.request_end_task(4242, "AetherMail", true);
+    let request = manager.request_end_task(4242, "KuttuMail", true);
     let dialog = request.dialog().expect("hung apps need a dialog").clone();
     let calls: Arc<Mutex<Vec<(u32, bool)>>> = Arc::new(Mutex::new(Vec::new()));
     {

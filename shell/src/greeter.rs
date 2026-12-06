@@ -1,4 +1,4 @@
-//! Login state machine for the AetherOS greeter (P4-T06, SHL-AC-08).
+//! Login state machine for the Kuttu-OS greeter (P4-T06, SHL-AC-08).
 //!
 //! The greeter is a normal user process: greetd owns PAM, and the greeter
 //! answers `auth_message` prompts over IPC. [`GreetdSession`] turns that
@@ -10,7 +10,7 @@
 //! answers `info`/`error` messages with no response and returns the first real
 //! prompt, so the UI never has to know the sequence.
 //!
-//! [`GreeterConfig`] is the greeter's own file (`/etc/aether/greetd/greeter.toml`):
+//! [`GreeterConfig`] is the greeter's own file (`/etc/kuttu/greetd/greeter.toml`):
 //! the session command it asks greetd to start after a successful login.
 
 use std::io::{Read, Write};
@@ -235,7 +235,7 @@ fn unavailable(error: GreetdError) -> LoginEvent {
 
 // ---------------------------------------------------------------- config ---
 
-/// `/etc/aether/greetd/greeter.toml` (P4-T06).
+/// `/etc/kuttu/greetd/greeter.toml` (P4-T06).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct GreeterConfig {
     /// User name pre-filled in the login field (not a security boundary).
@@ -252,7 +252,7 @@ pub struct GreeterConfig {
 }
 
 fn default_user() -> String {
-    "aether".to_string()
+    "kuttu".to_string()
 }
 
 fn default_max_attempts() -> u32 {
@@ -260,7 +260,7 @@ fn default_max_attempts() -> u32 {
 }
 
 fn default_session() -> Vec<String> {
-    vec!["aether-shell".to_string()]
+    vec!["kuttu-shell".to_string()]
 }
 
 impl Default for GreeterConfig {
@@ -371,7 +371,7 @@ mod tests {
             r#"{"type":"success"}"#,
         ]);
         assert_eq!(
-            session.start("aether"),
+            session.start("kuttu"),
             LoginEvent::Prompt(Prompt {
                 kind: PromptKind::Secret,
                 message: "Password: ".into()
@@ -382,7 +382,7 @@ mod tests {
             session.connection.stream.sent(),
             vec![
                 Request::CreateSession {
-                    username: "aether".into()
+                    username: "kuttu".into()
                 },
                 Request::PostAuthMessageResponse {
                     response: Some("hunter2".into())
@@ -395,12 +395,12 @@ mod tests {
     #[test]
     fn informative_messages_are_answered_and_skipped() {
         let mut session = session(&[
-            r#"{"type":"auth_message","auth_message_type":"info","auth_message":"Welcome to AetherOS"}"#,
+            r#"{"type":"auth_message","auth_message_type":"info","auth_message":"Welcome to Kuttu-OS"}"#,
             r#"{"type":"auth_message","auth_message_type":"error","auth_message":"Last failed login"}"#,
             r#"{"type":"auth_message","auth_message_type":"visible","auth_message":"login: "}"#,
         ]);
         assert_eq!(
-            session.start("aether"),
+            session.start("kuttu"),
             LoginEvent::Prompt(Prompt {
                 kind: PromptKind::Visible,
                 message: "login: ".into()
@@ -430,7 +430,7 @@ mod tests {
             ])),
             3,
         );
-        assert!(matches!(session.start("aether"), LoginEvent::Prompt(_)));
+        assert!(matches!(session.start("kuttu"), LoginEvent::Prompt(_)));
         let denied = session.respond("wrong");
         assert_eq!(
             denied,
@@ -454,7 +454,7 @@ mod tests {
             ])),
             1,
         );
-        assert!(matches!(session.start("aether"), LoginEvent::Prompt(_)));
+        assert!(matches!(session.start("kuttu"), LoginEvent::Prompt(_)));
         let locked = session.respond("wrong");
         assert!(matches!(locked, LoginEvent::LockedOut { .. }));
         assert!(locked.is_terminal());
@@ -472,12 +472,12 @@ mod tests {
 
         // A closed connection is an I/O error with an honest message.
         let mut session = GreetdSession::new(GreetdConnection::from_stream(Scripted::new(&[])));
-        let event = session.start("aether");
+        let event = session.start("kuttu");
         assert!(matches!(event, LoginEvent::Error(_)));
         assert!(event.message().contains("closed"));
 
         let mut session = session_with_backend_error(r#"{"type":"error","error_type":"error","description":"PAM service missing"}"#);
-        let event = session.start("aether");
+        let event = session.start("kuttu");
         assert_eq!(event, LoginEvent::Error("PAM service missing".into()));
     }
 
@@ -490,14 +490,14 @@ mod tests {
         let mut session = session(&[r#"{"type":"success"}"#]);
         session
             .begin_session(
-                &["aether-shell".into(), "--session".into()],
+                &["kuttu-shell".into(), "--session".into()],
                 &["XDG_SESSION_TYPE=wayland".into()],
             )
             .unwrap();
         assert_eq!(
             session.connection.stream.sent(),
             vec![Request::StartSession {
-                cmd: vec!["aether-shell".into(), "--session".into()],
+                cmd: vec!["kuttu-shell".into(), "--session".into()],
                 env: vec!["XDG_SESSION_TYPE=wayland".into()]
             }]
         );
@@ -506,7 +506,7 @@ mod tests {
             r#"{"type":"error","error_type":"error","description":"session failed"}"#,
         );
         let error = failed
-            .begin_session(&["aether-shell".into()], &[])
+            .begin_session(&["kuttu-shell".into()], &[])
             .unwrap_err();
         assert!(error.to_string().contains("session failed"));
     }
@@ -517,19 +517,19 @@ mod tests {
             r#"
             user = "anik"
             max_attempts = 5
-            session = ["aether-shell", "--login"]
+            session = ["kuttu-shell", "--login"]
             env = ["XDG_SESSION_TYPE=wayland"]
             "#,
         )
         .unwrap();
         assert_eq!(config.user, "anik");
         assert_eq!(config.max_attempts, 5);
-        assert_eq!(config.session_label(), "aether-shell --login");
+        assert_eq!(config.session_label(), "kuttu-shell --login");
         assert_eq!(config.env, ["XDG_SESSION_TYPE=wayland"]);
 
         // Empty/partial files still produce a startable session.
-        let fallback = GreeterConfig::parse("user = \"aether\"").unwrap();
-        assert_eq!(fallback.session, ["aether-shell"]);
+        let fallback = GreeterConfig::parse("user = \"kuttu\"").unwrap();
+        assert_eq!(fallback.session, ["kuttu-shell"]);
         assert_eq!(fallback.max_attempts, DEFAULT_MAX_ATTEMPTS);
         let no_attempts = GreeterConfig::parse("max_attempts = 0").unwrap();
         assert_eq!(no_attempts.max_attempts, 1);

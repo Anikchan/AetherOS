@@ -13,8 +13,8 @@
 //! is no GPU and no X server involved.
 //!
 //! Every app crate keeps its own thin test so the *feature set* is covered, not
-//! one crate: `aether-files` (file list), `aether-text` (text editor),
-//! `aether-calculator` (compact fixed-size window).
+//! one crate: `kuttu-files` (file list), `kuttu-text` (text editor),
+//! `kuttu-calculator` (compact fixed-size window).
 //!
 //! Linux only: winit's Wayland backend needs a Wayland client library at
 //! runtime, which the macOS development host does not have. On every other
@@ -23,8 +23,8 @@
 //! Run one app directly with:
 //!
 //! ```text
-//! cargo build -p aether-compositor --bin aether-compositor
-//! cargo test -p aether-text --test window_wayland -- --nocapture
+//! cargo build -p kuttu-compositor --bin kuttu-compositor
+//! cargo test -p kuttu-text --test window_wayland -- --nocapture
 //! ```
 
 use std::fs;
@@ -33,20 +33,20 @@ use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
 /// Marker the compositor prints when an xdg-shell surface becomes a toplevel.
-pub const XDG_TOPLEVEL: &str = "AETHER_COMPOSITOR_XDG_TOPLEVEL";
+pub const XDG_TOPLEVEL: &str = "KUTTU_COMPOSITOR_XDG_TOPLEVEL";
 /// Marker the compositor prints when its WM places a mapped toplevel.
-pub const WM_WINDOW: &str = "AETHER_COMPOSITOR_WM_WINDOW";
+pub const WM_WINDOW: &str = "KUTTU_COMPOSITOR_WM_WINDOW";
 /// Marker the compositor prints when a surface commits its first buffer.
 /// This is the softbuffer → `wl_shm` half of the proof: the app did not just
 /// negotiate xdg-shell, it allocated and attached a real SHM buffer.
-pub const CLIENT_MAPPED: &str = "AETHER_COMPOSITOR_CLIENT_MAPPED";
+pub const CLIENT_MAPPED: &str = "KUTTU_COMPOSITOR_CLIENT_MAPPED";
 
 /// What the compositor reported for one app window, in logical output pixels.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WindowEvidence {
-    /// App that was launched, for example `aether-text`.
+    /// App that was launched, for example `kuttu-text`.
     pub app: String,
-    /// Primary headless output size (`AETHER_COMPOSITOR_OUTPUT` `logical=`).
+    /// Primary headless output size (`KUTTU_COMPOSITOR_OUTPUT` `logical=`).
     pub output: (i32, i32),
     /// The managed window rect (`x`, `y`, `w`, `h`) from `WM_WINDOW`.
     pub window: (i32, i32, i32, i32),
@@ -122,7 +122,7 @@ pub fn verify_app_window(app: &str, app_bin: &Path) -> Option<WindowEvidence> {
     println!("--- {app} stderr ---\n{}", app_process.stderr());
 
     assert!(
-        log.contains("AETHER_COMPOSITOR_BACKEND: headless"),
+        log.contains("KUTTU_COMPOSITOR_BACKEND: headless"),
         "the compositor must run its headless backend:\n{log}"
     );
     assert!(
@@ -178,11 +178,11 @@ pub fn verify_app_window(app: &str, app_bin: &Path) -> Option<WindowEvidence> {
 }
 
 /// Logical size of the first headless output, from
-/// `AETHER_COMPOSITOR_OUTPUT: name=… mode=WxH scale=… logical=WxH position=…`.
+/// `KUTTU_COMPOSITOR_OUTPUT: name=… mode=WxH scale=… logical=WxH position=…`.
 fn primary_logical_size(log: &str) -> Option<(i32, i32)> {
     let line = log
         .lines()
-        .find(|line| line.starts_with("AETHER_COMPOSITOR_OUTPUT:"))?;
+        .find(|line| line.starts_with("KUTTU_COMPOSITOR_OUTPUT:"))?;
     let field = line
         .split_whitespace()
         .find_map(|word| word.strip_prefix("logical="))?;
@@ -190,7 +190,7 @@ fn primary_logical_size(log: &str) -> Option<(i32, i32)> {
     Some((w.parse().ok()?, h.parse().ok()?))
 }
 
-/// `rect=x,y,WxH` of the first placed window in `AETHER_COMPOSITOR_WM_WINDOW`.
+/// `rect=x,y,WxH` of the first placed window in `KUTTU_COMPOSITOR_WM_WINDOW`.
 fn wm_window_rect(log: &str) -> Option<(i32, i32, i32, i32)> {
     let line = log.lines().find(|line| line.contains(WM_WINDOW))?;
     let field = line
@@ -210,14 +210,14 @@ fn read(path: &Path) -> String {
 ///
 /// `env!("CARGO_BIN_EXE_..")` only covers binaries of the package under test,
 /// so the workspace sibling is found in the same target profile directory. If
-/// this test runs before anything built it (a bare `cargo test -p aether-files`
+/// this test runs before anything built it (a bare `cargo test -p kuttu-files`
 /// does not build the compositor), it is built once through Cargo.
 fn compositor_binary(app_bin: &Path) -> PathBuf {
     let profile_dir = app_bin
         .parent()
         .expect("the app binary has a target profile directory")
         .to_path_buf();
-    let binary = profile_dir.join("aether-compositor");
+    let binary = profile_dir.join("kuttu-compositor");
     if binary.exists() {
         return binary;
     }
@@ -233,20 +233,20 @@ fn compositor_binary(app_bin: &Path) -> PathBuf {
         .args([
             "build",
             "-p",
-            "aether-compositor",
+            "kuttu-compositor",
             "--bin",
-            "aether-compositor",
+            "kuttu-compositor",
         ])
         .current_dir(root)
         .status()
-        .expect("run cargo build -p aether-compositor");
+        .expect("run cargo build -p kuttu-compositor");
     assert!(
         status.success(),
-        "cargo build -p aether-compositor failed ({status}); build it before this test"
+        "cargo build -p kuttu-compositor failed ({status}); build it before this test"
     );
     assert!(
         binary.exists(),
-        "aether-compositor was not produced at {}",
+        "kuttu-compositor was not produced at {}",
         binary.display()
     );
     binary
@@ -264,7 +264,7 @@ impl RuntimeDir {
             .expect("clock")
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "aether-app-window-{}-{stamp}",
+            "kuttu-app-window-{}-{stamp}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&path);
@@ -302,14 +302,14 @@ impl Compositor {
             .env("XDG_RUNTIME_DIR", runtime_dir)
             // Headless: no DRM, no GPU, no seat. The private runtime dir keeps
             // the test off the developer's real session.
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
             // Stay alive long enough for the app to start and map its window
             // (the default grace is 3 s after the first mapped surface).
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         // Wait for the socket before starting the client.
         let socket = runtime_dir.join("wayland-0");

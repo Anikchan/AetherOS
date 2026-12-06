@@ -1,0 +1,1 @@
+../board/kuttuos/overlay/usr/bin/kuttu-support

@@ -3,7 +3,7 @@
 //!
 //! The compositor's DRM backend turns libinput events into `wl_keyboard.key`
 //! events (`evdev + 8`) plus `wl_keyboard.modifiers`. This test feeds exactly
-//! those values through [`aether_shell::keys::dispatch`], the function the
+//! those values through [`kuttu_shell::keys::dispatch`], the function the
 //! layer host calls from its `wl_keyboard` handler, and asserts the shell moves
 //! focus between surfaces, activates through the same handlers the pointer
 //! uses, and leaves keys it does not own to the focused app.
@@ -16,11 +16,11 @@ use std::path::PathBuf;
 
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::keys::{self, KeyEvent, MOD_MOD4};
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::keys::{self, KeyEvent, MOD_MOD4};
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -54,7 +54,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-keyboard-{}-{}",
+        "kuttu-shell-keyboard-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

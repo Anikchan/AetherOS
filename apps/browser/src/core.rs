@@ -304,7 +304,7 @@ mod tests {
 
     fn temp_root(tag: &str) -> std::path::PathBuf {
         std::env::temp_dir().join(format!(
-            "aether-browser-core-{tag}-{}-{}",
+            "kuttu-browser-core-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -324,11 +324,11 @@ mod tests {
     #[test]
     fn navigating_a_url_records_history_and_session() {
         let mut core = core("navigate");
-        let request = core.navigate("https://aether.example/docs").unwrap();
-        assert_eq!(request.url, "https://aether.example/docs");
-        assert_eq!(core.address(), "aether.example/docs");
+        let request = core.navigate("https://kuttu.example/docs").unwrap();
+        assert_eq!(request.url, "https://kuttu.example/docs");
+        assert_eq!(core.address(), "kuttu.example/docs");
         assert_eq!(core.store.history().len(), 1);
-        assert_eq!(core.store.session(), ["https://aether.example/docs"]);
+        assert_eq!(core.store.session(), ["https://kuttu.example/docs"]);
         let _ = std::fs::remove_dir_all(core.store.root().to_path_buf());
     }
 
@@ -374,10 +374,10 @@ mod tests {
     #[test]
     fn public_tabs_still_bookmark_and_download() {
         let mut core = core("public-ok");
-        core.navigate("https://aether.example/docs");
+        core.navigate("https://kuttu.example/docs");
         assert!(core.toggle_bookmark());
         let id = core
-            .start_download("https://aether.example/os.iso", "os.iso")
+            .start_download("https://kuttu.example/os.iso", "os.iso")
             .expect("public download is tracked");
         core.finish_download(id, 1024, true);
         let reloaded = BrowserStore::open(core.store.root());
@@ -408,7 +408,7 @@ mod tests {
     #[test]
     fn bookmarking_toggles_and_persists() {
         let mut core = core("bookmark");
-        core.navigate("https://aether.example/");
+        core.navigate("https://kuttu.example/");
         assert!(core.toggle_bookmark());
         assert!(core.is_bookmarked());
         assert_eq!(core.store.bookmarks().len(), 1);

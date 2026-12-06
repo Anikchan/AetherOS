@@ -1,4 +1,4 @@
-# aether-sandbox — sandbox, permission broker and Landlock enforcement (P6-T04)
+# kuttu-sandbox — sandbox, permission broker and Landlock enforcement (P6-T04)
 
 Profiles come from the persisted **grants**, never from the manifest alone (a
 denied permission stays denied). Launch is always enforced and **fail-closed**:
@@ -11,8 +11,8 @@ start and the reason is printed — it is never started unsandboxed
 | Layer | Where | What it stops |
 |---|---|---|
 | Namespaces + mounts | `src/enforce.rs` via `bwrap` | App sees only its granted mounts, no network unless granted, no host PID/IPC/UTS |
-| Landlock ruleset | `src/landlock.rs` + `src/bin/aether-landlock.rs` | Filesystem access outside the profile paths, even through symlinks or `..` |
-| Seccomp filter | `src/seccomp.rs` + `src/bin/aether-landlock.rs` | Syscalls that escape the sandbox (mount/pivot_root/chroot, module loading, kexec, bpf, ptrace/process_vm_*, userfaultfd, unshare/setns, keyring, swap, reboot, clock, syslog, raw I/O ports) |
+| Landlock ruleset | `src/landlock.rs` + `src/bin/kuttu-landlock.rs` | Filesystem access outside the profile paths, even through symlinks or `..` |
+| Seccomp filter | `src/seccomp.rs` + `src/bin/kuttu-landlock.rs` | Syscalls that escape the sandbox (mount/pivot_root/chroot, module loading, kexec, bpf, ptrace/process_vm_*, userfaultfd, unshare/setns, keyring, swap, reboot, clock, syslog, raw I/O ports) |
 | Permission broker | `src/permissions.rs` | Prompts, "don't ask again" denials that survive restarts |
 | Profiles | `src/profile.rs` | Builds the path set from grants (read-only system dirs, writable app folder) |
 
@@ -28,16 +28,16 @@ enforced.
 the namespace sandbox:
 
 ```
-bwrap … -- /usr/libexec/aether-landlock --ro /usr --ro /etc --rw /data/app-… -- /data/app-…/bin/app
+bwrap … -- /usr/libexec/kuttu-landlock --ro /usr --ro /etc --rw /data/app-… -- /data/app-…/bin/app
 ```
 
 The shim applies the ruleset (create → add rules → `PR_SET_NO_NEW_PRIVS` →
 `restrict_self`) and only then `exec`s the app. On any failure it exits 126
 without executing the program, so a partial ruleset can never let the app run.
 
-`Runner::require_landlock(true)` (CLI: `aether-runner launch APP --strict-sandbox`)
+`Runner::require_landlock(true)` (CLI: `kuttu-runner launch APP --strict-sandbox`)
 uses this path. The image must install the shim at
-`/usr/libexec/aether-landlock`.
+`/usr/libexec/kuttu-landlock`.
 
 ## Seccomp (fail-closed)
 
@@ -71,23 +71,23 @@ the filter after Landlock and before the exec; if installation fails the shim
 exits 126 without running the program.
 
 ```
-aether-sandbox seccomp [--arch x86_64|aarch64]   # print the filter plan
-aether-landlock --probe --json                   # Landlock + seccomp verdicts
+kuttu-sandbox seccomp [--arch x86_64|aarch64]   # print the filter plan
+kuttu-landlock --probe --json                   # Landlock + seccomp verdicts
 ```
 
 ## Commands
 
 ```bash
-aether-sandbox doctor                 # capabilities, Landlock ABI, seccomp, strict verdict
-aether-sandbox profile --manifest APP/manifest.json --data DIR --granted network
-aether-sandbox landlock --manifest APP/manifest.json --data DIR   # plan or refusal
-aether-sandbox seccomp [--arch x86_64|aarch64]                     # filter plan
-aether-sandbox grant APP-ID PERMISSION
-aether-sandbox revoke APP-ID PERMISSION
-aether-sandbox list APP-ID
+kuttu-sandbox doctor                 # capabilities, Landlock ABI, seccomp, strict verdict
+kuttu-sandbox profile --manifest APP/manifest.json --data DIR --granted network
+kuttu-sandbox landlock --manifest APP/manifest.json --data DIR   # plan or refusal
+kuttu-sandbox seccomp [--arch x86_64|aarch64]                     # filter plan
+kuttu-sandbox grant APP-ID PERMISSION
+kuttu-sandbox revoke APP-ID PERMISSION
+kuttu-sandbox list APP-ID
 
-aether-landlock --probe [--json]      # ABI/verdicts or LANDLOCK_UNAVAILABLE (exit 126)
-aether-landlock [--seccomp] --ro /usr --rw /data/app -- /data/app/bin/app
+kuttu-landlock --probe [--json]      # ABI/verdicts or LANDLOCK_UNAVAILABLE (exit 126)
+kuttu-landlock [--seccomp] --ro /usr --rw /data/app -- /data/app/bin/app
 ```
 
 ## Honest limits
@@ -116,7 +116,7 @@ A path may appear in `file_read`, `file_write` and `devices` more than once
 the shim's argument parser both normalize the rule list through the same
 function: duplicates are collapsed and **read-write wins**, whatever the order.
 The launcher therefore passes one rule per path, and a hand-written
-`aether-landlock --ro DIR --rw DIR` invocation behaves the same way.
+`kuttu-landlock --ro DIR --rw DIR` invocation behaves the same way.
 
 A rule for a path that does not exist is **kept**, not silently skipped: bwrap
 skips the bind (it rejects a missing source), but the Landlock rule stays so the

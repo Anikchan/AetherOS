@@ -20,11 +20,11 @@ Must NOT touch: `os-build/`, `compositor/`, `lifecycled/`, `powerd/`,
 
 | # | Task | Status | Notes |
 |---|---|---|---|
-| 1 | P3-T02 → P4: wire the shell's layer-shell surfaces to the compositor host | **Done (2026-11-26)** | `shell/src/host.rs` plan/negotiate/report, `aether-shell --host-check`/`--host-plan`, 5 integration tests |
+| 1 | P3-T02 → P4: wire the shell's layer-shell surfaces to the compositor host | **Done (2026-11-26)** | `shell/src/host.rs` plan/negotiate/report, `kuttu-shell --host-check`/`--host-plan`, 5 integration tests |
 | 2 | P4-T14: GStreamer play/pause/seek edge cases + tests | **Done (2026-11-26)** | `Engine::set_position`/`set_duration`, spawn-order guarantees, 5 new tests |
-| 3 | P7-T07: verify Settings → Features against `aether-config`'s `FeatureManager` | **Done (2026-11-26)** | 4 new page tests (catalog mirror, reload, errors, removal) |
+| 3 | P7-T07: verify Settings → Features against `kuttu-config`'s `FeatureManager` | **Done (2026-11-26)** | 4 new page tests (catalog mirror, reload, errors, removal) |
 | 4 | On-device acceptance harness kept current | **Done (2026-11-26)** | §1 `--host-check`, §4 features commands, §5 evidence, §6 blocker |
-| 5 | P4-T04 ↔ P3-T05: control-centre effect-tier control | **Done (2026-11-27)** | `shell/src/effects.rs`, control-centre Full/Reduced/Minimal, `--effects-tier`/`--effects-env`/`--effects-check`; persisted through aether-config |
+| 5 | P4-T04 ↔ P3-T05: control-centre effect-tier control | **Done (2026-11-27)** | `shell/src/effects.rs`, control-centre Full/Reduced/Minimal, `--effects-tier`/`--effects-env`/`--effects-check`; persisted through kuttu-config |
 | 6 | Shell tests for the tier control + layer-host check | **Done (2026-11-27)** | `tests/effects.rs` (6), `tests/effects_ui.rs` (1), `layer_host` +1 journal test |
 | 7 | Harness: effect-tier and frame/idle checks | **Done (2026-11-27)** | harness §1b + SHL-AC-04/07 + DA-AC-13 |
 | 8 | P4-T18b browser security/update-channel surface | **Done (2026-11-27)** | `apps/browser/src/security.rs`, `--security-status`/`--security-check`, 8 lib + 5 command tests |
@@ -32,8 +32,8 @@ Must NOT touch: `os-build/`, `compositor/`, `lifecycled/`, `powerd/`,
 ## Progress log
 
 - 2026-11-26: Session start. Read the kickoff, v2 plan, roadmap tracker and the
-  existing D6 results for S3. Baseline `cargo test -p aether-shell -p
-  aether-player -p aether-config -p aether-ui` green (shell 81 lib + 3
+  existing D6 results for S3. Baseline `cargo test -p kuttu-shell -p
+  kuttu-player -p kuttu-config -p kuttu-ui` green (shell 81 lib + 3
   integration, player 17 lib + 2, config 34, ui 5).
 - 2026-11-26: `shell/src/host.rs` — layer-shell host contract. The shell's five
   chrome surfaces are turned into the exact `zwlr_layer_surface_v1` requests
@@ -49,20 +49,20 @@ Must NOT touch: `os-build/`, `compositor/`, `lifecycled/`, `powerd/`,
   The controller pauses before recording (no stray `gst-play-1.0`) and records
   instead of seeking before `play` (next-track/repeat no longer restart the old
   URI). Evidence: `docs/2026/11/26/results/p4-t14-player.md`.
-- 2026-11-26: Features page verified against `aether_config::FeatureManager`:
+- 2026-11-26: Features page verified against `kuttu_config::FeatureManager`:
   rows mirror the catalog and manager rows, a fresh load sees the persisted
   state, repeated actions report manager errors and write nothing, removal
   empties the state file. Evidence:
   `docs/2026/11/26/results/p7-t07-features-ui.md`.
 - 2026-11-26: Harness updated (`docs/2026/11/26/results/on-device-acceptance-harness.md`):
-  §1 now runs `aether-shell --host-check`, §4 lists the automated features
+  §1 now runs `kuttu-shell --host-check`, §4 lists the automated features
   tests, §5 records the evidence paths, §6 notes the `libwayland-client`
   blocker. F1 doc: SHL-AC-10 partially verified + new §9 describing the host
   contract.
 
 ## Final test status (2026-11-26)
 
-`cargo test -p aether-shell -p aether-player -p aether-config -p aether-ui`
+`cargo test -p kuttu-shell -p kuttu-player -p kuttu-config -p kuttu-ui`
 → shell 91 lib + 8 integration (features 1, greeter 1, interaction 1,
 layer_host 5), player 19 lib + 3 integration (codec 1, transport_edges 1,
 ui 1), config 34, ui 5 — all pass, 0 failed.
@@ -71,8 +71,8 @@ ui 1), config 34, ui 5 — all pass, 0 failed.
 
 - **P4-T04 ↔ P3-T05 effect-tier control.** `shell/src/effects.rs` resolves the
   requested tier (`theme.effects-tier`) with the `theme.reduce-transparency`
-  override (Minimal always wins), persists through aether-config, publishes
-  `AETHER_COMPOSITOR_EFFECT_TIER`, and parses the compositor's own markers
+  override (Minimal always wins), persists through kuttu-config, publishes
+  `KUTTU_COMPOSITOR_EFFECT_TIER`, and parses the compositor's own markers
   (`EFFECT_TIER`, `EFFECT_TIER_SWITCH`, `EFFECT_SUMMARY`, `FRAME`,
   `FRAME_CALLBACKS`, `IDLE`, `FRAME_STATS`). Control centre: Effects row +
   Full/Reduced/Minimal segmented control. Commands `--effects-tier`,
@@ -94,7 +94,7 @@ ui 1), config 34, ui 5 — all pass, 0 failed.
 
 ## Final test status (2026-11-27)
 
-`cargo test -p aether-shell -p aether-browser -p aether-config` → shell 99 lib +
+`cargo test -p kuttu-shell -p kuttu-browser -p kuttu-config` → shell 99 lib +
 15 integration (effects 6, effects_ui 1, features 1, greeter 1, interaction 1,
 layer_host 6), browser 54 lib + 6 integration (security 5, ui 1), config 34 —
 all pass, 0 failed.
@@ -106,7 +106,7 @@ all pass, 0 failed.
   Wayland client host runs on the image only. The compositor's
   `p3_t02_headless` test covers the server half.
 - DA-AC-06 real audio, SHL-AC-* on-device rows, cold-launch/idle timings need
-  AetherOS on the Dell (hardware paused).
+  Kuttu-OS on the Dell (hardware paused).
 - P3-T03 XWayland validation, P3-T04 window management are S2 work.
 
 ## Coordination note (2026-11-26, shared working tree)

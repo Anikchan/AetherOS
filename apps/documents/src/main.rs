@@ -1,30 +1,30 @@
-//! `aether-documents` entry point (P4-T13, DA-AC-05).
+//! `kuttu-documents` entry point (P4-T13, DA-AC-05).
 //!
 //! ```text
-//! aether-documents --render <dir>    render app-documents.png into <dir>
-//! aether-documents --info <file>     print block/page/search summary
-//! aether-documents --help
+//! kuttu-documents --render <dir>    render app-documents.png into <dir>
+//! kuttu-documents --info <file>     print block/page/search summary
+//! kuttu-documents --help
 //! ```
 
 use std::path::PathBuf;
 
-use aether_documents::document::{Document, RecentFiles};
-use aether_documents::{DocumentsApp, DocumentsController};
+use kuttu_documents::document::{Document, RecentFiles};
+use kuttu_documents::{DocumentsApp, DocumentsController};
 
 fn usage() {
     println!(
-        "aether-documents — AetherOS Documents / PDF viewer (P4-T13)\n\
+        "kuttu-documents — Kuttu-OS Documents / PDF viewer (P4-T13)\n\
          \n\
          Usage:\n\
-         \x20 aether-documents --render <dir>  render app-documents.png into <dir>\n\
-         \x20 aether-documents --info <file>   parse a file and print its structure\n\
-         \x20 aether-documents --help          this message"
+         \x20 kuttu-documents --render <dir>  render app-documents.png into <dir>\n\
+         \x20 kuttu-documents --info <file>   parse a file and print its structure\n\
+         \x20 kuttu-documents --help          this message"
     );
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let startup =
-        aether_launcher_registry::handle_launch_arg("aether-documents", std::env::args().skip(1));
+        kuttu_launcher_registry::handle_launch_arg("kuttu-documents", std::env::args().skip(1));
     if let Some(code) = startup.exit {
         std::process::exit(code);
     }
@@ -35,18 +35,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .get(1)
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("screenshots"));
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = DocumentsApp::new()?;
             let recent = RecentFiles::new(
                 std::env::temp_dir()
-                    .join("aether-documents-render")
+                    .join("kuttu-documents-render")
                     .join("recent.txt"),
             );
             let controller = DocumentsController::with_demo_content(ui, recent);
             let path = dir.join("app-documents.png");
-            let frame = aether_ui::render::render_png(controller.ui(), 1200, 800, &path)?;
+            let frame = kuttu_ui::render::render_png(controller.ui(), 1200, 800, &path)?;
             println!(
-                "AETHER_APP_DOCUMENTS_RENDERED {} -> {} ({}x{})",
+                "KUTTU_APP_DOCUMENTS_RENDERED {} -> {} ({}x{})",
                 dir.display(),
                 path.display(),
                 frame.width,
@@ -56,9 +56,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // Second page shows the code block, quote and divider styling.
             controller.goto_page(1);
             let page_two = dir.join("app-documents-page2.png");
-            let frame = aether_ui::render::render_png(controller.ui(), 1200, 800, &page_two)?;
+            let frame = kuttu_ui::render::render_png(controller.ui(), 1200, 800, &page_two)?;
             println!(
-                "AETHER_APP_DOCUMENTS_PAGE2_RENDERED {} -> {} ({}x{})",
+                "KUTTU_APP_DOCUMENTS_PAGE2_RENDERED {} -> {} ({}x{})",
                 dir.display(),
                 page_two.display(),
                 frame.width,
@@ -96,7 +96,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ///
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
-/// path: it installs the headless `aether-ui` platform first.
+/// path: it installs the headless `kuttu-ui` platform first.
 fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 

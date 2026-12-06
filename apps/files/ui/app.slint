@@ -1,4 +1,4 @@
-// AetherOS Files (P4-T08, F1 SHL-12).
+// Kuttu-OS Files (P4-T08, F1 SHL-12).
 //
 // Presentation only: the folder model, selection, clipboard and history live in
 // Rust (`src/lib.rs` over `src/fsops.rs`). The three views (list, columns,
@@ -8,7 +8,7 @@ import {
     Icon,
     IconKind,
     Divider,
-    AetherButton,
+    KuttuButton,
     IconButton,
     SegmentedControl,
     SearchField,
@@ -301,31 +301,31 @@ export component FilesApp inherits Window {
                                 padding-top: Tokens.space(2);
                                 padding-bottom: Tokens.space(2);
                                 spacing: Tokens.space(2);
-                                AetherButton {
+                                KuttuButton {
                                     text: "Open";
                                     icon: IconKind.folder;
                                     show-icon: true;
                                     clicked => { root.open_selected(); }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "New folder";
                                     icon: IconKind.plus;
                                     show-icon: true;
                                     clicked => { root.new_folder(); }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "Copy";
                                     clicked => { root.copy_selected(); }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "Move";
                                     clicked => { root.cut_selected(); }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "Paste";
                                     clicked => { root.paste_here(); }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "Trash";
                                     icon: IconKind.trash;
                                     show-icon: true;
@@ -371,7 +371,7 @@ export component FilesApp inherits Window {
                                         accepted => { root.rename_selected(root.rename_text); }
                                     }
                                 }
-                                AetherButton {
+                                KuttuButton {
                                     text: "Rename";
                                     clicked => { root.rename_selected(root.rename_text); }
                                 }

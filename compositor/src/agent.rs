@@ -1,13 +1,13 @@
 //! Runtime control channel for the on-device test agent.
 //!
 //! Injection used to be env-at-boot only ([`crate::inject`]), which cannot
-//! drive a live desktop: the agent process that runs *on* AetherOS (see
+//! drive a live desktop: the agent process that runs *on* Kuttu-OS (see
 //! `docs/2026/12/02/results/agent-control-channel.md`) needs to move the
 //! pointer, click, type and take a screenshot **after** the shell has mapped.
 //! This module is that channel.
 //!
-//! With `AETHER_COMPOSITOR_AGENT=1` the compositor creates (or reuses) the
-//! FIFO at `AETHER_COMPOSITOR_AGENT_FIFO` (default `/run/aether/agent.fifo`),
+//! With `KUTTU_COMPOSITOR_AGENT=1` the compositor creates (or reuses) the
+//! FIFO at `KUTTU_COMPOSITOR_AGENT_FIFO` (default `/run/kuttu/agent.fifo`),
 //! opens it read/write and non-blocking, and inserts it into the calloop event
 //! loop. Complete newline-balanced lines are dispatched one command at a time;
 //! a partial line stays buffered, a write that is not yet there returns
@@ -22,13 +22,13 @@
 //! keydown <evdev>         key press only
 //! keyup <evdev>           key release only
 //! dump <path>             one-shot composed-frame PPM on the next frame
-//! ping                    replies `AETHER_COMPOSITOR_AGENT: state=ready focus=<label|none>`
+//! ping                    replies `KUTTU_COMPOSITOR_AGENT: state=ready focus=<label|none>`
 //! sleep <ms>              acknowledged after the delay (queued, never blocking)
 //! ```
 //!
 //! Every accepted command logs exactly one marker:
-//! `AETHER_COMPOSITOR_AGENT: cmd=<verb> args=<...> state=ok`.
-//! `ping` additionally replies `AETHER_COMPOSITOR_AGENT: state=ready
+//! `KUTTU_COMPOSITOR_AGENT: cmd=<verb> args=<...> state=ok`.
+//! `ping` additionally replies `KUTTU_COMPOSITOR_AGENT: state=ready
 //! focus=<label|none>` (two lines: the command marker the on-device runner
 //! gates its channel check on, and the reply that names the focused surface);
 //! `sleep` is acknowledged by the event-loop tick, after the delay.
@@ -52,14 +52,14 @@ use smithay::reexports::calloop::generic::Generic;
 use smithay::reexports::calloop::{Interest, LoopHandle, Mode, PostAction};
 
 use crate::backend::frame_dump::FrameDump;
-use crate::AetherCompositor;
+use crate::KuttuCompositor;
 
 /// Set to `1` (or `true`/`yes`/`on`) to enable the runtime control channel.
-pub const ENABLE_ENV: &str = "AETHER_COMPOSITOR_AGENT";
+pub const ENABLE_ENV: &str = "KUTTU_COMPOSITOR_AGENT";
 /// Overrides the FIFO path (tests, or a non-root agent).
-pub const FIFO_ENV: &str = "AETHER_COMPOSITOR_AGENT_FIFO";
-/// Default FIFO path: `/run/aether` is where the agent process looks.
-pub const DEFAULT_FIFO: &str = "/run/aether/agent.fifo";
+pub const FIFO_ENV: &str = "KUTTU_COMPOSITOR_AGENT_FIFO";
+/// Default FIFO path: `/run/kuttu` is where the agent process looks.
+pub const DEFAULT_FIFO: &str = "/run/kuttu/agent.fifo";
 
 /// Largest evdev keycode accepted (`KEY_MAX` is `0x2ff`).
 const MAX_EVDEV: u32 = 0x2ff;
@@ -277,7 +277,7 @@ impl AgentState {
         while index < self.sleeps.len() {
             if self.sleeps[index].0 <= now {
                 let (_, ms) = self.sleeps.remove(index);
-                println!("AETHER_COMPOSITOR_AGENT: cmd=sleep args=ms={ms} state=ok");
+                println!("KUTTU_COMPOSITOR_AGENT: cmd=sleep args=ms={ms} state=ok");
             } else {
                 index += 1;
             }
@@ -399,7 +399,7 @@ impl AgentFifo {
             let dropped = pending.len();
             pending.clear();
             println!(
-                "AETHER_COMPOSITOR_AGENT: cmd=? args=bytes={dropped} state=error error=line-too-long no-newline"
+                "KUTTU_COMPOSITOR_AGENT: cmd=? args=bytes={dropped} state=error error=line-too-long no-newline"
             );
         }
         Ok(lines)
@@ -408,16 +408,16 @@ impl AgentFifo {
 
 /// Insert the FIFO into the event loop when the channel is enabled.
 ///
-/// A failure (no permission for `/run/aether`, a path that is not a FIFO) is
+/// A failure (no permission for `/run/kuttu`, a path that is not a FIFO) is
 /// reported and returns; it must not stop the compositor from starting.
-pub fn insert_source(handle: &LoopHandle<'_, AetherCompositor>) -> Result<(), String> {
+pub fn insert_source(handle: &LoopHandle<'_, KuttuCompositor>) -> Result<(), String> {
     if !enabled() {
         return Ok(());
     }
     let path = fifo_path();
     let fifo = AgentFifo::open(&path)?;
     println!(
-        "AETHER_COMPOSITOR_AGENT: state=listening path={}",
+        "KUTTU_COMPOSITOR_AGENT: state=listening path={}",
         path.display()
     );
     handle
@@ -431,7 +431,7 @@ pub fn insert_source(handle: &LoopHandle<'_, AetherCompositor>) -> Result<(), St
                         }
                     }
                     Err(err) if err.kind() == io::ErrorKind::WouldBlock => {}
-                    Err(err) => eprintln!("aether-compositor: agent fifo read: {err}"),
+                    Err(err) => eprintln!("kuttu-compositor: agent fifo read: {err}"),
                 }
                 Ok(PostAction::Continue)
             },
@@ -440,7 +440,7 @@ pub fn insert_source(handle: &LoopHandle<'_, AetherCompositor>) -> Result<(), St
     Ok(())
 }
 
-impl AetherCompositor {
+impl KuttuCompositor {
     /// Dispatch one FIFO line and log exactly one marker for it.
     pub(crate) fn handle_agent_line(&mut self, line: &str) {
         let command = match parse(line) {
@@ -450,7 +450,7 @@ impl AetherCompositor {
                 let verb = fields.next().unwrap_or("?");
                 let args: Vec<&str> = fields.collect();
                 println!(
-                    "AETHER_COMPOSITOR_AGENT: cmd={verb} args={} state=error error={err}",
+                    "KUTTU_COMPOSITOR_AGENT: cmd={verb} args={} state=error error={err}",
                     args.join(" ")
                 );
                 return;
@@ -465,10 +465,10 @@ impl AetherCompositor {
                 // on-device agent gates its channel check on `cmd=ping`) and the
                 // `state=ready` reply, which names the focused surface so the
                 // agent can assert typing landed.
-                println!("AETHER_COMPOSITOR_AGENT: cmd=ping args= state=ok");
+                println!("KUTTU_COMPOSITOR_AGENT: cmd=ping args= state=ok");
                 match self.focused_label() {
-                    Some(label) => println!("AETHER_COMPOSITOR_AGENT: state=ready focus={label}"),
-                    None => println!("AETHER_COMPOSITOR_AGENT: state=ready focus=none"),
+                    Some(label) => println!("KUTTU_COMPOSITOR_AGENT: state=ready focus={label}"),
+                    None => println!("KUTTU_COMPOSITOR_AGENT: state=ready focus=none"),
                 }
                 return;
             }
@@ -490,9 +490,9 @@ impl AetherCompositor {
         let verb = command.verb();
         let args = command.args();
         match self.run_agent_command(command) {
-            Ok(()) => println!("AETHER_COMPOSITOR_AGENT: cmd={verb} args={args} state=ok"),
+            Ok(()) => println!("KUTTU_COMPOSITOR_AGENT: cmd={verb} args={args} state=ok"),
             Err(err) => {
-                println!("AETHER_COMPOSITOR_AGENT: cmd={verb} args={args} state=error error={err}")
+                println!("KUTTU_COMPOSITOR_AGENT: cmd={verb} args={args} state=error error={err}")
             }
         }
     }
@@ -635,7 +635,7 @@ mod tests {
 
         // A real FIFO under the temp dir: `open` also covers the mkfifo path.
         let path = std::env::temp_dir().join(format!(
-            "aether-agent-fifo-test-{}.fifo",
+            "kuttu-agent-fifo-test-{}.fifo",
             std::process::id()
         ));
         let _ = std::fs::remove_file(&path);

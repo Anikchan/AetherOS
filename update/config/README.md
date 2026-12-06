@@ -9,8 +9,8 @@ a slot or boot name disappears.
 
 | RAUC slot | Boot name | Device | D4 name |
 | --- | --- | --- | --- |
-| `rootfs.0` | `A` | `/dev/disk/by-partlabel/aetheros-a` | Root A |
-| `rootfs.1` | `B` | `/dev/disk/by-partlabel/aetheros-b` | Root B |
+| `rootfs.0` | `A` | `/dev/disk/by-partlabel/kuttuos-a` | Root A |
+| `rootfs.1` | `B` | `/dev/disk/by-partlabel/kuttuos-b` | Root B |
 
 The root slots hold a raw squashfs image, so `type=raw` writes the bundle image
 directly into the inactive partition. `/var` and `/home` live on the data
@@ -23,10 +23,10 @@ Production keys are offline (P9-T05 is deferred). For local bundles:
 ```bash
 openssl req -x509 -newkey rsa:4096 -nodes -days 3650 \
   -keyout /etc/rauc/dev-ca.key -out /etc/rauc/dev-ca.cert.pem \
-  -subj "/CN=AetherOS Development CA"
+  -subj "/CN=Kuttu-OS Development CA"
 openssl req -newkey rsa:4096 -nodes \
   -keyout /etc/rauc/dev-signing.key -out /tmp/dev-signing.csr \
-  -subj "/CN=AetherOS Development Signing"
+  -subj "/CN=Kuttu-OS Development Signing"
 openssl x509 -req -in /tmp/dev-signing.csr -CA /etc/rauc/dev-ca.cert.pem \
   -CAkey /etc/rauc/dev-ca.key -CAcreateserial -days 3650 \
   -out /etc/rauc/dev-signing.cert.pem
@@ -42,7 +42,7 @@ development CA in a release image.
 os-build/scripts/rauc-bundle.sh \
   --image os-build/buildroot/output/images/rootfs.squashfs \
   --version 0.1.0 \
-  --out out/aetheros-0.1.0.raucb
+  --out out/kuttuos-0.1.0.raucb
 ```
 
 The script fills `manifest.raucm.tmpl`, calls `rauc bundle --cert
@@ -51,7 +51,7 @@ bundle with `rauc info`.
 
 ## Daemon wiring
 
-`aether-update` uses the state machine for policy and RAUC for the write:
+`kuttu-update` uses the state machine for policy and RAUC for the write:
 
 1. `rauc-sync` reads `rauc status --output-format=json`, makes the booted slot
    authoritative, and keeps a freshly booted pending slot pending.
@@ -79,12 +79,12 @@ format is the GNU one (`<digest>  <filename>`) written by
 verify:
 
 ```bash
-aether-update checksum-create --image out/aetheros-personal-1.0.img   # -> .img.sha256
-aether-update checksum-verify --image out/aetheros-personal-1.0.img
-aether-update plan   --manifest m.toml --image out/aetheros-personal-1.0.img \
-                     --sums out/aetheros-personal-1.0.img.sha256        # dry run, no state write
-aether-update install --manifest m.toml --image out/aetheros-personal-1.0.img \
-                     --sums out/aetheros-personal-1.0.img.sha256
+kuttu-update checksum-create --image out/kuttuos-personal-1.0.img   # -> .img.sha256
+kuttu-update checksum-verify --image out/kuttuos-personal-1.0.img
+kuttu-update plan   --manifest m.toml --image out/kuttuos-personal-1.0.img \
+                     --sums out/kuttuos-personal-1.0.img.sha256        # dry run, no state write
+kuttu-update install --manifest m.toml --image out/kuttuos-personal-1.0.img \
+                     --sums out/kuttuos-personal-1.0.img.sha256
 ```
 
 `plan` and `checksum-verify` never write state; `install` runs the same checks

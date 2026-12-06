@@ -7,7 +7,7 @@
 //! rejected, [`plan`] / [`apply`] return an error and the caller must refuse to
 //! launch instead of exec'ing the app unsandboxed.
 //!
-//! The ruleset is applied by the `aether-landlock` shim
+//! The ruleset is applied by the `kuttu-landlock` shim
 //! ([`SHIM_PATH`]) inside the bubblewrap namespaces, because Landlock is
 //! irreversible for the calling process: the shim applies the rules and then
 //! `exec`s the app.
@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::enforce::SandboxError;
 use crate::profile::SandboxProfile;
 
-/// Installed location of the Landlock shim on AetherOS.
-pub const SHIM_PATH: &str = "/usr/libexec/aether-landlock";
+/// Installed location of the Landlock shim on Kuttu-OS.
+pub const SHIM_PATH: &str = "/usr/libexec/kuttu-landlock";
 
 /// Exit code the shim uses when enforcement is impossible (fail-closed).
 pub const SHIM_REFUSED_EXIT: i32 = 126;
@@ -359,7 +359,7 @@ fn apply_plan(plan: &LandlockPlan) -> Result<LandlockApplied, SandboxError> {
     }
 }
 
-/// Parsed `aether-landlock` invocation (the shim reuses this parser).
+/// Parsed `kuttu-landlock` invocation (the shim reuses this parser).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ShimInvocation {
     pub policy: LandlockPolicy,
@@ -438,7 +438,7 @@ pub fn shim_arguments(policy: &LandlockPolicy, program: &Path) -> Vec<String> {
 #[cfg(target_os = "linux")]
 mod sys {
     //! Raw Landlock syscalls. The numbers are the generic table values 444/445/446
-    //! used on every architecture AetherOS supports; they match
+    //! used on every architecture Kuttu-OS supports; they match
     //! `libc::SYS_landlock_create_ruleset` and friends in libc 0.2.191, but are
     //! spelled out because the dependency allows older 0.2.x releases that
     //! predate those constants.
@@ -714,7 +714,7 @@ mod tests {
         // one ruleset. The shim then fails closed when it cannot open the path
         // (`LandlockRule`, exit 126) instead of starting the app with a
         // silently different rule set.
-        let missing = PathBuf::from("/nonexistent/aether/sandbox/path");
+        let missing = PathBuf::from("/nonexistent/kuttu/sandbox/path");
         let profile = SandboxProfile {
             file_read: vec![missing.clone()],
             file_write: Vec::new(),
@@ -727,7 +727,7 @@ mod tests {
         assert_eq!(policy.rules[0].path, missing);
         assert_eq!(
             shim_arguments(&policy, Path::new("/bin/app")),
-            vec!["--ro", "/nonexistent/aether/sandbox/path", "--", "/bin/app"]
+            vec!["--ro", "/nonexistent/kuttu/sandbox/path", "--", "/bin/app"]
         );
         let plan = plan(&LandlockStatus::Available { abi: 3 }, &policy).unwrap();
         assert_eq!(plan.rule_count(), 1, "the plan does not drop missing paths");

@@ -10,10 +10,10 @@
 //! same entry points the Slint surfaces call.
 //!
 //! The layout comes from the first of: `--keymap <layout> [variant]`, the
-//! `AETHER_SHELL_KEYMAP="<layout> [variant]"` environment override,
+//! `KUTTU_SHELL_KEYMAP="<layout> [variant]"` environment override,
 //! `/etc/default/keyboard` (`XKBLAYOUT` / `XKBVARIANT`, the file the installer
 //! and `dpkg-reconfigure keyboard-configuration` write), then `us`. The choice is
-//! logged once, before the first key is translated (`AETHER_SHELL_KEYMAP: …`),
+//! logged once, before the first key is translated (`KUTTU_SHELL_KEYMAP: …`),
 //! so the journal says which layout the session actually runs.
 //!
 //! [`crate::wayland`] feeds the events it reads off `wl_keyboard` into
@@ -64,14 +64,14 @@ const XKB_MODEL: &str = "pc105";
 /// The file the installer / `keyboard-configuration` writes the layout to.
 pub const KEYBOARD_CONFIG: &str = "/etc/default/keyboard";
 /// Overrides [`KEYBOARD_CONFIG`]: `"<layout> [variant]"` (`"de nodeadkeys"`).
-pub const KEYMAP_ENV: &str = "AETHER_SHELL_KEYMAP";
+pub const KEYMAP_ENV: &str = "KUTTU_SHELL_KEYMAP";
 
-/// Where the resolved keymap came from, for the `AETHER_SHELL_KEYMAP` marker.
+/// Where the resolved keymap came from, for the `KUTTU_SHELL_KEYMAP` marker.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum KeymapSource {
-    /// `aether-shell --keymap <layout> [variant]` (acceptance harness).
+    /// `kuttu-shell --keymap <layout> [variant]` (acceptance harness).
     Flag,
-    /// `AETHER_SHELL_KEYMAP` in the environment.
+    /// `KUTTU_SHELL_KEYMAP` in the environment.
     Env,
     /// `XKBLAYOUT` / `XKBVARIANT` in [`KEYBOARD_CONFIG`].
     File,
@@ -180,23 +180,23 @@ impl Keymap {
         Some(entry.name.clone())
     }
 
-    /// `AETHER_SHELL_KEYMAP: layout=<l> variant=<v> source=<s>`, logged once
+    /// `KUTTU_SHELL_KEYMAP: layout=<l> variant=<v> source=<s>`, logged once
     /// before the first key is translated.
     pub fn line(&self) -> String {
         format!(
-            "AETHER_SHELL_KEYMAP: layout={} variant={} source={}",
+            "KUTTU_SHELL_KEYMAP: layout={} variant={} source={}",
             self.layout,
             variant_label(&self.variant),
             self.source.as_str()
         )
     }
 
-    /// `AETHER_SHELL_KEYMAP_KEY: …`, one line per owned key (`--keymap-check`).
+    /// `KUTTU_SHELL_KEYMAP_KEY: …`, one line per owned key (`--keymap-check`).
     pub fn rows(&self) -> String {
         let mut out = String::new();
         for entry in &self.entries {
             out.push_str(&format!(
-                "AETHER_SHELL_KEYMAP_KEY: evdev={} xkb={} keysym=0x{:04x} \
+                "KUTTU_SHELL_KEYMAP_KEY: evdev={} xkb={} keysym=0x{:04x} \
                  shift_keysym=0x{:04x} name={}\n",
                 entry.evdev,
                 xkb_keycode(entry.evdev),
@@ -372,7 +372,7 @@ pub fn request_from(env: Option<&str>, file: Option<&str>) -> (String, String, K
     ("us".to_string(), String::new(), KeymapSource::Default)
 }
 
-/// The live request: `AETHER_SHELL_KEYMAP`, then `/etc/default/keyboard`, then
+/// The live request: `KUTTU_SHELL_KEYMAP`, then `/etc/default/keyboard`, then
 /// `us`.
 pub fn request() -> (String, String, KeymapSource) {
     let env = std::env::var(KEYMAP_ENV).ok();
@@ -388,7 +388,7 @@ pub fn resolve(layout: &str, variant: &str, source: KeymapSource) -> (Keymap, Ve
         return (keymap, warnings);
     }
     warnings.push(format!(
-        "AETHER_SHELL_KEYMAP_WARNING: layout={layout} variant={} source={} \
+        "KUTTU_SHELL_KEYMAP_WARNING: layout={layout} variant={} source={} \
          fallback=us reason=compile-failed",
         variant_label(variant),
         source.as_str()
@@ -397,7 +397,7 @@ pub fn resolve(layout: &str, variant: &str, source: KeymapSource) -> (Keymap, Ve
         Some(keymap) => (keymap, warnings),
         None => {
             warnings.push(
-                "AETHER_SHELL_KEYMAP_WARNING: layout=us fallback=builtin \
+                "KUTTU_SHELL_KEYMAP_WARNING: layout=us fallback=builtin \
                  reason=xkb-data-unavailable"
                     .to_string(),
             );
@@ -422,7 +422,7 @@ pub fn keymap() -> &'static Keymap {
 }
 
 /// Resolve the keymap at startup instead of on the first key, so the
-/// `AETHER_SHELL_KEYMAP` marker is in the journal before any input arrives.
+/// `KUTTU_SHELL_KEYMAP` marker is in the journal before any input arrives.
 pub fn init_keymap() -> &'static Keymap {
     keymap()
 }
@@ -467,7 +467,7 @@ impl KeyInput {
     }
 }
 
-/// What one key press did, for the host log (`AETHER_SHELL_KEY`).
+/// What one key press did, for the host log (`KUTTU_SHELL_KEY`).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyEvent {
     pub evdev: u32,
@@ -487,13 +487,13 @@ pub struct KeyEvent {
 }
 
 impl KeyEvent {
-    /// `AETHER_SHELL_KEY: …` marker line. `focus=` is the surface that received
+    /// `KUTTU_SHELL_KEY: …` marker line. `focus=` is the surface that received
     /// the key (it matches the compositor's `SEAT_FOCUS … layer=`); `ring=` is
     /// the shell's focus ring after the event; `target=` is the routing
     /// decision (`shell` / `app` / `none`).
     pub fn line(&self) -> String {
         format!(
-            "AETHER_SHELL_KEY: evdev={} keysym={} binding={} handled={} focus={} ring={} target={}",
+            "KUTTU_SHELL_KEY: evdev={} keysym={} binding={} handled={} focus={} ring={} target={}",
             self.evdev,
             self.keysym
                 .map(|keysym| format!("0x{keysym:04x}"))
@@ -583,7 +583,7 @@ mod tests {
     use super::*;
 
     /// The explicit `us` keymap (not the process keymap, which a developer's
-    /// `AETHER_SHELL_KEYMAP` could override).
+    /// `KUTTU_SHELL_KEYMAP` could override).
     fn us() -> Keymap {
         Keymap::from_names("us", "", KeymapSource::Default).unwrap_or_else(Keymap::builtin_us)
     }
@@ -741,7 +741,7 @@ mod tests {
         assert_eq!(keymap.keysym(16, false), Some(0x0071));
         let warning = warnings.join("\n");
         assert!(
-            warning.contains("AETHER_SHELL_KEYMAP_WARNING:"),
+            warning.contains("KUTTU_SHELL_KEYMAP_WARNING:"),
             "a fallback is logged, never silent: {warning}"
         );
         assert!(warning.contains("layout=nonsense-layout"), "{warning}");
@@ -749,7 +749,7 @@ mod tests {
         assert!(warning.contains("fallback=us"), "{warning}");
         assert_eq!(
             keymap.line(),
-            "AETHER_SHELL_KEYMAP: layout=us variant=none source=default"
+            "KUTTU_SHELL_KEYMAP: layout=us variant=none source=default"
         );
     }
 
@@ -805,14 +805,14 @@ mod tests {
             keysym: Some(XKB_TAB),
             binding: Some("tab".into()),
             handled: true,
-            surface: Some("aether-shell-launcher"),
+            surface: Some("kuttu-shell-launcher"),
             ring: Surface::ControlCenter,
             target: "shell",
         };
         assert_eq!(
             event.line(),
-            "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-             focus=aether-shell-launcher ring=control-center target=shell"
+            "KUTTU_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
+             focus=kuttu-shell-launcher ring=control-center target=shell"
         );
         let unowned = KeyEvent {
             evdev: 113,

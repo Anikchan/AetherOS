@@ -8,9 +8,9 @@ use std::path::PathBuf;
 
 use slint::{ComponentHandle, Model};
 
-use aether_shell::config::{Category, SettingsStore};
-use aether_shell::services::Services;
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::{Category, SettingsStore};
+use kuttu_shell::services::Services;
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct NoopServices;
@@ -31,7 +31,7 @@ impl Services for NoopServices {
     fn set_power_mode(&mut self, _mode: PowerMode) -> Result<(), String> {
         Ok(())
     }
-    fn battery(&mut self) -> Option<aether_shell::services::Battery> {
+    fn battery(&mut self) -> Option<kuttu_shell::services::Battery> {
         None
     }
     fn lock_session(&mut self) -> Result<(), String> {
@@ -41,7 +41,7 @@ impl Services for NoopServices {
 
 fn temp_root(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-features-{tag}-{}-{}",
+        "kuttu-shell-features-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -102,7 +102,7 @@ fn settings_features_installs_and_persists_packs() {
     assert!(!controller.ui().get_feature_failed());
     assert!(
         features_file.exists(),
-        "features.toml is written for aetherctl and the next session"
+        "features.toml is written for kuttuctl and the next session"
     );
     let saved = std::fs::read_to_string(&features_file).unwrap();
     assert!(saved.contains("D"), "persisted state names the pack: {saved}");
@@ -142,7 +142,7 @@ fn settings_features_installs_and_persists_packs() {
         .contains("does not exist"));
 
     // --- Settings → Features state round-trips through a fresh controller -
-    let reloaded = aether_shell::FeaturesPage::load(&features_file);
+    let reloaded = kuttu_shell::FeaturesPage::load(&features_file);
     assert!(reloaded.rows().iter().all(|row| !row.installed));
 
     std::fs::remove_dir_all(&root).ok();

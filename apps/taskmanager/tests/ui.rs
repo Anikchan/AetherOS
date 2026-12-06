@@ -12,9 +12,9 @@
 use i_slint_backend_testing::ElementQuery;
 use slint::{ComponentHandle, Model};
 
-use aether_taskmanager::model::EnergyImpact;
-use aether_taskmanager::window::ActivityManagerApp;
-use aether_taskmanager::{demo_rows, ActivityManagerWindow};
+use kuttu_taskmanager::model::EnergyImpact;
+use kuttu_taskmanager::window::ActivityManagerApp;
+use kuttu_taskmanager::{demo_rows, ActivityManagerWindow};
 
 #[test]
 fn energy_column_is_bound_to_the_contract() {
@@ -71,7 +71,7 @@ fn energy_column_is_bound_to_the_contract() {
         "the footer states the CPU formula: {note}"
     );
     assert!(
-        note.contains(aether_taskmanager::CPU_CONVENTION),
+        note.contains(kuttu_taskmanager::CPU_CONVENTION),
         "the footer states the one-core convention: {note}"
     );
     assert!(

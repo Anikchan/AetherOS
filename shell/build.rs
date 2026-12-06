@@ -4,7 +4,7 @@ fn main() {
     link_xkbcommon();
     let config = slint_build::CompilerConfiguration::new().with_debug_info(true);
     slint_build::compile_with_config("ui/surfaces.slint", config)
-        .expect("AetherOS shell surfaces compile");
+        .expect("Kuttu-OS shell surfaces compile");
 }
 
 /// libxkbcommon is a system library (the Rust bindings carry

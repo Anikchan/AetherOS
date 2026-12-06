@@ -1,4 +1,4 @@
-//! AetherOS power daemon (`aether-powerd`, P5-T09..T17, design D5 and F14).
+//! Kuttu-OS power daemon (`kuttu-powerd`, P5-T09..T17, design D5 and F14).
 //!
 //! - [`policy`]: profile switching, thermal cap, low-battery state machine
 //! - [`estimator`]: time-remaining moving average with spike rejection

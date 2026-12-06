@@ -151,7 +151,7 @@ impl CalendarController {
         let mut store = self.store.borrow_mut();
         let seed = [
             ("Stand-up", today, today, 9 * 60 + 30, 9 * 60 + 45, EventColor::Accent, "Design room"),
-            ("Design review", today, today, 14 * 60, 15 * 60 + 30, EventColor::Warning, "Review the AetherOS shell"),
+            ("Design review", today, today, 14 * 60, 15 * 60 + 30, EventColor::Warning, "Review the Kuttu-OS shell"),
             ("Release polish", today, today.add_days(2), 9 * 60, 18 * 60, EventColor::Success, "Freeze the 0.1.0 image"),
             ("1:1 with Priya", today.add_days(1), today.add_days(1), 11 * 60, 11 * 60 + 30, EventColor::Accent, ""),
             ("Weekly review", today.add_days(-1), today.add_days(-1), 16 * 60, 17 * 60, EventColor::Neutral, ""),

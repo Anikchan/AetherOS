@@ -16,9 +16,9 @@ use std::process::Stdio;
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use aether_pkg::manifest::{AppId, PackageKind};
-use aether_pkg::{InstalledApp, Installer, Paths, Registry};
-use aether_sandbox::{Enforcer, Sandbox, SandboxCapabilities, SandboxError, SandboxProfile};
+use kuttu_pkg::manifest::{AppId, PackageKind};
+use kuttu_pkg::{InstalledApp, Installer, Paths, Registry};
+use kuttu_sandbox::{Enforcer, Sandbox, SandboxCapabilities, SandboxError, SandboxProfile};
 
 pub use engine_package::{EngineError, EngineFile, EnginePackage, ENGINE_MANIFEST};
 pub use windows::{
@@ -73,7 +73,7 @@ pub struct EngineRegistry {
 impl EngineRegistry {
     pub fn system() -> Self {
         Self {
-            engine_root: PathBuf::from("/usr/lib/aether/engines"),
+            engine_root: PathBuf::from("/usr/lib/kuttu/engines"),
         }
     }
 
@@ -170,7 +170,7 @@ impl EngineRegistry {
             .collect()
     }
 
-    /// Write `aether-engine.toml` into a staged engine directory (P6-T05).
+    /// Write `kuttu-engine.toml` into a staged engine directory (P6-T05).
     pub fn package(
         &self,
         source: &Path,
@@ -276,7 +276,7 @@ pub struct Runner {
     pub paths: Paths,
     pub engines: EngineRegistry,
     pub dry_run: bool,
-    /// Fail-closed Landlock enforcement through the `aether-landlock` shim.
+    /// Fail-closed Landlock enforcement through the `kuttu-landlock` shim.
     pub strict_landlock: bool,
     capabilities: Option<SandboxCapabilities>,
 }
@@ -343,12 +343,12 @@ impl Runner {
         let manifest = &installed.manifest;
         let engine = self.engines.engine_for(manifest.kind).ok_or_else(|| {
             LaunchError::EngineMissing(format!(
-                "{} packages cannot run on AetherOS (detector P6-T08)",
+                "{} packages cannot run on Kuttu-OS (detector P6-T08)",
                 manifest.kind.as_str()
             ))
         })?;
 
-        let granted: BTreeSet<String> = aether_sandbox::Broker::load(
+        let granted: BTreeSet<String> = kuttu_sandbox::Broker::load(
             self.paths.registry.with_file_name("permissions.json"),
         )
         .store
@@ -396,7 +396,7 @@ impl Runner {
             enforcer.command_strict(
                 &plan.profile,
                 &program,
-                Path::new(aether_sandbox::landlock::SHIM_PATH),
+                Path::new(kuttu_sandbox::landlock::SHIM_PATH),
             )?
         } else {
             enforcer.command(&plan.profile, &program)?
@@ -448,8 +448,8 @@ pub fn desktop_entry(paths: &Paths, id: &AppId) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_pkg::manifest::{compute_files, write_manifest, PackageManifest};
-    use aether_pkg::PackageInstaller;
+    use kuttu_pkg::manifest::{compute_files, write_manifest, PackageManifest};
+    use kuttu_pkg::PackageInstaller;
     use std::path::Path;
     use std::io::Write;
 
@@ -457,7 +457,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-runner-{tag}-{}-{}-{}",
+            "kuttu-runner-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -547,7 +547,7 @@ mod tests {
     fn strict_layers_are_fail_closed() {
         let root = temp_root("strict-ll");
         let (paths, id) = make_bundle(&root, PackageKind::NativeBundle);
-        let landlock = aether_sandbox::landlock::probe().is_available();
+        let landlock = kuttu_sandbox::landlock::probe().is_available();
         let runner = Runner::new(paths.clone(), EngineRegistry::at(root.join("engines")))
             .with_capabilities(SandboxCapabilities {
                 bwrap: Some(PathBuf::from("/usr/bin/bwrap")),
@@ -556,7 +556,7 @@ mod tests {
             })
             .require_strict_layers(true)
             .dry_run();
-        let seccomp = aether_sandbox::seccomp::probe().available;
+        let seccomp = kuttu_sandbox::seccomp::probe().available;
         match runner.launch(&id) {
             Ok(handle) => {
                 assert!(

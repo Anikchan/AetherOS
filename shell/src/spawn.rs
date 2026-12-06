@@ -1,6 +1,6 @@
 //! The process seam for the launcher (P4 launch path).
 //!
-//! `aether-launcher-registry` owns the apps-side contract: which id maps to which
+//! `kuttu-launcher-registry` owns the apps-side contract: which id maps to which
 //! executable and the argv the shell must start ([`registry::launch_argv`]).
 //! [`crate::app::ShellController`] decides *when* to start an app; this module
 //! decides *how*, behind the [`Spawner`] seam, so a test or a host can observe
@@ -12,12 +12,12 @@
 //! does not own (an installed `.desktop` entry, a shell-owned surface) keeps its
 //! `Exec` line, run through `sh -c "exec …"` so quoted arguments still work.
 
-use aether_launcher_registry as registry;
+use kuttu_launcher_registry as registry;
 
 /// Where a launcher argv came from, for the host log.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Source {
-    /// `aether_launcher_registry::launch_argv`: `<exec> --launch <id>`.
+    /// `kuttu_launcher_registry::launch_argv`: `<exec> --launch <id>`.
     Registry,
     /// The app's own `Exec` line, for ids the registry does not own.
     Exec,
@@ -102,24 +102,24 @@ impl Spawner for ProcessSpawner {
     }
 }
 
-/// Client for the `aether-freezer` daemon (`apps/freezer`).
+/// Client for the `kuttu-freezer` daemon (`apps/freezer`).
 ///
 /// The shell must not duplicate cgroup logic, so it only speaks this tiny
 /// newline protocol: `adopt <id> <pid>` once a launcher child exists, and
 /// `active <id>` when the user returns to an app. Every failure is ignored by
 /// the caller on purpose (a missing daemon or no cgroup v2 must never break
-/// the launcher). `AETHER_FREEZER_DISABLE=1` opts out entirely, so tests and
+/// the launcher). `KUTTU_FREEZER_DISABLE=1` opts out entirely, so tests and
 /// islands without cgroups never touch a socket.
 pub mod freezer {
     use std::io::Write;
     use std::path::PathBuf;
     use std::time::Duration;
 
-    pub const DISABLE_ENV: &str = "AETHER_FREEZER_DISABLE";
-    pub const SOCKET_ENV: &str = "AETHER_FREEZER_SOCKET";
-    pub const DEFAULT_SOCKET: &str = "/run/aether-freezer/freezer.sock";
+    pub const DISABLE_ENV: &str = "KUTTU_FREEZER_DISABLE";
+    pub const SOCKET_ENV: &str = "KUTTU_FREEZER_SOCKET";
+    pub const DEFAULT_SOCKET: &str = "/run/kuttu-freezer/freezer.sock";
 
-    /// True when `AETHER_FREEZER_DISABLE` is set to anything but "0"/empty.
+    /// True when `KUTTU_FREEZER_DISABLE` is set to anything but "0"/empty.
     pub fn disabled() -> bool {
         match std::env::var(DISABLE_ENV) {
             Ok(value) => !value.is_empty() && value != "0",
@@ -201,18 +201,18 @@ mod tests {
 
     #[test]
     fn registry_ids_use_the_launch_handshake() {
-        let (argv, source) = launch_argv("aether-files", "aether-files");
+        let (argv, source) = launch_argv("kuttu-files", "kuttu-files");
         assert_eq!(
             argv,
             vec![
-                "aether-files".to_string(),
+                "kuttu-files".to_string(),
                 "--launch".to_string(),
-                "aether-files".to_string()
+                "kuttu-files".to_string()
             ]
         );
         assert_eq!(source, Source::Registry);
         assert_eq!(
-            launch_argv("aether-taskmanager", "aether-taskmanager").1,
+            launch_argv("kuttu-taskmanager", "kuttu-taskmanager").1,
             Source::Registry
         );
     }
@@ -258,12 +258,12 @@ mod tests {
         }
 
         let spawner = Recording::default();
-        let (argv, source, outcome) = launch("aether-text", "aether-text", &spawner);
+        let (argv, source, outcome) = launch("kuttu-text", "kuttu-text", &spawner);
         assert!(outcome.is_ok());
         assert_eq!(source, Source::Registry);
         assert_eq!(
             argv,
-            vec!["aether-text", "--launch", "aether-text"],
+            vec!["kuttu-text", "--launch", "kuttu-text"],
             "the argv handed back is the one that was started"
         );
         let calls = spawner.0.borrow();
@@ -273,7 +273,7 @@ mod tests {
 
     #[test]
     fn the_process_spawner_runs_a_harmless_argv() {
-        // No GUI and no AetherOS app binary: `true` proves the real process
+        // No GUI and no Kuttu-OS app binary: `true` proves the real process
         // seam is wired and that arguments are passed verbatim.
         let true_bin = ["/bin/true", "/usr/bin/true"]
             .into_iter()
@@ -285,9 +285,9 @@ mod tests {
             .expect("the process seam starts true");
         // A missing program is an error (logged by the shell), not a panic.
         let error = spawner
-            .spawn(&["aether-shell-does-not-exist".into()])
+            .spawn(&["kuttu-shell-does-not-exist".into()])
             .expect_err("missing programs report an error");
-        assert!(error.contains("cannot start aether-shell-does-not-exist"));
+        assert!(error.contains("cannot start kuttu-shell-does-not-exist"));
         let empty = spawner.spawn(&[]).expect_err("an empty argv cannot start");
         assert_eq!(empty, "empty launch argv");
     }
@@ -308,7 +308,7 @@ mod tests {
         use std::io::BufRead;
 
         let _guard = ENV_LOCK.lock().unwrap();
-        let dir = std::env::temp_dir().join(format!("aether-freezer-spawn-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-freezer-spawn-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let socket = dir.join("freezer.sock");
@@ -319,9 +319,9 @@ mod tests {
         let argv = vec![
             true_binary(),
             "--launch".to_string(),
-            "aether-files".to_string(),
+            "kuttu-files".to_string(),
         ];
-        let outcome = ProcessSpawner.spawn_for("aether-files", &argv);
+        let outcome = ProcessSpawner.spawn_for("kuttu-files", &argv);
         let requests: Vec<String> = (0..2)
             .map(|_| {
                 let (stream, _) = listener.accept().expect("a freezer request");
@@ -338,7 +338,7 @@ mod tests {
 
         outcome.expect("the app itself started");
         assert!(
-            requests[0].starts_with("adopt aether-files "),
+            requests[0].starts_with("adopt kuttu-files "),
             "the child pid is adopted: {requests:?}"
         );
         let pid: u32 = requests[0]
@@ -348,7 +348,7 @@ mod tests {
             .parse()
             .expect("a numeric pid");
         assert!(pid > 0);
-        assert_eq!(requests[1], "active aether-files");
+        assert_eq!(requests[1], "active kuttu-files");
     }
 
     #[test]
@@ -356,22 +356,22 @@ mod tests {
         let _guard = ENV_LOCK.lock().unwrap();
         std::env::remove_var(freezer::SOCKET_ENV);
         std::env::set_var(freezer::DISABLE_ENV, "1");
-        let error = freezer::adopt("aether-files", 1).unwrap_err();
+        let error = freezer::adopt("kuttu-files", 1).unwrap_err();
         assert!(error.contains("disabled"), "{error}");
         std::env::remove_var(freezer::DISABLE_ENV);
 
-        for id in ["", "../etc", "aether files", ".hidden", "a/b"] {
+        for id in ["", "../etc", "kuttu files", ".hidden", "a/b"] {
             let error = freezer::adopt(id, 1).unwrap_err();
             assert!(error.contains("invalid app id"), "{id:?}: {error}");
         }
-        assert!(freezer::valid_id("aether-files"));
-        assert!(!freezer::valid_id("Aether/Files"));
+        assert!(freezer::valid_id("kuttu-files"));
+        assert!(!freezer::valid_id("Kuttu/Files"));
         // No daemon: a valid request is reported, never panics or blocks.
         std::env::set_var(
             freezer::SOCKET_ENV,
-            std::env::temp_dir().join("aether-freezer-no-daemon.sock"),
+            std::env::temp_dir().join("kuttu-freezer-no-daemon.sock"),
         );
-        let error = freezer::activate("aether-files").unwrap_err();
+        let error = freezer::activate("kuttu-files").unwrap_err();
         assert!(error.contains("no freezer daemon"), "{error}");
         std::env::remove_var(freezer::SOCKET_ENV);
     }

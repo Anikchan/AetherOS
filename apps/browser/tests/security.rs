@@ -1,8 +1,8 @@
-//! Browser security surface through the real `aether-browser` binary (P4-T18b).
+//! Browser security surface through the real `kuttu-browser` binary (P4-T18b).
 //!
 //! `--security-status` / `--security-check` are the acceptance-harness surface
 //! for the security baseline and the update channel. The engine version is
-//! injected with `AETHER_WEBKITGTK_VERSION` so these tests run on hosts without
+//! injected with `KUTTU_WEBKITGTK_VERSION` so these tests run on hosts without
 //! WebKitGTK and still assert the exact on-image verdicts.
 
 use std::path::PathBuf;
@@ -10,7 +10,7 @@ use std::process::Command;
 
 fn temp_config_home(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-browser-security-cli-{tag}-{}-{}",
+        "kuttu-browser-security-cli-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -24,14 +24,14 @@ fn browser_with_engine(
     args: &[&str],
     engine: Option<&str>,
 ) -> std::process::Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_aether-browser"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kuttu-browser"));
     command
         .args(args)
         .env("XDG_CONFIG_HOME", config_home)
-        .env_remove("AETHER_WEBKITGTK_VERSION");
+        .env_remove("KUTTU_WEBKITGTK_VERSION");
     match engine {
         Some(version) => {
-            command.env("AETHER_WEBKITGTK_VERSION", version);
+            command.env("KUTTU_WEBKITGTK_VERSION", version);
         }
         // An empty PATH makes the `pkg-config` probe fail, which is exactly the
         // "adapter only" host the status command must describe honestly.
@@ -39,7 +39,7 @@ fn browser_with_engine(
             command.env("PATH", "");
         }
     }
-    command.output().expect("run aether-browser")
+    command.output().expect("run kuttu-browser")
 }
 
 #[test]
@@ -49,7 +49,7 @@ fn a_supported_engine_passes_the_default_baseline() {
     let output = browser_with_engine(&home, &["--security-status"], Some("2.48.1"));
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{text}");
-    assert!(text.starts_with("AETHER_BROWSER_SECURITY_OK\n"), "{text}");
+    assert!(text.starts_with("KUTTU_BROWSER_SECURITY_OK\n"), "{text}");
     assert!(text.contains("channel=stable updates=os-image"), "{text}");
     assert!(
         text.contains("https-only=on mixed-content=blocked third-party-cookies=blocked"),
@@ -69,11 +69,11 @@ fn an_engine_below_the_security_floor_fails_the_check() {
     let output = browser_with_engine(&home, &["--security-check"], Some("2.42.3"));
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(4), "stdout:\n{text}");
-    assert!(text.starts_with("AETHER_BROWSER_SECURITY_FAILED\n"), "{text}");
+    assert!(text.starts_with("KUTTU_BROWSER_SECURITY_FAILED\n"), "{text}");
     assert!(text.contains("verdict=outdated"), "{text}");
     assert!(
         text.contains(
-            "AETHER_BROWSER_SECURITY_PROBLEM: WebKitGTK 2.42.3 is older than the 2.44 security floor"
+            "KUTTU_BROWSER_SECURITY_PROBLEM: WebKitGTK 2.42.3 is older than the 2.44 security floor"
         ),
         "{text}"
     );
@@ -90,12 +90,12 @@ fn the_adapter_only_host_is_a_note_but_the_strict_check_requires_the_engine() {
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{text}");
     assert!(text.contains("verdict=absent"), "{text}");
-    assert!(text.contains("AETHER_BROWSER_SECURITY_NOTE"), "{text}");
+    assert!(text.contains("KUTTU_BROWSER_SECURITY_NOTE"), "{text}");
 
     let output = browser_with_engine(&home, &["--security-check"], None);
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(5), "stdout:\n{text}");
-    assert!(text.contains("AETHER_BROWSER_SECURITY_FAILED"), "{text}");
+    assert!(text.contains("KUTTU_BROWSER_SECURITY_FAILED"), "{text}");
     assert!(text.contains("WebKitGTK is not installed"), "{text}");
     let _ = std::fs::remove_dir_all(home);
 }
@@ -103,7 +103,7 @@ fn the_adapter_only_host_is_a_note_but_the_strict_check_requires_the_engine() {
 #[test]
 fn the_channel_and_a_weakened_baseline_are_reported() {
     let home = temp_config_home("beta");
-    let browser_dir = home.join("aether").join("browser");
+    let browser_dir = home.join("kuttu").join("browser");
     std::fs::create_dir_all(&browser_dir).unwrap();
 
     // Beta channel with the baseline intact: a pass that names the stream.
@@ -127,7 +127,7 @@ fn the_channel_and_a_weakened_baseline_are_reported() {
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(5), "stdout:\n{text}");
     assert!(
-        text.contains("AETHER_BROWSER_SECURITY_PROBLEM: HTTPS-only is disabled"),
+        text.contains("KUTTU_BROWSER_SECURITY_PROBLEM: HTTPS-only is disabled"),
         "{text}"
     );
     assert!(text.contains("https-only=off mixed-content=blocked"), "{text}");
@@ -137,7 +137,7 @@ fn the_channel_and_a_weakened_baseline_are_reported() {
 #[test]
 fn a_malformed_security_file_is_reported_not_ignored() {
     let home = temp_config_home("malformed");
-    let browser_dir = home.join("aether").join("browser");
+    let browser_dir = home.join("kuttu").join("browser");
     std::fs::create_dir_all(&browser_dir).unwrap();
     std::fs::write(browser_dir.join("security.toml"), "not = = toml").unwrap();
 

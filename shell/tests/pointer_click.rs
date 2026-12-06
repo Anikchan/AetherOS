@@ -6,7 +6,7 @@
 //! the handlers the design system already wires (the dock tiles here) run
 //! exactly as they do in the composed desktop.
 //!
-//! The compositor's headless hook (`AETHER_COMPOSITOR_INJECT_POINTER`) replays
+//! The compositor's headless hook (`KUTTU_COMPOSITOR_INJECT_POINTER`) replays
 //! one action per run — a motion, optionally with a click — so a full
 //! motion-then-press-then-release sequence cannot be injected over the socket.
 //! This test drives the router directly at the surface-local coordinates the
@@ -20,13 +20,13 @@
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::host::plan;
-use aether_shell::paint::LayerPainter;
-use aether_shell::pointer::{PointerEvent, PointerKind, PointerRouter, BTN_LEFT};
-use aether_shell::services::{Battery, Services};
-use aether_shell::spawn::Spawner;
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::host::plan;
+use kuttu_shell::paint::LayerPainter;
+use kuttu_shell::pointer::{PointerEvent, PointerKind, PointerRouter, BTN_LEFT};
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::spawn::Spawner;
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -78,7 +78,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-pointer-{}-{}",
+        "kuttu-pointer-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -96,7 +96,7 @@ const DOCK_TILE_0: (f64, f64) = (261.0, 32.0);
 
 #[test]
 fn a_socket_style_click_on_the_dock_activates_its_tile() {
-    aether_ui::render::init().expect("software renderer platform");
+    kuttu_ui::render::init().expect("software renderer platform");
     let root = temp_config_root();
     let ui = ShellRoot::new().expect("ShellRoot");
     let controller = ShellController::new(
@@ -124,11 +124,11 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
 
     let mut router = PointerRouter::new();
     let before = controller.state().active_app.clone();
-    assert_eq!(before, "AetherOS", "nothing is active before the click");
+    assert_eq!(before, "Kuttu-OS", "nothing is active before the click");
 
     // enter → motion → press → release, exactly what `wl_pointer` delivers.
     let enter = PointerEvent {
-        surface: "aether-shell-dock",
+        surface: "kuttu-shell-dock",
         local: DOCK_TILE_0,
         placement,
         kind: PointerKind::Enter,
@@ -136,14 +136,14 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     let line = router.route(controller.ui(), enter);
     assert_eq!(
         line,
-        "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=none \
+        "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=none \
          state=enter window=861,1048"
     );
     for kind in [PointerKind::Motion, PointerKind::Press(BTN_LEFT)] {
         router.route(
             controller.ui(),
             PointerEvent {
-                surface: "aether-shell-dock",
+                surface: "kuttu-shell-dock",
                 local: DOCK_TILE_0,
                 placement,
                 kind,
@@ -153,7 +153,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     let line = router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-dock",
+            surface: "kuttu-shell-dock",
             local: DOCK_TILE_0,
             placement,
             kind: PointerKind::Release(BTN_LEFT),
@@ -161,7 +161,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     );
     assert!(
         line.starts_with(
-            "AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=272 state=release"
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=272 state=release"
         ),
         "{line}"
     );
@@ -170,12 +170,12 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // `dock-chosen` handler the keyboard's Enter uses. Do not hardcode which app
     // that is: the dock list comes from the launcher registry, which differs
     // between a dev host and a bare CI runner (2026-11-29: CI activated
-    // "AetherOS", the dev host "Files"). The wiring is what this test proves.
+    // "Kuttu-OS", the dev host "Files"). The wiring is what this test proves.
     // The click must reach the dock handler and activate something. Which app
     // that is depends on the rendered dock: a bare runner lays the dock out
     // differently and its dock list differs from the dev host's
-    // (2026-11-29: CI activated "AetherOS", and its dock list was
-    // ["Files","Terminal","Browser","AetherPad","Firefox Web Browser"]).
+    // (2026-11-29: CI activated "Kuttu-OS", and its dock list was
+    // ["Files","Terminal","Browser","KuttuPad","Firefox Web Browser"]).
     // Pinning an id here tests the platform, not the wiring.
     let state = controller.state();
     let dock: Vec<String> = state
@@ -193,7 +193,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
 
     // The outcome, not just the state: the click ran the dock handler (the
     // journal marker the host greps) and asked for exactly one process start.
-    let marker = format!("AETHER_SHELL_ACTIVATE: surface=dock item={tile_id}");
+    let marker = format!("KUTTU_SHELL_ACTIVATE: surface=dock item={tile_id}");
     assert!(
         controller.log.borrow().iter().any(|line| *line == marker),
         "the dock click ran the dock handler: {:?}",
@@ -216,7 +216,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         tap.route(
             controller.ui(),
             PointerEvent {
-                surface: "aether-shell-dock",
+                surface: "kuttu-shell-dock",
                 local: DOCK_TILE_0,
                 placement,
                 kind,
@@ -249,7 +249,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     );
     assert_eq!(
         router.current().map(|(surface, _)| surface),
-        Some("aether-shell-dock")
+        Some("kuttu-shell-dock")
     );
 
     // Hover: moving over a second tile only paints the hover state; it never
@@ -260,7 +260,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         let line = router.route(
             controller.ui(),
             PointerEvent {
-                surface: "aether-shell-dock",
+                surface: "kuttu-shell-dock",
                 local,
                 placement,
                 kind: PointerKind::Motion,
@@ -284,7 +284,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         router.route(
             controller.ui(),
             PointerEvent {
-                surface: "aether-shell-dock",
+                surface: "kuttu-shell-dock",
                 local,
                 placement,
                 kind,
@@ -306,7 +306,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-dock",
+            surface: "kuttu-shell-dock",
             local: tile_2,
             placement,
             kind: PointerKind::Press(BTN_LEFT),
@@ -315,7 +315,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-menubar",
+            surface: "kuttu-shell-menubar",
             local: (400.0, 14.0),
             placement: menubar_placement,
             kind: PointerKind::Release(BTN_LEFT),
@@ -330,7 +330,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     // The transparent part of the dock surface is not a tile: a click there
     // changes nothing (the surface is wider than the panel).
     let outside = PointerEvent {
-        surface: "aether-shell-dock",
+        surface: "kuttu-shell-dock",
         local: (20.0, 32.0),
         placement,
         kind: PointerKind::Press(BTN_LEFT),
@@ -353,7 +353,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-dock",
+            surface: "kuttu-shell-dock",
             local: (20.0, 32.0),
             placement,
             kind: PointerKind::Leave,

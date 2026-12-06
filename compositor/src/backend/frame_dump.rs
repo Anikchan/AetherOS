@@ -8,24 +8,24 @@
 //!
 //! Env:
 //!
-//! - `AETHER_COMPOSITOR_DUMP_FRAME=<path>` — enable the dump, write a binary
+//! - `KUTTU_COMPOSITOR_DUMP_FRAME=<path>` — enable the dump, write a binary
 //!   PPM (`P6`) to `<path>`.
-//! - `AETHER_COMPOSITOR_DUMP_FRAME_AFTER=<n>` — dump the composed image of the
+//! - `KUTTU_COMPOSITOR_DUMP_FRAME_AFTER=<n>` — dump the composed image of the
 //!   first frame whose index is `>= n` (default 2, i.e. the first frame that
 //!   follows the initial modeset/setup frames).
-//! - `AETHER_COMPOSITOR_DUMP_FRAME_EVERY=<n>` — dump a *sequence*: one image
+//! - `KUTTU_COMPOSITOR_DUMP_FRAME_EVERY=<n>` — dump a *sequence*: one image
 //!   every `n` frames starting at `AFTER` (default 0 = one image). A sequence
 //!   writes `<path>`'s stem with `-<frame index>` before the extension, so a
 //!   blink that alternates between frames is visible by comparing images.
-//! - `AETHER_COMPOSITOR_DUMP_FRAME_COUNT=<n>` — how many images a sequence
+//! - `KUTTU_COMPOSITOR_DUMP_FRAME_COUNT=<n>` — how many images a sequence
 //!   writes (default 1 when `EVERY` is 0, otherwise 24).
 //!
-//! Markers: `AETHER_COMPOSITOR_DUMP_FRAME: enabled path=… frame_after=…`,
-//! `AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=… frame=… size=WxH bytes=…` and
-//! `AETHER_COMPOSITOR_DUMP_FRAME_FAILED: reason=…`.
+//! Markers: `KUTTU_COMPOSITOR_DUMP_FRAME: enabled path=… frame_after=…`,
+//! `KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: path=… frame=… size=WxH bytes=…` and
+//! `KUTTU_COMPOSITOR_DUMP_FRAME_FAILED: reason=…`.
 //!
 //! The PPM encoder is plain Rust (no image crate, no new dependency) and lives
-//! here rather than in the GL path so `cargo test -p aether-compositor` covers
+//! here rather than in the GL path so `cargo test -p kuttu-compositor` covers
 //! it on the dev host, where the DRM backend does not compile.
 //!
 //! **This is diagnostic plumbing.** It is not a screenshot API, it does not
@@ -36,13 +36,13 @@ use std::io::{BufWriter, Write};
 use std::path::{Path, PathBuf};
 
 /// Env var holding the PPM path that enables the dump.
-pub const PATH_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME";
+pub const PATH_ENV: &str = "KUTTU_COMPOSITOR_DUMP_FRAME";
 /// Env var holding the frame index to dump (default 2).
-pub const AFTER_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_AFTER";
+pub const AFTER_ENV: &str = "KUTTU_COMPOSITOR_DUMP_FRAME_AFTER";
 /// Env var holding the stride of a dump sequence (0 = single image).
-pub const EVERY_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_EVERY";
+pub const EVERY_ENV: &str = "KUTTU_COMPOSITOR_DUMP_FRAME_EVERY";
 /// Env var holding how many images a sequence writes.
-pub const COUNT_ENV: &str = "AETHER_COMPOSITOR_DUMP_FRAME_COUNT";
+pub const COUNT_ENV: &str = "KUTTU_COMPOSITOR_DUMP_FRAME_COUNT";
 /// Frame index used when [`AFTER_ENV`] is unset or unparsable.
 pub const DEFAULT_AFTER: u64 = 2;
 /// Images written by a sequence when [`COUNT_ENV`] is unset.
@@ -113,7 +113,7 @@ impl FrameDump {
     /// was requested even when the run never reached the frame.
     pub fn enabled_marker(&self) -> String {
         format!(
-            "AETHER_COMPOSITOR_DUMP_FRAME: enabled path={} frame_after={} every={} count={}",
+            "KUTTU_COMPOSITOR_DUMP_FRAME: enabled path={} frame_after={} every={} count={}",
             self.path.display(),
             self.after,
             self.every,
@@ -194,7 +194,7 @@ impl FrameDump {
         self.written += 1;
         self.remaining = self.remaining.saturating_sub(1);
         Ok(format!(
-            "AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path={} frame={frame} size={}x{} bytes={}",
+            "KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: path={} frame={frame} size={}x{} bytes={}",
             path.display(),
             size.0,
             size.1,
@@ -245,7 +245,7 @@ mod tests {
 
     fn dump(after: u64, every: u64, count: u64) -> FrameDump {
         FrameDump {
-            path: PathBuf::from("/tmp/aether.ppm"),
+            path: PathBuf::from("/tmp/kuttu.ppm"),
             after,
             every,
             remaining: count,
@@ -295,7 +295,7 @@ mod tests {
     #[test]
     fn a_sequence_dumps_every_stride_and_stops_at_the_count() {
         let mut dump = dump(2, 2, 3);
-        assert_eq!(dump.path_for(6), PathBuf::from("/tmp/aether-6.ppm"));
+        assert_eq!(dump.path_for(6), PathBuf::from("/tmp/kuttu-6.ppm"));
         for index in [2u64, 3, 4, 5, 6] {
             assert_eq!(dump.should_dump(index), index % 2 == 0, "frame {index}");
         }

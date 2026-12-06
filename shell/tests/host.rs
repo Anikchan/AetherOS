@@ -5,17 +5,17 @@
 //! process-wide platform. The journal is injected ([`MemoryJournal`]), so the
 //! loop that runs on the image is exercised here without a display server: the
 //! same `pump_once` / `present` path the acceptance harness drives with
-//! `aether-shell --interactive --journal <fixture> --frames <n>`.
+//! `kuttu-shell --interactive --journal <fixture> --frames <n>`.
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::runtime::{HostConfig, MemoryJournal, ShellHost};
-use aether_shell::services::{Battery, Services};
-use aether_shell::{DialogAction, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::runtime::{HostConfig, MemoryJournal, ShellHost};
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{DialogAction, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -39,7 +39,7 @@ impl Services for QuietServices {
             charging: false,
         })
     }
-    fn set_power_mode(&mut self, _mode: aether_shell::PowerMode) -> Result<(), String> {
+    fn set_power_mode(&mut self, _mode: kuttu_shell::PowerMode) -> Result<(), String> {
         Ok(())
     }
     fn lock_session(&mut self) -> Result<(), String> {
@@ -49,7 +49,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-host-{}-{}",
+        "kuttu-shell-host-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -89,18 +89,18 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert!(
             started
                 .iter()
-                .any(|line| line.starts_with("AETHER_SHELL_START: attempt=1 safe_mode=false")),
+                .any(|line| line.starts_with("KUTTU_SHELL_START: attempt=1 safe_mode=false")),
             "{started:?}"
         );
 
         // 2. A compositor health marker raises the dialog on the surfaces.
-        journal.push("AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n");
+        journal.push("KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n");
         let lines = host.pump_once(now + Duration::from_millis(10)).unwrap();
         assert!(
             lines
                 .iter()
                 .any(|line| line
-                    == "AETHER_SHELL_NOHANG_DIALOG: client=7 app=client-7 after_ms=5100"),
+                    == "KUTTU_SHELL_NOHANG_DIALOG: client=7 app=client-7 after_ms=5100"),
             "{lines:?}"
         );
         assert!(host.controller().ui().get_nohang_open());
@@ -112,13 +112,13 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert!(
             presented
                 .iter()
-                .any(|line| line == "AETHER_SHELL_START_CONFIRMED: attempts=0"),
+                .any(|line| line == "KUTTU_SHELL_START_CONFIRMED: attempts=0"),
             "{presented:?}"
         );
         assert!(
             presented
                 .iter()
-                .any(|line| line.starts_with("AETHER_SHELL_HOST_READY: frames=1")),
+                .any(|line| line.starts_with("KUTTU_SHELL_HOST_READY: frames=1")),
             "{presented:?}"
         );
         assert_eq!(host.controller().startup().attempts, 0);
@@ -141,7 +141,7 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert!(
             lines
                 .iter()
-                .any(|line| line.contains("AETHER_SHELL_NOHANG_DIALOG: client=7")),
+                .any(|line| line.contains("KUTTU_SHELL_NOHANG_DIALOG: client=7")),
             "the re-offer is published: {lines:?}"
         );
         assert!(host.controller().ui().get_nohang_open());
@@ -162,29 +162,29 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert!(
             lines
                 .iter()
-                .any(|line| line == "AETHER_SHELL_NOHANG_TERMINATE: client=7"),
+                .any(|line| line == "KUTTU_SHELL_NOHANG_TERMINATE: client=7"),
             "{lines:?}"
         );
         assert_eq!(host.take_terminations(), vec![7]);
         assert!(!host.controller().ui().get_nohang_open());
 
         // 6. A late pong closes the dialog without any user action.
-        journal.push("AETHER_COMPOSITOR_APP_STATE: client=9 state=not_responding after_ms=5000\n");
+        journal.push("KUTTU_COMPOSITOR_APP_STATE: client=9 state=not_responding after_ms=5000\n");
         host.pump_once(acted + Duration::from_millis(1)).unwrap();
         assert!(host.controller().ui().get_nohang_open());
-        journal.push("AETHER_COMPOSITOR_APP_STATE: client=9 state=responsive recovered=true\n");
+        journal.push("KUTTU_COMPOSITOR_APP_STATE: client=9 state=responsive recovered=true\n");
         let lines = host.pump_once(acted + Duration::from_millis(2)).unwrap();
         assert!(
             lines
                 .iter()
-                .any(|line| line.contains("AETHER_SHELL_NOHANG_RECOVERED: client=9")),
+                .any(|line| line.contains("KUTTU_SHELL_NOHANG_RECOVERED: client=9")),
             "{lines:?}"
         );
         assert!(!host.controller().ui().get_nohang_open());
 
         // 7. The harness's scripted button press takes the same path as a
         //    click: one force-quit when the next dialog is on screen.
-        journal.push("AETHER_COMPOSITOR_APP_STATE: client=11 state=not_responding after_ms=5000\n");
+        journal.push("KUTTU_COMPOSITOR_APP_STATE: client=11 state=not_responding after_ms=5000\n");
         host.set_auto_action(Some(DialogAction::ForceQuit));
         let lines = host.pump_once(acted + Duration::from_millis(3)).unwrap();
         assert!(
@@ -196,7 +196,7 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert!(
             lines
                 .iter()
-                .any(|line| line == "AETHER_SHELL_NOHANG_TERMINATE: client=11"),
+                .any(|line| line == "KUTTU_SHELL_NOHANG_TERMINATE: client=11"),
             "{lines:?}"
         );
         assert_eq!(host.take_terminations(), vec![11]);
@@ -210,7 +210,7 @@ fn the_host_runs_the_dialog_from_the_journal_and_publishes_the_terminate_marker(
         assert_eq!(run.actions, 3, "one wait and two force quits");
         assert!(run
             .summary_line()
-            .starts_with("AETHER_SHELL_HOST_DONE: frames=3"));
+            .starts_with("KUTTU_SHELL_HOST_DONE: frames=3"));
         assert!(run.summary_line().ends_with("ready=true"));
 
         let _ = std::fs::remove_dir_all(root);

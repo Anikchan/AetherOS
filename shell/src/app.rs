@@ -35,9 +35,9 @@ use crate::{
     AppEntry, FeatureRowEntry, MenuEntry, MenuGroup, NetworkEntry, NotificationEntry,
     SearchResultEntry, SettingsCategoryEntry, SettingsRowEntry, ShellRoot, WindowEntry,
 };
-use aether_ui::theme::Tier;
+use kuttu_ui::theme::Tier;
 
-/// Menu bar menus: the AetherOS menu plus the app menus (F1 SHL-01).
+/// Menu bar menus: the Kuttu-OS menu plus the app menus (F1 SHL-01).
 ///
 /// The table lives in [`model::menus`] so the click handler, the keyboard and
 /// the tests resolve an item to the same action.
@@ -111,22 +111,22 @@ pub fn demo_windows() -> Vec<Window> {
     vec![
         Window {
             id: "w-notes".into(),
-            title: "Notes.md — AetherPad".into(),
-            app: "aether-text".into(),
+            title: "Notes.md — KuttuPad".into(),
+            app: "kuttu-text".into(),
             icon: IconKind::Document,
             workspace: 0,
         },
         Window {
             id: "w-files".into(),
             title: "Home — Files".into(),
-            app: "aether-files".into(),
+            app: "kuttu-files".into(),
             icon: IconKind::Folder,
             workspace: 0,
         },
         Window {
             id: "w-settings".into(),
             title: "Settings — Appearance".into(),
-            app: "aether-settings".into(),
+            app: "kuttu-settings".into(),
             icon: IconKind::Gear,
             workspace: 1,
         },
@@ -1003,7 +1003,7 @@ impl ShellController {
             let id = id.to_string();
             let argv = spawn::launch_argv(&id, &exec).0;
             self.log.borrow_mut().push(format!(
-                "AETHER_SHELL_SPAWN: id={id} state=started argv={}",
+                "KUTTU_SHELL_SPAWN: id={id} state=started argv={}",
                 argv.join(" ")
             ));
             let tx = self.spawn_report_tx.clone();
@@ -1077,7 +1077,7 @@ impl ShellController {
         self.request_overlay(overlay);
         let opened = self.state.borrow().overlay == overlay;
         self.log.borrow_mut().push(format!(
-            "AETHER_SHELL_TRAY: item={item} action={}",
+            "KUTTU_SHELL_TRAY: item={item} action={}",
             if opened { "open" } else { "close" }
         ));
         if opened && panel != NetworkPanel::None {
@@ -1085,14 +1085,14 @@ impl ShellController {
         }
     }
 
-    /// The AetherOS logo: open the start menu (the launcher, with its search
+    /// The Kuttu-OS logo: open the start menu (the launcher, with its search
     /// field focused), or close it when it is already up.
     fn start_menu(&self) {
         self.note_activation("menubar", "start-menu");
         self.request_overlay(Overlay::Launcher);
         let open = self.state.borrow().overlay == Overlay::Launcher;
         self.log.borrow_mut().push(format!(
-            "AETHER_SHELL_START_MENU: action={}",
+            "KUTTU_SHELL_START_MENU: action={}",
             if open { "open" } else { "close" }
         ));
         self.sync();
@@ -1112,7 +1112,7 @@ impl ShellController {
             self.state.borrow_mut().close_menu();
             self.log
                 .borrow_mut()
-                .push(format!("AETHER_SHELL_MENU: menu={title} action=close"));
+                .push(format!("KUTTU_SHELL_MENU: menu={title} action=close"));
         }
     }
 
@@ -1126,8 +1126,8 @@ impl ShellController {
         }
         let after = self.state.borrow().menu_title();
         let line = match (&before, &after) {
-            (Some(title), None) => Some(format!("AETHER_SHELL_MENU: menu={title} action=close")),
-            (_, Some(title)) => Some(format!("AETHER_SHELL_MENU: menu={title} action=open")),
+            (Some(title), None) => Some(format!("KUTTU_SHELL_MENU: menu={title} action=close")),
+            (_, Some(title)) => Some(format!("KUTTU_SHELL_MENU: menu={title} action=open")),
             _ => None,
         };
         if let Some(line) = line {
@@ -1152,7 +1152,7 @@ impl ShellController {
         // Every row closes the dropdown, like a desktop menu.
         self.state.borrow_mut().close_menu();
         self.log.borrow_mut().push(format!(
-            "AETHER_SHELL_MENU: menu={title} item={label} action={}",
+            "KUTTU_SHELL_MENU: menu={title} item={label} action={}",
             action.verb()
         ));
         self.perform_menu_action(action);
@@ -1164,12 +1164,12 @@ impl ShellController {
     /// The rows used to be disabled ("belongs to the session manager"), which
     /// the owner read — correctly — as a dead menu. `systemctl suspend|reboot|
     /// poweroff` is the same path logind takes, works for root without a
-    /// session bus, and is skipped under `AETHER_SHELL_POWER_DRY_RUN=1` so the
+    /// session bus, and is skipped under `KUTTU_SHELL_POWER_DRY_RUN=1` so the
     /// host tests can assert the dispatch without touching the machine.
     fn run_power(&self, verb: &str, systemctl: &str) {
-        println!("AETHER_SHELL_POWER: action={verb}");
-        if std::env::var_os("AETHER_SHELL_POWER_DRY_RUN").is_some() {
-            println!("AETHER_SHELL_POWER: action={verb} result=dry-run");
+        println!("KUTTU_SHELL_POWER: action={verb}");
+        if std::env::var_os("KUTTU_SHELL_POWER_DRY_RUN").is_some() {
+            println!("KUTTU_SHELL_POWER: action={verb} result=dry-run");
             return;
         }
         match std::process::Command::new("systemctl")
@@ -1183,7 +1183,7 @@ impl ShellController {
                     let _ = child.wait();
                 });
             }
-            Err(error) => println!("AETHER_SHELL_POWER: action={verb} result=error error={error}"),
+            Err(error) => println!("KUTTU_SHELL_POWER: action={verb} result=error error={error}"),
         }
     }
 
@@ -1333,7 +1333,7 @@ impl ShellController {
                     // `ip link` can block for its `LIST_TIMEOUT`; run it off the
                     // paint thread and log the result when it lands.
                     self.log.borrow_mut().push(format!(
-                        "AETHER_SHELL_NET: action=radio state=started enabled={}",
+                        "KUTTU_SHELL_NET: action=radio state=started enabled={}",
                         value as u8
                     ));
                     self.spawn_network_job(move || {
@@ -1372,7 +1372,7 @@ impl ShellController {
                     self.state.borrow_mut().brightness_available = false;
                     self.state.borrow_mut().brightness = value;
                     line = format!(
-                        "AETHER_SHELL_BRIGHTNESS: value={} result=failed",
+                        "KUTTU_SHELL_BRIGHTNESS: value={} result=failed",
                         (value * 100.0) as u32
                     );
                     self.log.borrow_mut().push(format!("brightness: {error}"));
@@ -1384,9 +1384,9 @@ impl ShellController {
             self.state.borrow_mut().brightness = value;
             let percent = (value.clamp(0.0, 1.0) * 100.0).round() as u32;
             line = match self.services.borrow_mut().set_brightness(value) {
-                Ok(()) => format!("AETHER_SHELL_BRIGHTNESS: value={percent} result=external"),
+                Ok(()) => format!("KUTTU_SHELL_BRIGHTNESS: value={percent} result=external"),
                 Err(error) => format!(
-                    "AETHER_SHELL_BRIGHTNESS: value={percent} result=no-backlight reason={error}"
+                    "KUTTU_SHELL_BRIGHTNESS: value={percent} result=no-backlight reason={error}"
                 ),
             };
         }
@@ -1422,7 +1422,7 @@ impl ShellController {
         }
         if !closed.is_empty() {
             self.log.borrow_mut().push(format!(
-                "AETHER_SHELL_DISMISS: source=desktop closed={}",
+                "KUTTU_SHELL_DISMISS: source=desktop closed={}",
                 closed.join(",")
             ));
         }
@@ -1457,7 +1457,7 @@ impl ShellController {
         // Never leave the panel blank while the worker runs.
         self.state.borrow_mut().network_note = "Scanning…".to_string();
         self.log.borrow_mut().push(format!(
-            "AETHER_SHELL_NET: action=scan state=started section={section}"
+            "KUTTU_SHELL_NET: action=scan state=started section={section}"
         ));
         self.sync();
         self.spawn_network_job(move || match panel {
@@ -1501,7 +1501,7 @@ impl ShellController {
                             state.network_note = snapshot.note.clone();
                         }
                         self.log.borrow_mut().push(format!(
-                            "AETHER_SHELL_NET: action=scan section=wifi networks={} state={:?} backend={} note={:?}",
+                            "KUTTU_SHELL_NET: action=scan section=wifi networks={} state={:?} backend={} note={:?}",
                             snapshot.networks.len(),
                             snapshot.state,
                             snapshot.backend.name(),
@@ -1522,7 +1522,7 @@ impl ShellController {
                             state.network_note = snapshot.note.clone();
                         }
                         self.log.borrow_mut().push(format!(
-                            "AETHER_SHELL_BT: action=list devices={} backend={} note={:?}",
+                            "KUTTU_SHELL_BT: action=list devices={} backend={} note={:?}",
                             snapshot.devices.len(),
                             if snapshot.available {
                                 "bluetoothctl"
@@ -1538,20 +1538,20 @@ impl ShellController {
                 NetworkJob::Radio(enabled, result) => {
                     let line = match result {
                         Ok(iface) => format!(
-                            "AETHER_SHELL_NET: action=radio iface={iface} enabled={}",
+                            "KUTTU_SHELL_NET: action=radio iface={iface} enabled={}",
                             enabled as u8
                         ),
                         Err(error) => format!(
-                            "AETHER_SHELL_NET: action=radio result=unavailable reason={error}"
+                            "KUTTU_SHELL_NET: action=radio result=unavailable reason={error}"
                         ),
                     };
                     self.log.borrow_mut().push(line);
                 }
                 NetworkJob::Pair(id, result) => {
                     let line = match result {
-                        Ok(()) => format!("AETHER_SHELL_BT: device={id} action=pair result=ok"),
+                        Ok(()) => format!("KUTTU_SHELL_BT: device={id} action=pair result=ok"),
                         Err(error) => format!(
-                            "AETHER_SHELL_BT: device={id} action=pair result=failed reason={error}"
+                            "KUTTU_SHELL_BT: device={id} action=pair result=failed reason={error}"
                         ),
                     };
                     self.log.borrow_mut().push(line);
@@ -1582,7 +1582,7 @@ impl ShellController {
         }
         self.log
             .borrow_mut()
-            .push(format!("AETHER_SHELL_NET: ssid={ssid} action=password"));
+            .push(format!("KUTTU_SHELL_NET: ssid={ssid} action=password"));
         self.sync();
     }
 
@@ -1617,7 +1617,7 @@ impl ShellController {
             NetworkPanel::Bluetooth => {
                 let mac = id.to_string();
                 self.log.borrow_mut().push(format!(
-                    "AETHER_SHELL_BT: device={mac} action=pair state=started"
+                    "KUTTU_SHELL_BT: device={mac} action=pair state=started"
                 ));
                 self.spawn_network_job(move || {
                     NetworkJob::Pair(mac.clone(), network::pair_device(&mac))
@@ -1646,12 +1646,12 @@ impl ShellController {
         let result = network::connect(self.store.root(), ssid, password.unwrap_or(""));
         let line = match result {
             Ok(backend) => format!(
-                "AETHER_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=started",
+                "KUTTU_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=started",
                 backend.name(),
                 password.is_some() as u8
             ),
             Err(error) => format!(
-                "AETHER_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=unavailable reason={error}",
+                "KUTTU_SHELL_NET: ssid={ssid} action=connect backend={} password={} result=unavailable reason={error}",
                 backend.name(),
                 password.is_some() as u8
             ),
@@ -1679,8 +1679,8 @@ impl ShellController {
     }
 
     /// P4-T04: the control centre's Full/Reduced/Minimal switch. The request is
-    /// persisted through aether-config and published as the compositor's tier
-    /// env (`AETHER_COMPOSITOR_EFFECT_TIER`); the running compositor keeps its
+    /// persisted through kuttu-config and published as the compositor's tier
+    /// env (`KUTTU_COMPOSITOR_EFFECT_TIER`); the running compositor keeps its
     /// own tier until restart, which `--effects-check` reports as a mismatch.
     fn apply_effect_tier(&self, tier: &str) {
         let Some(tier) = Tier::parse(tier) else {
@@ -1799,7 +1799,7 @@ impl ShellController {
     /// The compositor owns the seat, so it re-focuses the previous toplevel on
     /// its own once the layer surface stops being exclusive; this restores the
     /// shell's half (the ring) and publishes
-    /// `AETHER_SHELL_FOCUS_RETURN: to=<surface|none>`. Without a saved surface
+    /// `KUTTU_SHELL_FOCUS_RETURN: to=<surface|none>`. Without a saved surface
     /// the ring falls back to the always-visible menu bar.
     fn return_focus(&self) {
         let restored = self.focus_return.borrow_mut().restore();
@@ -1921,7 +1921,7 @@ impl ShellController {
         nohang::resolve_tier(self.safe_mode(), self.effects.borrow().effective())
     }
 
-    /// `AETHER_COMPOSITOR_EFFECT_TIER=<tier>` for the session environment.
+    /// `KUTTU_COMPOSITOR_EFFECT_TIER=<tier>` for the session environment.
     pub fn effect_env_line(&self) -> String {
         format!("{}={}", effects::ENV_TIER, self.effect_tier().as_str())
     }
@@ -1929,7 +1929,7 @@ impl ShellController {
     // ---------------------------------------------------------------- nohang ---
 
     /// G-NH2: feed one compositor health marker to the "Not responding" dialog.
-    /// The host reads `AETHER_COMPOSITOR_APP_STATE` from the journal; tests call
+    /// The host reads `KUTTU_COMPOSITOR_APP_STATE` from the journal; tests call
     /// this directly.
     pub fn observe_health(&self, event: HangEvent, now: Instant) -> DialogEvent {
         let outcome = self.nohang.borrow_mut().observe(event, now);
@@ -1937,7 +1937,7 @@ impl ShellController {
             DialogEvent::Shown(client) => Some(self.nohang.borrow().dialog_line(client)),
             DialogEvent::Recovered(client) => Some(self.nohang.borrow().recovered_line(client)),
             DialogEvent::Queued(client) => {
-                Some(format!("AETHER_SHELL_NOHANG_QUEUED: client={client}"))
+                Some(format!("KUTTU_SHELL_NOHANG_QUEUED: client={client}"))
             }
             DialogEvent::None => None,
         };
@@ -1969,7 +1969,7 @@ impl ShellController {
             if action == DialogAction::ForceQuit {
                 self.log
                     .borrow_mut()
-                    .push(format!("AETHER_SHELL_NOHANG_TERMINATE: client={client}"));
+                    .push(format!("KUTTU_SHELL_NOHANG_TERMINATE: client={client}"));
             }
         }
         self.sync();
@@ -2010,7 +2010,7 @@ impl ShellController {
     }
 
     /// Count a start attempt; called by the session launcher before the layer
-    /// surfaces bind (`aether-shell --start-begin`). Three in a row enter safe
+    /// surfaces bind (`kuttu-shell --start-begin`). Three in a row enter safe
     /// mode.
     pub fn begin_session_start(&self) -> StartOutcome {
         let outcome = self.startup.borrow_mut().begin_start();
@@ -2032,7 +2032,7 @@ impl ShellController {
         self.persist_startup();
         self.log
             .borrow_mut()
-            .push("AETHER_SHELL_SAFE_MODE_RESET: attempts=0".to_string());
+            .push("KUTTU_SHELL_SAFE_MODE_RESET: attempts=0".to_string());
         self.sync();
     }
 
@@ -2070,7 +2070,7 @@ impl ShellController {
         if key == a11y::SETTING_REDUCE_MOTION {
             let settings = A11ySettings::load(&self.store);
             self.log.borrow_mut().push(format!(
-                "AETHER_SHELL_A11Y: reduce-motion={} text-scale={}% motion_ms={}",
+                "KUTTU_SHELL_A11Y: reduce-motion={} text-scale={}% motion_ms={}",
                 settings.reduce_motion as u8,
                 settings.text_scale_percent(),
                 settings.motion_ms()
@@ -2135,7 +2135,7 @@ impl ShellController {
                     // the clamped factor from the accessibility settings.
                     let settings = A11ySettings::load(&self.store);
                     self.log.borrow_mut().push(format!(
-                        "AETHER_SHELL_A11Y: text-scale={}% source=settings",
+                        "KUTTU_SHELL_A11Y: text-scale={}% source=settings",
                         settings.text_scale_percent()
                     ));
                     *self.a11y.borrow_mut() = settings;
@@ -2304,7 +2304,7 @@ impl ShellController {
                     let mut state = self.state.borrow_mut();
                     state.move_menu_selection(delta);
                     let line = format!(
-                        "AETHER_SHELL_MENU: menu={} item={} action=highlight",
+                        "KUTTU_SHELL_MENU: menu={} item={} action=highlight",
                         state.menu_title().unwrap_or_default(),
                         state
                             .open_menu_items()
@@ -2322,7 +2322,7 @@ impl ShellController {
                     if let Some((menu, item)) = chosen {
                         let action = model::MenuAction::resolve(&item);
                         self.log.borrow_mut().push(format!(
-                            "AETHER_SHELL_MENU: menu={menu} item={item} action={}",
+                            "KUTTU_SHELL_MENU: menu={menu} item={item} action={}",
                             action.verb()
                         ));
                         self.perform_menu_action(action);
@@ -2334,7 +2334,7 @@ impl ShellController {
                     if let Some(title) = self.state.borrow().menu_title() {
                         self.log
                             .borrow_mut()
-                            .push(format!("AETHER_SHELL_MENU: menu={title} action=close"));
+                            .push(format!("KUTTU_SHELL_MENU: menu={title} action=close"));
                     }
                     self.state.borrow_mut().close_menu();
                     self.sync();
@@ -2509,17 +2509,17 @@ impl ShellController {
         out
     }
 
-    /// `AETHER_SHELL_ACTIVATE: surface=<s> item=<id>` — which handler ran, for
+    /// `KUTTU_SHELL_ACTIVATE: surface=<s> item=<id>` — which handler ran, for
     /// the host journal (keyboard Enter/Space and pointer clicks alike).
     fn note_activation(&self, surface: &str, item: &str) {
         self.log.borrow_mut().push(format!(
-            "AETHER_SHELL_ACTIVATE: surface={surface} item={item}"
+            "KUTTU_SHELL_ACTIVATE: surface={surface} item={item}"
         ));
     }
 
     /// Enter/Space on the focused item: the same handlers the pointer uses.
     ///
-    /// Each handler logs `AETHER_SHELL_ACTIVATE` itself, so a click and a key
+    /// Each handler logs `KUTTU_SHELL_ACTIVATE` itself, so a click and a key
     /// press over the same item produce the same marker.
     fn activate_focus(&self) {
         let focus = self.focus();
@@ -2649,7 +2649,7 @@ impl ShellController {
         match A11ySettings::save_text_scale(&self.store, percent) {
             Ok(settings) => {
                 self.log.borrow_mut().push(format!(
-                    "AETHER_SHELL_A11Y: text-scale={}% motion_ms={}",
+                    "KUTTU_SHELL_A11Y: text-scale={}% motion_ms={}",
                     settings.text_scale_percent(),
                     settings.motion_ms()
                 ));
@@ -2666,7 +2666,7 @@ impl ShellController {
         match A11ySettings::save_reduce_motion(&self.store, reduce_motion) {
             Ok(settings) => {
                 self.log.borrow_mut().push(format!(
-                    "AETHER_SHELL_A11Y: reduce-motion={} slide_ms={} fade_ms={}",
+                    "KUTTU_SHELL_A11Y: reduce-motion={} slide_ms={} fade_ms={}",
                     settings.reduce_motion as u8,
                     settings.slide_ms(),
                     settings.fade_ms()
@@ -2688,13 +2688,13 @@ impl ShellController {
     /// closes the whole report (the settings summary carries its own).
     pub fn a11y_summary(&self) -> String {
         let mut out = self.a11y.borrow().summary();
-        if let Some(position) = out.rfind("AETHER_SHELL_A11Y_OK") {
+        if let Some(position) = out.rfind("KUTTU_SHELL_A11Y_OK") {
             out.truncate(position);
         }
         out.push_str(&self.keyboard_plan());
         out.push_str(&self.focus().line());
         out.push('\n');
-        out.push_str("AETHER_SHELL_A11Y_OK\n");
+        out.push_str("KUTTU_SHELL_A11Y_OK\n");
         out
     }
 
@@ -2717,8 +2717,8 @@ mod tests {
     #[test]
     fn menus_cover_the_standard_groups() {
         let menus = menus_for();
-        assert_eq!(menus[0].title, "AetherOS");
-        assert_eq!(menus[0].items.row_data(0).unwrap().label, "About AetherOS");
+        assert_eq!(menus[0].title, "Kuttu-OS");
+        assert_eq!(menus[0].items.row_data(0).unwrap().label, "About Kuttu-OS");
         let edit = menus.iter().find(|group| group.title == "Edit").unwrap();
         assert!(
             (0..edit.items.row_count()).any(|i| edit.items.row_data(i).unwrap().label == "Copy")

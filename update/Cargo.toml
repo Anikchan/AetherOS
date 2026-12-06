@@ -1,9 +1,9 @@
 [package]
-name = "aether-update"
+name = "kuttu-update"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS A/B update slots, health checks and rollback (P9-T01/T02)"
+description = "Kuttu-OS A/B update slots, health checks and rollback (P9-T01/T02)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -1,4 +1,4 @@
-// AetherOS Terminal — tabs, ANSI grid and prompt (P4-T15, DA-AC-07).
+// Kuttu-OS Terminal — tabs, ANSI grid and prompt (P4-T15, DA-AC-07).
 //
 // The grid is rendered cell by cell from `TermGlyph` rows produced by
 // `apps/terminal/src/vt.rs`, so colours come from real SGR state and columns
@@ -86,7 +86,7 @@ export component TerminalApp inherits Window {
     in property <[TermGlyph]> glyphs: [];
     in property <int> grid-cols: 124;
     in property <int> grid-rows: 34;
-    in property <string> prompt-label: "aether@aether ~ $";
+    in property <string> prompt-label: "kuttu@kuttu ~ $";
     in-out property <string> prompt-text: "";
     in property <string> status-left: "";
     in property <string> status-right: "";

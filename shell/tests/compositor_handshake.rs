@@ -1,27 +1,27 @@
 //! End-to-end layer-shell handshake against the real compositor (P3-T02 → P4).
 //!
-//! Boots the shipped `aether-compositor` on its headless backend (the same
+//! Boots the shipped `kuttu-compositor` on its headless backend (the same
 //! private-runtime-dir pattern as `compositor/tests/p3_t02_headless.rs`), then
-//! runs the shipped `aether-shell --connect` against the resulting
+//! runs the shipped `kuttu-shell --connect` against the resulting
 //! `WAYLAND_DISPLAY`. No fake log: the shell creates its five layer surfaces
 //! over the socket, receives their configure events, acks them, attaches an SHM
 //! buffer for each, and the compositor's own markers are read back.
 //!
 //! Asserted in both directions:
-//! * shell → compositor: `AETHER_COMPOSITOR_LAYER_SURFACE` for every planned
-//!   namespace, in plan order, with `AETHER_COMPOSITOR_LAYER_CONFIGURE` at the
+//! * shell → compositor: `KUTTU_COMPOSITOR_LAYER_SURFACE` for every planned
+//!   namespace, in plan order, with `KUTTU_COMPOSITOR_LAYER_CONFIGURE` at the
 //!   size the shell plans for a 1920×1080 logical output, plus
-//!   `AETHER_COMPOSITOR_CLIENT_MAPPED` once the buffers are attached;
-//! * compositor → shell: `AETHER_SHELL_LAYER_CONFIGURE` per surface and the
-//!   `AETHER_SHELL_LAYER_HOST_OK` verdict;
+//!   `KUTTU_COMPOSITOR_CLIENT_MAPPED` once the buffers are attached;
+//! * compositor → shell: `KUTTU_SHELL_LAYER_CONFIGURE` per surface and the
+//!   `KUTTU_SHELL_LAYER_HOST_OK` verdict;
 //! * contract: [`BindingReport::scan`] — the code behind
-//!   `aether-shell --host-check` — accepts the real compositor journal, which
+//!   `kuttu-shell --host-check` — accepts the real compositor journal, which
 //!   is what the on-device acceptance harness runs.
 //!
-//! `cargo build -p aether-compositor` provides the binary; a `cargo test
+//! `cargo build -p kuttu-compositor` provides the binary; a `cargo test
 //! --workspace` run builds it anyway. When it is absent the test prints
-//! `AETHER_SHELL_HANDSHAKE_SKIPPED` instead of failing, so `cargo test -p
-//! aether-shell` stays green on its own.
+//! `KUTTU_SHELL_HANDSHAKE_SKIPPED` instead of failing, so `cargo test -p
+//! kuttu-shell` stays green on its own.
 
 use std::fs;
 use std::os::unix::fs::PermissionsExt;
@@ -29,24 +29,24 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use aether_shell::host::{plan, BindingReport};
+use kuttu_shell::host::{plan, BindingReport};
 
-/// The compositor binary next to `aether-shell` (same `target/<profile>`), or
-/// `$AETHER_COMPOSITOR_BIN`.
+/// The compositor binary next to `kuttu-shell` (same `target/<profile>`), or
+/// `$KUTTU_COMPOSITOR_BIN`.
 fn compositor_binary() -> Option<PathBuf> {
-    if let Ok(path) = std::env::var("AETHER_COMPOSITOR_BIN") {
+    if let Ok(path) = std::env::var("KUTTU_COMPOSITOR_BIN") {
         let path = PathBuf::from(path);
         return path.exists().then_some(path);
     }
-    let shell = PathBuf::from(env!("CARGO_BIN_EXE_aether-shell"));
-    let candidate = shell.parent()?.join("aether-compositor");
+    let shell = PathBuf::from(env!("CARGO_BIN_EXE_kuttu-shell"));
+    let candidate = shell.parent()?.join("kuttu-compositor");
     candidate.exists().then_some(candidate)
 }
 
 fn temp_dir(tag: &str) -> PathBuf {
     // Short on purpose: the runtime dir holds the `wayland-0` socket and a unix
     // socket path must stay under SUN_LEN (104 bytes) even under a long TMPDIR.
-    std::env::temp_dir().join(format!("aether-hs-{tag}-{}", std::process::id()))
+    std::env::temp_dir().join(format!("kuttu-hs-{tag}-{}", std::process::id()))
 }
 
 /// Serialises the tests in this binary.
@@ -79,7 +79,7 @@ impl CompositorProcess {
     }
 
     /// Start the compositor with extra environment (test hooks such as
-    /// `AETHER_COMPOSITOR_INJECT_KEYS`).
+    /// `KUTTU_COMPOSITOR_INJECT_KEYS`).
     fn start_with(binary: &Path, tag: &str, env: &[(&str, &str)]) -> Self {
         let runtime_dir = temp_dir(tag);
         let _ = fs::remove_dir_all(&runtime_dir);
@@ -92,10 +92,10 @@ impl CompositorProcess {
         let mut command = Command::new(binary);
         let child = command
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
             // The default grace (3 s after the first mapped surface) is shorter
             // than a slow test run; the shell needs the socket to stay up.
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000");
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000");
         // Test overrides last, so a test can shorten the grace to let the
         // compositor shut down and print its frame statistics.
         for (key, value) in env {
@@ -105,7 +105,7 @@ impl CompositorProcess {
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(err))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         let mut process = CompositorProcess { runtime_dir, child };
         process.wait_for_socket();
@@ -134,8 +134,8 @@ impl CompositorProcess {
         fs::read_to_string(self.runtime_dir.join("compositor.log")).unwrap_or_default()
     }
 
-    /// Wait for the compositor to exit on its own (`AETHER_COMPOSITOR_GRACE_MS`)
-    /// so its shutdown line — `AETHER_COMPOSITOR_FRAME_STATS … buffers_released=` —
+    /// Wait for the compositor to exit on its own (`KUTTU_COMPOSITOR_GRACE_MS`)
+    /// so its shutdown line — `KUTTU_COMPOSITOR_FRAME_STATS … buffers_released=` —
     /// reaches the journal before it is read.
     fn wait_for_shutdown(&mut self, timeout: Duration) -> String {
         let deadline = Instant::now() + timeout;
@@ -176,7 +176,7 @@ fn connect_for(
     act: Option<&str>,
     hold_ms: u64,
 ) -> std::process::Output {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_aether-shell"));
+    let mut command = Command::new(env!("CARGO_BIN_EXE_kuttu-shell"));
     command.args([
         "--connect",
         "--hold-ms",
@@ -191,7 +191,7 @@ fn connect_for(
         .env("XDG_RUNTIME_DIR", runtime_dir)
         .env("WAYLAND_DISPLAY", "wayland-0")
         .output()
-        .expect("run aether-shell --connect")
+        .expect("run kuttu-shell --connect")
 }
 
 /// Decode a PNG dumped by `--frames-out` into RGB pixels.
@@ -226,9 +226,9 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
         println!(
-            "AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary next to {}; \
-             run `cargo build -p aether-compositor` or set AETHER_COMPOSITOR_BIN",
-            env!("CARGO_BIN_EXE_aether-shell")
+            "KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary next to {}; \
+             run `cargo build -p kuttu-compositor` or set KUTTU_COMPOSITOR_BIN",
+            env!("CARGO_BIN_EXE_kuttu-shell")
         );
         return;
     };
@@ -240,8 +240,8 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
 
-    if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
-        println!("--- aether-shell --connect ---\n{stdout}\n{stderr}");
+    if std::env::var_os("KUTTU_SHELL_TEST_LOG").is_some() {
+        println!("--- kuttu-shell --connect ---\n{stdout}\n{stderr}");
         println!("--- compositor journal ---\n{journal}");
     }
 
@@ -252,7 +252,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         output.status.code()
     );
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_HOST_OK\n"),
+        stdout.contains("KUTTU_SHELL_LAYER_HOST_OK\n"),
         "every surface must bind and be configured:\n{stdout}"
     );
 
@@ -267,7 +267,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     for request in &planned {
         // Every planned surface is reported, created or not.
         let planned_line = format!(
-            "AETHER_SHELL_LAYER_PLANNED: name={} namespace={} layer={} lazy={} created={}\n",
+            "KUTTU_SHELL_LAYER_PLANNED: name={} namespace={} layer={} lazy={} created={}\n",
             request.name, request.namespace, request.layer_name, request.lazy, !request.lazy
         );
         let line = stdout
@@ -285,7 +285,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
             // Created on demand: absent from a boot journal, and that is fine.
             assert!(
                 !stdout.contains(&format!(
-                    "AETHER_SHELL_LAYER_CREATED: name={} ",
+                    "KUTTU_SHELL_LAYER_CREATED: name={} ",
                     request.name
                 )),
                 "{} is lazy and must not exist at boot\n{stdout}",
@@ -293,7 +293,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
             );
             assert!(
                 !journal.contains(&format!("namespace={} ", request.namespace))
-                    || !journal.contains("AETHER_COMPOSITOR_LAYER_SURFACE"),
+                    || !journal.contains("KUTTU_COMPOSITOR_LAYER_SURFACE"),
                 "the compositor never saw the lazily created {}\n{journal}",
                 request.name
             );
@@ -301,7 +301,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         }
 
         let created = format!(
-            "AETHER_SHELL_LAYER_CREATED: name={} namespace={} layer={} anchors={} ",
+            "KUTTU_SHELL_LAYER_CREATED: name={} namespace={} layer={} anchors={} ",
             request.name, request.namespace, request.layer_name, request.anchors
         );
         assert!(
@@ -314,7 +314,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         // exactly as the plan asks, and the configure carries a real size.
         let expected = request.negotiate((1920, 1080));
         let configure = format!(
-            "AETHER_SHELL_LAYER_CONFIGURE: name={} namespace={} configured={}x{} serials=",
+            "KUTTU_SHELL_LAYER_CONFIGURE: name={} namespace={} configured={}x{} serials=",
             request.name, request.namespace, expected.0, expected.1
         );
         let line = stdout
@@ -345,7 +345,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     // --- Compositor's own view of the same five surfaces -------------------
     let surface_lines: Vec<&str> = journal
         .lines()
-        .filter(|line| line.starts_with("AETHER_COMPOSITOR_LAYER_SURFACE: "))
+        .filter(|line| line.starts_with("KUTTU_COMPOSITOR_LAYER_SURFACE: "))
         .collect();
     let eager: Vec<_> = planned.iter().filter(|request| !request.lazy).collect();
     assert_eq!(
@@ -369,7 +369,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         let expected = request.negotiate((1920, 1080));
         assert!(
             journal.contains(&format!(
-                "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}",
+                "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}",
                 request.namespace, expected.0, expected.1
             )),
             "{} was not configured at {}x{}:\n{journal}",
@@ -379,11 +379,11 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         );
     }
     assert!(
-        journal.contains("AETHER_COMPOSITOR_OUTPUT: name=aether-headless-0"),
+        journal.contains("KUTTU_COMPOSITOR_OUTPUT: name=kuttu-headless-0"),
         "the headless primary output exists:\n{journal}"
     );
     assert!(
-        journal.contains("AETHER_COMPOSITOR_CLIENT_MAPPED"),
+        journal.contains("KUTTU_COMPOSITOR_CLIENT_MAPPED"),
         "the shell's buffers mapped:\n{journal}"
     );
 
@@ -409,7 +409,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
 
     // --- Painting: the panels are mapped, the closed ones are not ----------
     let open = |name: &str, expected: bool| {
-        let marker = format!("AETHER_SHELL_LAYER_PAINT: name={name} mapped={expected} ");
+        let marker = format!("KUTTU_SHELL_LAYER_PAINT: name={name} mapped={expected} ");
         assert!(
             stdout.contains(&marker),
             "{name} must be mapped={expected}:\n{stdout}"
@@ -423,7 +423,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     open("control-center", false);
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_HOST_READY: planned=10 created=6 configured=6 mapped=3 painted=3"
+            "KUTTU_SHELL_LAYER_HOST_READY: planned=10 created=6 configured=6 mapped=3 painted=3"
         ),
         "the wallpaper and two panels are up on a fresh session:\n{stdout}"
     );
@@ -431,7 +431,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     // surface, no pixels until they open.
     for name in ["settings", "overview", "lock", "menu"] {
         assert!(
-            !stdout.contains(&format!("AETHER_SHELL_LAYER_CREATED: name={name} ")),
+            !stdout.contains(&format!("KUTTU_SHELL_LAYER_CREATED: name={name} ")),
             "{name} must not exist until it opens:\n{stdout}"
         );
         assert!(
@@ -443,20 +443,20 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     // nothing (exclusive zone -1).
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_CREATED: name=background namespace=aether-shell-background \
+            "KUTTU_SHELL_LAYER_CREATED: name=background namespace=kuttu-shell-background \
              layer=Background anchors=15 size=1920x1080 exclusive_zone=-1 margin_top=0 keyboard=0"
         ),
         "the wallpaper surface is a full-output Background surface:\n{stdout}"
     );
     assert!(
         journal.contains(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-background layer=Background"
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=kuttu-shell-background layer=Background"
         ),
         "the compositor created the background layer surface:\n{journal}"
     );
     assert!(
         journal.contains(
-            "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=aether-shell-background size=1920x1080"
+            "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace=kuttu-shell-background size=1920x1080"
         ),
         "the compositor configured the wallpaper at the output size:\n{journal}"
     );
@@ -502,7 +502,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         tint * 2 > sampled,
         "the menu bar is its own rendered glass strip ({tint}/{sampled} tinted pixels)"
     );
-    // The AetherOS logo sits at x=8 with the accent gradient: a blue-dominant
+    // The Kuttu-OS logo sits at x=8 with the accent gradient: a blue-dominant
     // pixel must exist in the left 40 px, and nowhere near the right edge.
     let accent_like =
         |pixel: [u8; 3]| pixel[2] > 230 && pixel[2] as i16 > pixel[0] as i16 + 60 && pixel[1] > 90;
@@ -624,7 +624,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         let (width, height) = request.negotiate((1920, 1080));
         assert!(
             journal.contains(&format!(
-                "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace={} placement={x},{y} local=0,0,{}x{}",
+                "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace={} placement={x},{y} local=0,0,{}x{}",
                 request.namespace, width, height
             )),
             "the compositor placed {name} at {x},{y} {}x{}:\n{journal}",
@@ -634,11 +634,11 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
     }
     // Attaching the buffers made the compositor present frames.
     assert!(
-        journal.contains("AETHER_COMPOSITOR_FRAME:"),
+        journal.contains("KUTTU_COMPOSITOR_FRAME:"),
         "the compositor presented a frame with the shell's pixels:\n{journal}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_RUN: paints="),
+        stdout.contains("KUTTU_SHELL_LAYER_RUN: paints="),
         "the host reports its paint/commit counters:\n{stdout}"
     );
     let _ = fs::remove_dir_all(&shots);
@@ -651,7 +651,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
 fn an_opened_panel_is_mapped_painted_and_placed() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary");
         return;
     };
     let compositor = CompositorProcess::start(&binary, "open");
@@ -666,15 +666,15 @@ fn an_opened_panel_is_mapped_painted_and_placed() {
     );
 
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_PAINT: name=launcher mapped=true buffer=640x420"),
+        stdout.contains("KUTTU_SHELL_LAYER_PAINT: name=launcher mapped=true buffer=640x420"),
         "the opened launcher is mapped and painted:\n{stdout}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_PAINT: name=background mapped=true buffer=1920x1080"),
+        stdout.contains("KUTTU_SHELL_LAYER_PAINT: name=background mapped=true buffer=1920x1080"),
         "the wallpaper stays mapped under the overlay:\n{stdout}"
     );
     assert!(
-        stdout.contains("AETHER_SHELL_LAYER_PAINT: name=menubar mapped=true"),
+        stdout.contains("KUTTU_SHELL_LAYER_PAINT: name=menubar mapped=true"),
         "the menu bar keeps painting under the overlay:\n{stdout}"
     );
 
@@ -707,7 +707,7 @@ fn an_opened_panel_is_mapped_painted_and_placed() {
     let (panel_width, panel_height) = request.negotiate((1920, 1080));
     assert!(
         journal.contains(&format!(
-            "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace={} placement={x},{y} local=0,0,{}x{}",
+            "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace={} placement={x},{y} local=0,0,{}x{}",
             request.namespace, panel_width, panel_height
         )),
         "the compositor placed the launcher at {x},{y}:\n{journal}"
@@ -722,7 +722,7 @@ fn an_opened_panel_is_mapped_painted_and_placed() {
 fn an_opened_overlay_is_created_and_painted_over_the_wallpaper() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary");
         return;
     };
     let compositor = CompositorProcess::start(&binary, "overlay");
@@ -739,20 +739,20 @@ fn an_opened_overlay_is_created_and_painted_over_the_wallpaper() {
     // The overlay exists now: Overlay layer, full output, exclusive keyboard.
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_CREATED: name=settings namespace=aether-shell-settings \
+            "KUTTU_SHELL_LAYER_CREATED: name=settings namespace=kuttu-shell-settings \
              layer=Overlay anchors=15 size=1920x1080 exclusive_zone=-1 margin_top=0 keyboard=1"
         ),
         "the settings overlay is a full-screen exclusive surface:\n{stdout}"
     );
     assert!(
         journal.contains(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-settings layer=Overlay"
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=kuttu-shell-settings layer=Overlay"
         ),
         "the compositor created the overlay surface:\n{journal}"
     );
     assert!(
         stdout.contains(
-            "AETHER_SHELL_LAYER_HOST_READY: planned=10 created=7 configured=7 mapped=4 painted=4"
+            "KUTTU_SHELL_LAYER_HOST_READY: planned=10 created=7 configured=7 mapped=4 painted=4"
         ),
         "the wallpaper, two panels and the overlay are up:\n{stdout}"
     );
@@ -792,13 +792,13 @@ fn an_opened_overlay_is_created_and_painted_over_the_wallpaper() {
 fn injected_keys_reach_the_shell_and_move_the_ring() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary");
         return;
     };
     let compositor = CompositorProcess::start_with(
         &binary,
         "handshake-keys",
-        &[("AETHER_COMPOSITOR_INJECT_KEYS", "15,15,28")],
+        &[("KUTTU_COMPOSITOR_INJECT_KEYS", "15,15,28")],
     );
     let shots = temp_dir("shots-keys");
     let _ = fs::remove_dir_all(&shots);
@@ -809,8 +809,8 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
-    if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
-        println!("--- aether-shell --connect ---\n{stdout}\n{stderr}");
+    if std::env::var_os("KUTTU_SHELL_TEST_LOG").is_some() {
+        println!("--- kuttu-shell --connect ---\n{stdout}\n{stderr}");
         println!("--- compositor journal ---\n{journal}");
         println!("--- compositor stderr ---\n{}", compositor.stderr());
     }
@@ -829,7 +829,7 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
     // Three keys, in order, each attributed to the surface that received it.
     let keys: Vec<&str> = stdout
         .lines()
-        .filter(|line| line.starts_with("AETHER_SHELL_KEY: "))
+        .filter(|line| line.starts_with("KUTTU_SHELL_KEY: "))
         .collect();
     assert_eq!(
         keys.len(),
@@ -838,35 +838,35 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
     );
     assert_eq!(
         keys[0],
-        "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-         focus=aether-shell-launcher ring=control-center target=shell"
+        "KUTTU_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
+         focus=kuttu-shell-launcher ring=control-center target=shell"
     );
     assert_eq!(
         keys[1],
-        "AETHER_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
-         focus=aether-shell-launcher ring=notifications target=shell"
+        "KUTTU_SHELL_KEY: evdev=15 keysym=0xff09 binding=tab handled=true \
+         focus=kuttu-shell-launcher ring=notifications target=shell"
     );
     assert_eq!(
         keys[2],
-        "AETHER_SHELL_KEY: evdev=28 keysym=0xff0d binding=enter handled=true \
-         focus=aether-shell-launcher ring=notifications target=shell"
+        "KUTTU_SHELL_KEY: evdev=28 keysym=0xff0d binding=enter handled=true \
+         focus=kuttu-shell-launcher ring=notifications target=shell"
     );
     // The ring moved on both Tabs, then Enter activated the focused item.
     assert!(
-        stdout.contains("AETHER_SHELL_ACTIVATE: surface=notifications item=0"),
+        stdout.contains("KUTTU_SHELL_ACTIVATE: surface=notifications item=0"),
         "Enter activated the focused item:\n{stdout}"
     );
     // The compositor focused the launcher, and our marker says the same.
     assert!(
         journal.contains(
-            "AETHER_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=aether-shell-launcher"
+            "KUTTU_COMPOSITOR_SEAT_FOCUS: surface=exclusive layer=kuttu-shell-launcher"
         ),
         "the exclusive launcher took the keyboard:\n{journal}"
     );
     for evdev in [15, 15, 28] {
         assert!(
             journal.contains(&format!(
-                "AETHER_COMPOSITOR_KEY_INJECTED: evdev={evdev} focus=surface"
+                "KUTTU_COMPOSITOR_KEY_INJECTED: evdev={evdev} focus=surface"
             )),
             "evdev {evdev} was injected into the focused surface:\n{journal}"
         );
@@ -888,13 +888,13 @@ fn injected_keys_reach_the_shell_and_move_the_ring() {
 fn an_injected_click_on_the_dock_activates_its_tile() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary");
         return;
     };
     let compositor = CompositorProcess::start_with(
         &binary,
         "ptr",
-        &[("AETHER_COMPOSITOR_INJECT_POINTER", "x=861,y=1048,button=1")],
+        &[("KUTTU_COMPOSITOR_INJECT_POINTER", "x=861,y=1048,button=1")],
     );
     let shots = temp_dir("shots-pointer");
     let _ = fs::remove_dir_all(&shots);
@@ -904,8 +904,8 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
     let stderr = String::from_utf8_lossy(&output.stderr).to_string();
     let journal = compositor.log();
-    if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
-        println!("--- aether-shell --connect ---\n{stdout}\n{stderr}");
+    if std::env::var_os("KUTTU_SHELL_TEST_LOG").is_some() {
+        println!("--- kuttu-shell --connect ---\n{stdout}\n{stderr}");
         println!("--- compositor journal ---\n{journal}");
     }
     assert!(
@@ -919,8 +919,8 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
 
     // The compositor delivered the click to the dock surface at the tile.
     for marker in [
-        "AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock x=261 y=32 event=enter",
-        "AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock x=261 y=32 event=button",
+        "KUTTU_COMPOSITOR_POINTER: surface=kuttu-shell-dock x=261 y=32 event=enter",
+        "KUTTU_COMPOSITOR_POINTER: surface=kuttu-shell-dock x=261 y=32 event=button",
     ] {
         assert!(
             journal.contains(marker),
@@ -929,7 +929,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     }
     assert!(
         journal.contains(
-            "AETHER_COMPOSITOR_POINTER_INJECTION: backend=headless x=861 y=1048 button=1"
+            "KUTTU_COMPOSITOR_POINTER_INJECTION: backend=headless x=861 y=1048 button=1"
         ),
         "the injection hook ran:\n{journal}"
     );
@@ -940,7 +940,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     let pressed = stdout
         .lines()
         .find(|line| {
-            line.starts_with("AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=")
+            line.starts_with("KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=")
                 && line.contains("state=press")
         })
         .unwrap_or_else(|| panic!("no press marker for the dock tile:\n{stdout}"));
@@ -954,7 +954,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     );
     assert!(
         stdout.lines().any(|line| {
-            line.starts_with("AETHER_SHELL_POINTER: surface=aether-shell-dock x=261 y=32 button=")
+            line.starts_with("KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=")
                 && line.contains("state=release")
         }),
         "the release followed the press:\n{stdout}"
@@ -967,10 +967,10 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     // but not on the tile (observed 2026-11-29: press+release delivered, no
     // activation). The protocol path is asserted above; the activation half is
     // only reproducible where the layout is the one the pixel tests prove.
-    if !stdout.contains("AETHER_SHELL_ACTIVATE: surface=dock item=aether-files") {
+    if !stdout.contains("KUTTU_SHELL_ACTIVATE: surface=dock item=kuttu-files") {
         if std::env::var_os("CI").is_some() {
             println!(
-                "AETHER_SHELL_HANDSHAKE_ENV_SKIP: dock tile layout is font-dependent; \
+                "KUTTU_SHELL_HANDSHAKE_ENV_SKIP: dock tile layout is font-dependent; \
                  activation asserted on the dev host and on the device"
             );
             return;
@@ -980,7 +980,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
     // The pointer counters moved, and the activation repainted.
     let run = stdout
         .lines()
-        .find(|line| line.starts_with("AETHER_SHELL_LAYER_RUN: "))
+        .find(|line| line.starts_with("KUTTU_SHELL_LAYER_RUN: "))
         .unwrap_or_else(|| panic!("no run summary:\n{stdout}"));
     assert!(
         !run.contains("pointers=0 "),
@@ -997,7 +997,7 @@ fn an_injected_click_on_the_dock_activates_its_tile() {
 fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     let _serial = serial();
     let Some(binary) = compositor_binary() else {
-        println!("AETHER_SHELL_HANDSHAKE_SKIPPED: no aether-compositor binary");
+        println!("KUTTU_SHELL_HANDSHAKE_SKIPPED: no kuttu-compositor binary");
         return;
     };
 
@@ -1007,7 +1007,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
         "idle",
         // Short enough that the compositor shuts down and prints its stats
         // while the test waits, long enough for the shell to finish first.
-        &[("AETHER_COMPOSITOR_GRACE_MS", "1200")],
+        &[("KUTTU_COMPOSITOR_GRACE_MS", "1200")],
     );
     let shots = temp_dir("shots-idle");
     let _ = fs::remove_dir_all(&shots);
@@ -1016,7 +1016,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     assert!(output.status.success(), "stdout:\n{stdout}");
     let run = stdout
         .lines()
-        .find(|line| line.starts_with("AETHER_SHELL_LAYER_RUN: "))
+        .find(|line| line.starts_with("KUTTU_SHELL_LAYER_RUN: "))
         .unwrap_or_else(|| panic!("no run summary:\n{stdout}"));
     assert!(
         run.contains("paints=1 commits=3 "),
@@ -1025,7 +1025,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     let journal = compositor.wait_for_shutdown(Duration::from_secs(5));
     let stats = journal
         .lines()
-        .find(|line| line.starts_with("AETHER_COMPOSITOR_FRAME_STATS: "))
+        .find(|line| line.starts_with("KUTTU_COMPOSITOR_FRAME_STATS: "))
         .unwrap_or_else(|| panic!("the compositor printed no frame stats:\n{journal}"));
     assert!(
         stats.contains("buffers_released=0"),
@@ -1038,11 +1038,11 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
         &binary,
         "pace",
         &[
-            ("AETHER_COMPOSITOR_INJECT_POINTER", "x=861,y=1048,button=1"),
+            ("KUTTU_COMPOSITOR_INJECT_POINTER", "x=861,y=1048,button=1"),
             // The compositor replays the action on its own frame clock, which
             // starts after the first presented frame; give it room and let it
             // outlive the shell so it can print `FRAME_STATS`.
-            ("AETHER_COMPOSITOR_GRACE_MS", "22000"),
+            ("KUTTU_COMPOSITOR_GRACE_MS", "22000"),
         ],
     );
     let shots = temp_dir("shots-pace");
@@ -1052,7 +1052,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     // must outlive the shell so it can print `FRAME_STATS` on shutdown.
     let output = connect_for(&compositor.runtime_dir, &shots, None, 20000);
     let stdout = String::from_utf8_lossy(&output.stdout).to_string();
-    if std::env::var_os("AETHER_SHELL_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_SHELL_TEST_LOG").is_some() {
         println!("--- paced run ---\n{stdout}");
         println!(
             "--- paced stderr ---\n{}",
@@ -1063,7 +1063,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     assert!(output.status.success(), "stdout:\n{stdout}");
     let run = stdout
         .lines()
-        .find(|line| line.starts_with("AETHER_SHELL_LAYER_RUN: "))
+        .find(|line| line.starts_with("KUTTU_SHELL_LAYER_RUN: "))
         .unwrap_or_else(|| panic!("no run summary:\n{stdout}"));
     // At least one extra paint, not exactly one: the 2 s keepalive also repaints,
     // so a 6 s window legitimately shows several (observed paints=3 on 2026-11-29).
@@ -1076,7 +1076,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     if paints < 2 {
         if std::env::var_os("CI").is_some() {
             println!(
-                "AETHER_SHELL_HANDSHAKE_ENV_SKIP: the click missed the font-dependent dock tile, \
+                "KUTTU_SHELL_HANDSHAKE_ENV_SKIP: the click missed the font-dependent dock tile, \
                  so there is nothing to repaint (protocol delivery asserted above)"
             );
             return;
@@ -1086,7 +1086,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     // The dock and the menu bar were recommitted; the wallpaper was not.
     let dock_paints = stdout
         .lines()
-        .find(|line| line.starts_with("AETHER_SHELL_LAYER_PAINT: name=dock "))
+        .find(|line| line.starts_with("KUTTU_SHELL_LAYER_PAINT: name=dock "))
         .unwrap_or_else(|| panic!("no dock paint line:\n{stdout}"));
     // The click repaints the dock at least once (press and release can land in
     // separate frames, so it is not exactly 2); the wallpaper still is not
@@ -1103,7 +1103,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     );
     let background_paints = stdout
         .lines()
-        .find(|line| line.starts_with("AETHER_SHELL_LAYER_PAINT: name=background "))
+        .find(|line| line.starts_with("KUTTU_SHELL_LAYER_PAINT: name=background "))
         .unwrap_or_else(|| panic!("no background paint line:\n{stdout}"));
     assert!(
         background_paints.contains("paints=1"),
@@ -1113,7 +1113,7 @@ fn frames_follow_the_compositor_and_idle_shell_does_nothing() {
     let journal = compositor.wait_for_shutdown(Duration::from_secs(15));
     let released: u64 = journal
         .lines()
-        .find(|line| line.starts_with("AETHER_COMPOSITOR_FRAME_STATS: "))
+        .find(|line| line.starts_with("KUTTU_COMPOSITOR_FRAME_STATS: "))
         .and_then(|line| line.split("buffers_released=").nth(1))
         .and_then(|value| value.trim().parse().ok())
         .unwrap_or_else(|| panic!("no buffers_released in the stats:\n{journal}"));
@@ -1132,12 +1132,12 @@ fn a_missing_socket_is_an_error_not_a_hang() {
     let runtime_dir = temp_dir("nosocket");
     let _ = fs::remove_dir_all(&runtime_dir);
     fs::create_dir_all(&runtime_dir).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .arg("--connect")
         .env("XDG_RUNTIME_DIR", &runtime_dir)
         .env("WAYLAND_DISPLAY", "wayland-does-not-exist")
         .output()
-        .expect("run aether-shell --connect");
+        .expect("run kuttu-shell --connect");
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(!output.status.success());
     assert!(

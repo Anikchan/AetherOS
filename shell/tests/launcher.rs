@@ -1,5 +1,5 @@
 //! Launcher integration: the shell's app model and its spawn messages come from
-//! `aether-launcher-registry` (P4 launch path).
+//! `kuttu-launcher-registry` (P4 launch path).
 //!
 //! Three surfaces are covered:
 //!
@@ -10,7 +10,7 @@
 //! 2. **Spawn seam.** `ShellController` hands every start to a `Spawner`; the
 //!    injected recording spawner proves the argv is the registry's
 //!    `<exec> --launch <id>` and that it is started exactly once. The real
-//!    `ProcessSpawner` is proven with `/bin/true --launch x`, so no AetherOS
+//!    `ProcessSpawner` is proven with `/bin/true --launch x`, so no Kuttu-OS
 //!    binary and no GUI are needed.
 //! 3. **`--launch`.** The shipped binary hands off to the registry argv (a stub
 //!    app on `PATH` records it), and an unknown id exits non-zero with a clear
@@ -24,11 +24,11 @@ use std::time::{Duration, Instant};
 
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::desktop;
-use aether_shell::services::{Battery, Services};
-use aether_shell::spawn::{self, ProcessSpawner, Source, Spawner};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::desktop;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::spawn::{self, ProcessSpawner, Source, Spawner};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -80,7 +80,7 @@ impl Spawner for RecordingSpawner {
 
 fn temp_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-launcher-{tag}-{}-{}",
+        "kuttu-launcher-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -92,12 +92,12 @@ fn temp_dir(tag: &str) -> PathBuf {
 #[test]
 fn the_shell_app_model_matches_the_registry() {
     let apps = desktop::default_apps();
-    let registry = aether_launcher_registry::entries();
+    let registry = kuttu_launcher_registry::entries();
 
     // (a) every id the launcher model exposes either resolves through the
     // registry (with the registry argv) or is explicitly shell-owned.
     for app in &apps {
-        match aether_launcher_registry::resolve(&app.id) {
+        match kuttu_launcher_registry::resolve(&app.id) {
             Some(entry) => {
                 assert_eq!(
                     app.exec, entry.exec,
@@ -118,7 +118,7 @@ fn the_shell_app_model_matches_the_registry() {
                 );
                 assert_eq!(
                     argv,
-                    aether_launcher_registry::launch_argv(&app.id).unwrap(),
+                    kuttu_launcher_registry::launch_argv(&app.id).unwrap(),
                     "{} argv",
                     app.id
                 );
@@ -149,7 +149,7 @@ fn the_shell_app_model_matches_the_registry() {
     assert_eq!(dock, desktop::PINNED_IDS.to_vec());
     for id in &dock {
         assert!(
-            aether_launcher_registry::resolve(id).is_some(),
+            kuttu_launcher_registry::resolve(id).is_some(),
             "pinned dock app {id} is not in the registry"
         );
     }
@@ -158,12 +158,12 @@ fn the_shell_app_model_matches_the_registry() {
 #[test]
 fn a_launch_starts_the_registry_argv_exactly_once() {
     let spawner = RecordingSpawner::default();
-    let (argv, source, outcome) = spawn::launch("aether-files", "aether-files", &spawner);
+    let (argv, source, outcome) = spawn::launch("kuttu-files", "kuttu-files", &spawner);
     assert!(outcome.is_ok());
     assert_eq!(source, Source::Registry);
     assert_eq!(
         argv,
-        vec!["aether-files", "--launch", "aether-files"],
+        vec!["kuttu-files", "--launch", "kuttu-files"],
         "the registry owns the argv"
     );
     assert_eq!(spawner.calls(), vec![argv], "exactly one start per launch");
@@ -176,7 +176,7 @@ fn a_launch_starts_the_registry_argv_exactly_once() {
     assert_eq!(argv, vec!["sh", "-c", "exec example --new"]);
     assert_eq!(spawner.calls().len(), 1);
 
-    // The real process seam, with a harmless argv: no GUI, no AetherOS app.
+    // The real process seam, with a harmless argv: no GUI, no Kuttu-OS app.
     // `/bin/true` on the image, `/usr/bin/true` on the macOS dev host.
     let true_bin = ["/bin/true", "/usr/bin/true"]
         .into_iter()
@@ -214,13 +214,13 @@ fn launching_from_the_shell_uses_the_registry_argv() {
         // argv, and the host log names both.
         let spawner = RecordingSpawner::default();
         controller.set_spawner(Box::new(spawner.clone()));
-        controller.launch("aether-calculator");
+        controller.launch("kuttu-calculator");
         assert_eq!(
             spawner.calls(),
             vec![vec![
-                "aether-calculator".to_string(),
+                "kuttu-calculator".to_string(),
                 "--launch".to_string(),
-                "aether-calculator".to_string()
+                "kuttu-calculator".to_string()
             ]]
         );
         assert!(
@@ -229,25 +229,25 @@ fn launching_from_the_shell_uses_the_registry_argv() {
                 .borrow()
                 .iter()
                 .any(|line| line
-                    == "spawned aether-calculator source=registry argv=aether-calculator --launch aether-calculator"),
+                    == "spawned kuttu-calculator source=registry argv=kuttu-calculator --launch kuttu-calculator"),
             "the log records what was started: {:?}",
             controller.log.borrow()
         );
         assert_eq!(controller.state().active_app, "Calculator");
-        controller.close_app("aether-calculator");
+        controller.close_app("kuttu-calculator");
 
         // A shell-owned surface never leaves the process: Settings is a shell
         // overlay, so nothing is spawned for it.
-        controller.launch("aether-settings");
+        controller.launch("kuttu-settings");
         assert_eq!(spawner.calls().len(), 1, "Settings must not be spawned");
 
         // The same message comes from the keyboard path and from `launch()`.
         assert_eq!(
-            controller.launch_argv("aether-terminal"),
+            controller.launch_argv("kuttu-terminal"),
             Some(vec![
-                "aether-terminal".to_string(),
+                "kuttu-terminal".to_string(),
                 "--launch".to_string(),
-                "aether-terminal".to_string()
+                "kuttu-terminal".to_string()
             ])
         );
         assert_eq!(controller.launch_argv("nope"), None);
@@ -276,22 +276,22 @@ fn stub_app(dir: &std::path::Path, name: &str) -> PathBuf {
 fn the_launch_cli_hands_off_to_the_registry_argv() {
     let dir = temp_dir("cli");
     std::fs::create_dir_all(&dir).unwrap();
-    let recorded = stub_app(&dir, "aether-files");
+    let recorded = stub_app(&dir, "kuttu-files");
     let path = format!(
         "{}:{}",
         dir.display(),
         std::env::var("PATH").unwrap_or_default()
     );
 
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_aether-shell"))
-        .args(["--launch", "aether-files"])
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
+        .args(["--launch", "kuttu-files"])
         .env("PATH", &path)
         .output()
-        .expect("run aether-shell --launch");
+        .expect("run kuttu-shell --launch");
     let stdout = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{stdout}");
     assert!(
-        stdout.contains("AETHER_SHELL_LAUNCH: id=aether-files source=registry exec=aether-files"),
+        stdout.contains("KUTTU_SHELL_LAUNCH: id=kuttu-files source=registry exec=kuttu-files"),
         "stdout:\n{stdout}"
     );
 
@@ -307,33 +307,33 @@ fn the_launch_cli_hands_off_to_the_registry_argv() {
     }
     assert_eq!(
         argv.lines().collect::<Vec<_>>(),
-        vec!["--launch", "aether-files"],
+        vec!["--launch", "kuttu-files"],
         "the app receives its own --launch id"
     );
 
     // Shell-owned ids are surfaces, not processes.
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_aether-shell"))
-        .args(["--launch", "aether-settings"])
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
+        .args(["--launch", "kuttu-settings"])
         .output()
         .unwrap();
     assert!(output.status.success());
     assert!(String::from_utf8_lossy(&output.stdout)
-        .contains("AETHER_SHELL_LAUNCH: id=aether-settings handled=shell"));
+        .contains("KUTTU_SHELL_LAUNCH: id=kuttu-settings handled=shell"));
 
     // An unknown id is a clear failure, not a silent no-op.
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_aether-shell"))
-        .args(["--launch", "aether-nope"])
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
+        .args(["--launch", "kuttu-nope"])
         .output()
         .unwrap();
     assert_eq!(output.status.code(), Some(2));
     let stderr = String::from_utf8_lossy(&output.stderr);
     assert!(
-        stderr.contains("unknown app id 'aether-nope'"),
+        stderr.contains("unknown app id 'kuttu-nope'"),
         "stderr:\n{stderr}"
     );
 
     // A missing id is reported too.
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .arg("--launch")
         .output()
         .unwrap();

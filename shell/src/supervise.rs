@@ -14,14 +14,14 @@
 //!   activity instead of reporting the desktop as stalled;
 //! * [`disconnected`] / [`protocol_error`] / [`loss_of`] — the error classes the
 //!   host error strings carry, and [`reconnect_line`] / [`error_line`] — the
-//!   `AETHER_SHELL_RECONNECT` / `AETHER_SHELL_HOST_ERROR` markers the journal
+//!   `KUTTU_SHELL_RECONNECT` / `KUTTU_SHELL_HOST_ERROR` markers the journal
 //!   and the failsafe log are grepped for.
 
 use std::time::{Duration, Instant};
 
 /// How long the shell may stay idle before it re-commits its current buffers.
 ///
-/// The compositor's `AETHER_COMPOSITOR_SHELL_WATCHDOG_MS` defaults to 5 s, so a
+/// The compositor's `KUTTU_COMPOSITOR_SHELL_WATCHDOG_MS` defaults to 5 s, so a
 /// 2 s cadence leaves room for one late frame without a false stall.
 pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
 
@@ -30,7 +30,7 @@ pub const KEEPALIVE_INTERVAL: Duration = Duration::from_secs(2);
 pub const KEEPALIVE_LOG_INTERVAL: Duration = Duration::from_secs(60);
 
 /// Marker a host that cannot continue prints before exiting non-zero.
-pub const HOST_ERROR_MARKER: &str = "AETHER_SHELL_HOST_ERROR";
+pub const HOST_ERROR_MARKER: &str = "KUTTU_SHELL_HOST_ERROR";
 
 /// Prefix of an error string that means "the compositor went away" (retry).
 pub const DISCONNECTED: &str = "disconnected";
@@ -58,7 +58,7 @@ pub struct ReconnectPolicy {
 
 impl Default for ReconnectPolicy {
     /// Four attempts at 300 ms → 4 s (4.5 s of backoff in total), then exit so
-    /// `aether-shell.service` (`StartLimitBurst=3`) takes over instead of the
+    /// `kuttu-shell.service` (`StartLimitBurst=3`) takes over instead of the
     /// host spinning against a dead compositor.
     fn default() -> Self {
         Self {
@@ -170,7 +170,7 @@ impl KeepaliveClock {
             Some(at) if now.saturating_duration_since(at) < self.log_interval => None,
             _ => {
                 self.last_log = Some(now);
-                Some(format!("AETHER_SHELL_KEEPALIVE: n={}", self.sent))
+                Some(format!("KUTTU_SHELL_KEEPALIVE: n={}", self.sent))
             }
         };
         Keepalive::Send {
@@ -214,21 +214,21 @@ pub fn loss_of(message: &str) -> HostLoss {
     }
 }
 
-/// The `AETHER_SHELL_RECONNECT` line printed before each backoff sleep.
+/// The `KUTTU_SHELL_RECONNECT` line printed before each backoff sleep.
 pub fn reconnect_line(attempt: u32, after: Duration, reason: &str) -> String {
     format!(
-        "AETHER_SHELL_RECONNECT: attempt={attempt} after_ms={} reason={}",
+        "KUTTU_SHELL_RECONNECT: attempt={attempt} after_ms={} reason={}",
         after.as_millis(),
         reason.replace('\n', " ")
     )
 }
 
-/// The `AETHER_SHELL_HOST_ERROR` line printed before a non-zero exit.
+/// The `KUTTU_SHELL_HOST_ERROR` line printed before a non-zero exit.
 pub fn error_line(reason: &str) -> String {
     format!("{HOST_ERROR_MARKER}: {}", reason.replace('\n', " ").trim())
 }
 
-/// The `AETHER_SHELL_HOST_ERROR` line a panicking host prints before it
+/// The `KUTTU_SHELL_HOST_ERROR` line a panicking host prints before it
 /// unwinds (exit 101), so the journal shows why instead of a silent restart.
 pub fn panic_line(info: &str) -> String {
     format!(

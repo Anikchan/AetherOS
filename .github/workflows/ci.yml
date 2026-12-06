@@ -20,7 +20,7 @@ jobs:
 
       - name: Install system dependencies
         # libxkbcommon: compositor. fontconfig/freetype: Slint system fonts
-        # (`software-renderer-systemfonts`, used by aether-ui/shell/apps).
+        # (`software-renderer-systemfonts`, used by kuttu-ui/shell/apps).
         # fonts-dejavu-core: deterministic text for any future render job —
         # the current tests are headless and assert structure, not pixels.
         # libegl1 + mesa software stack: XWayland (P3-T03) probes EGL/glamor at
@@ -74,7 +74,7 @@ jobs:
         # Deterministic and bounded: fixed seed, no corpus on disk, no external
         # fuzzer. `--nocapture` puts the per-class mutation counts in the log so
         # a passing step proves the campaign actually ran (not 0 iterations).
-        run: AETHER_FUZZ_ITERS=10000 cargo test -p aether-update --test fuzz_parsers -- --nocapture
+        run: KUTTU_FUZZ_ITERS=10000 cargo test -p kuttu-update --test fuzz_parsers -- --nocapture
 
       - name: Defconfig drop guard (silent kconfig drops)
         # BR2_PACKAGE_WIREPLUMBER=y was silently dropped for lack of Lua, and
@@ -114,30 +114,30 @@ jobs:
           bash os-build/scripts/check-regression-doc.sh
           bash os-build/scripts/check-regression-doc.sh --self-test
           bash os-build/test/taskmanager-accuracy-selftest.sh
-          cargo test -q -p aether-shell --test pointer_click --test menubar_actions \
+          cargo test -q -p kuttu-shell --test pointer_click --test menubar_actions \
             --test interaction --test keyboard_wire
-          cargo test -q -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+          cargo test -q -p kuttu-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
             --test chrome_layer_damage --test p3_t05_t06_effects_frames
           # R15 lives in the taskmanager crate: the live cases need /proc, which
           # this runner has, so the accuracy asserts run for real here.
-          cargo test -q -p aether-taskmanager --test accuracy -- --nocapture
+          cargo test -q -p kuttu-taskmanager --test accuracy -- --nocapture
 
-      - name: aether-agent self-check (on-device regression runner)
+      - name: kuttu-agent self-check (on-device regression runner)
         # The runner lives on the image and drives the live desktop over
-        # /run/aether/agent.fifo. This step proves the script parses, lists
+        # /run/kuttu/agent.fifo. This step proves the script parses, lists
         # R01..R15, honours --only, and finishes passed=15 failed=0 against a
         # fake device (FIFO compositor, fake journalctl, sysfs backlight, temp
         # cgroup tree), so a merged change cannot ship a broken runner.
         run: |
-          sh -n os-build/board/aetheros/overlay/usr/bin/aether-agent
-          bash os-build/scripts/aether-agent-selfcheck.sh
+          sh -n os-build/board/kuttuos/overlay/usr/bin/kuttu-agent
+          bash os-build/scripts/kuttu-agent-selfcheck.sh
 
       - name: Kernel feature probe (Landlock / seccomp)
         # If the sandbox tests skip, this says why: the tests gate on the kernel
         # actually having the ABI, and a silent skip is indistinguishable from a
         # pass in the log.
         run: |
-          cargo run -q -p aether-sandbox --bin aether-landlock -- --probe --json | tee /tmp/landlock-probe.json || true
+          cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe --json | tee /tmp/landlock-probe.json || true
           uname -r
           grep -E '^(Seccomp|NoNewPrivs):' /proc/self/status || true
 
@@ -148,7 +148,7 @@ jobs:
         # can never quietly mean "the sandbox tests never ran".
         run: |
           set +e
-          cargo test -p aether-sandbox --test landlock_enforce --test seccomp_enforce -- --nocapture 2>&1 | tee /tmp/host-gated.log
+          cargo test -p kuttu-sandbox --test landlock_enforce --test seccomp_enforce -- --nocapture 2>&1 | tee /tmp/host-gated.log
           rc=${PIPESTATUS[0]}
           {
             echo "## Host-gated suites (Landlock / seccomp)"
@@ -160,18 +160,18 @@ jobs:
 
       - name: Compositor smoke test (P3-T01)
         run: |
-          cargo build -p aether-compositor
+          cargo build -p kuttu-compositor
           export XDG_RUNTIME_DIR="$(mktemp -d)"
           chmod 700 "$XDG_RUNTIME_DIR"
-          ./target/debug/aether-compositor > /tmp/comp.log 2>&1 &
+          ./target/debug/kuttu-compositor > /tmp/comp.log 2>&1 &
           COMP_PID=$!
-          for _ in $(seq 1 100); do grep -q AETHER_COMPOSITOR_SOCKET_READY /tmp/comp.log && break; sleep 0.2; done
-          grep -q AETHER_COMPOSITOR_SOCKET_READY /tmp/comp.log || { echo "FAIL: compositor did not start"; cat /tmp/comp.log; exit 1; }
+          for _ in $(seq 1 100); do grep -q KUTTU_COMPOSITOR_SOCKET_READY /tmp/comp.log && break; sleep 0.2; done
+          grep -q KUTTU_COMPOSITOR_SOCKET_READY /tmp/comp.log || { echo "FAIL: compositor did not start"; cat /tmp/comp.log; exit 1; }
           # Build and run spike-client against the compositor
           cd spikes && cargo build --release -p spike-client && cd ..
           WAYLAND_DISPLAY=wayland-0 timeout 30 ./spikes/target/release/spike-client 2>&1 | tee /tmp/client.log
           grep -q CLIENT_WINDOW_MAPPED /tmp/client.log || { echo "FAIL: client did not map"; exit 1; }
-          grep -q AETHER_COMPOSITOR_CLIENT_MAPPED /tmp/comp.log || { echo "FAIL: compositor did not detect mapped surface"; exit 1; }
+          grep -q KUTTU_COMPOSITOR_CLIENT_MAPPED /tmp/comp.log || { echo "FAIL: compositor did not detect mapped surface"; exit 1; }
           wait $COMP_PID 2>/dev/null || true
           echo "Compositor smoke test: PASS"
 
@@ -184,28 +184,28 @@ jobs:
         # and the live-USB/bundle script syntax.
         run: |
           python3 lifecycled/bench/gate-report.py --self-test
-          cargo run -q -p aether-taskmanager -- --energy-contract > /dev/null
-          cargo run -q -p aether-taskmanager -- --shortcut | grep -q open-activity-manager
-          cargo run -q -p aether-taskmanager -- --tab performance | grep -q "Performance (60 s window)"
+          cargo run -q -p kuttu-taskmanager -- --energy-contract > /dev/null
+          cargo run -q -p kuttu-taskmanager -- --shortcut | grep -q open-activity-manager
+          cargo run -q -p kuttu-taskmanager -- --tab performance | grep -q "Performance (60 s window)"
           # TM-17: a service action plans behind the permission prompt and never runs.
-          cargo run -q -p aether-taskmanager -- --service-actions | grep -q admin.authorize
-          cargo run -q -p aether-taskmanager -- --service-action aether-powerd.service restart | grep -q SERVICE_ACTION_PLAN_OK
+          cargo run -q -p kuttu-taskmanager -- --service-actions | grep -q admin.authorize
+          cargo run -q -p kuttu-taskmanager -- --service-action kuttu-powerd.service restart | grep -q SERVICE_ACTION_PLAN_OK
           # ... and the printed plan names the D-Bus call the executor would make.
-          cargo run -q -p aether-taskmanager -- --service-action aether-powerd.service restart | grep -q "busctl call org.freedesktop.systemd1"
-          ! cargo run -q -p aether-taskmanager -- --service-action aether-lifecycled.service stop > /dev/null 2>&1
+          cargo run -q -p kuttu-taskmanager -- --service-action kuttu-powerd.service restart | grep -q "busctl call org.freedesktop.systemd1"
+          ! cargo run -q -p kuttu-taskmanager -- --service-action kuttu-lifecycled.service stop > /dev/null 2>&1
           # The shipped polkit policy is generated from the contract.
-          cargo run -q -p aether-taskmanager -- --polkit-policy \
-            | diff -u apps/taskmanager/polkit/org.aether.taskmanager.service-action.policy -
+          cargo run -q -p kuttu-taskmanager -- --polkit-policy \
+            | diff -u apps/taskmanager/polkit/org.kuttu.taskmanager.service-action.policy -
           # Pack D data contracts (per-app network, per-process GPU).
-          cargo run -q -p aether-taskmanager -- --pack-d-contract | grep -q "aether-net-accounting v1"
-          cargo run -q -p aether-taskmanager -- --pack-d-contract | grep -q "aether-lifecycled samples DRM fdinfo"
-          cargo run -q -p aether-sandbox --bin aether-sandbox -- doctor | grep -q '"seccomp"'
-          cargo run -q -p aether-sandbox --bin aether-sandbox -- seccomp | grep -q SECCOMP_PLAN_OK
-          cargo run -q -p aether-sandbox --bin aether-sandbox -- doctor | grep -q landlock_status
+          cargo run -q -p kuttu-taskmanager -- --pack-d-contract | grep -q "kuttu-net-accounting v1"
+          cargo run -q -p kuttu-taskmanager -- --pack-d-contract | grep -q "kuttu-lifecycled samples DRM fdinfo"
+          cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- doctor | grep -q '"seccomp"'
+          cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- seccomp | grep -q SECCOMP_PLAN_OK
+          cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- doctor | grep -q landlock_status
           # Fail-closed Landlock shim: either an ABI or an explicit refusal.
-          (cargo run -q -p aether-sandbox --bin aether-landlock -- --probe || true) | grep -qE "LANDLOCK_(ABI|UNAVAILABLE)"
-          (cargo run -q -p aether-sandbox --bin aether-landlock -- --probe --json || true) | grep -q '"seccomp"'
-          cargo run -q -p aether-update -- rauc-config | grep -q RAUC_CONFIG_OK
+          (cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe || true) | grep -qE "LANDLOCK_(ABI|UNAVAILABLE)"
+          (cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe --json || true) | grep -q '"seccomp"'
+          cargo run -q -p kuttu-update -- rauc-config | grep -q RAUC_CONFIG_OK
           bash -n os-build/scripts/make-live-usb.sh
           bash -n os-build/scripts/rauc-bundle.sh
           echo "S4 harness checks: PASS"

@@ -1,0 +1,11 @@
+[Unit]
+Description=Kuttu-OS: run the desktop health gate 60 s after boot and every 2 min
+
+[Timer]
+OnBootSec=60s
+OnUnitActiveSec=120s
+AccuracySec=5s
+Unit=kuttu-desktop-health.service
+
+[Install]
+WantedBy=timers.target

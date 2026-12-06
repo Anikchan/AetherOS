@@ -8,7 +8,7 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_calculator::{AngleMode, CalculatorApp, CalculatorController};
+use kuttu_calculator::{AngleMode, CalculatorApp, CalculatorController};
 
 /// Click the visible element with this accessible label.
 async fn click(ui: &CalculatorApp, label: &str) {

@@ -1,4 +1,4 @@
-//! AetherOS Documents default app (P4-T13, DA-AC-05).
+//! Kuttu-OS Documents default app (P4-T13, DA-AC-05).
 //!
 //! * [`markdown`] — line-based Markdown parser (blocks + inline spans).
 //! * [`document`] — open/paginate/zoom/search a document, recent files.

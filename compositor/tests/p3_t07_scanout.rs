@@ -1,12 +1,12 @@
 //! P3-T07 headless acceptance test — direct scanout.
 //!
-//! Boots the real `aether-compositor` binary on a private `XDG_RUNTIME_DIR` and
+//! Boots the real `kuttu-compositor` binary on a private `XDG_RUNTIME_DIR` and
 //! checks the scanout decision:
 //!
 //! 1. one floating toplevel → `mode=composite reason=not_fullscreen`;
 //! 2. the client asks for fullscreen and commits a full-output **opaque**
 //!    (XRGB) buffer → `mode=direct window=0` and
-//!    `AETHER_COMPOSITOR_SCANOUT_FRAME` (composition is bypassed);
+//!    `KUTTU_COMPOSITOR_SCANOUT_FRAME` (composition is bypassed);
 //! 3. a Top-layer shell surface appears over it → back to
 //!    `mode=composite reason=overlay_present`;
 //! 4. a second scenario with two visible windows keeps composition
@@ -194,7 +194,7 @@ fn fullscreen_bypasses_composition() {
 
     wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SCANOUT: mode=composite reason=not_fullscreen",
+        "KUTTU_COMPOSITOR_SCANOUT: mode=composite reason=not_fullscreen",
         Duration::from_secs(5),
     );
 
@@ -214,21 +214,21 @@ fn fullscreen_bypasses_composition() {
 
     let log = wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SCANOUT: mode=direct window=0",
+        "KUTTU_COMPOSITOR_SCANOUT: mode=direct window=0",
         Duration::from_secs(5),
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_WM_FULLSCREEN: id=0 rect=0,0,1920x1080"),
+        log.contains("KUTTU_COMPOSITOR_WM_FULLSCREEN: id=0 rect=0,0,1920x1080"),
         "fullscreen geometry was not applied:\n{log}"
     );
 
     // The bypass path presents frames without planning any glass passes.
     let log = wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SCANOUT_FRAME:",
+        "KUTTU_COMPOSITOR_SCANOUT_FRAME:",
         Duration::from_secs(5),
     );
-    let frame = marker_line(&log, &["AETHER_COMPOSITOR_SCANOUT_FRAME:"]).unwrap();
+    let frame = marker_line(&log, &["KUTTU_COMPOSITOR_SCANOUT_FRAME:"]).unwrap();
     assert!(frame.contains("window=0"), "scanout frame line: {frame}");
     assert!(frame.contains("passes=0"), "scanout frame line: {frame}");
 
@@ -238,7 +238,7 @@ fn fullscreen_bypasses_composition() {
         &layer_wl_surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-scanout-panel".to_string(),
+        "kuttu-scanout-panel".to_string(),
         &qh,
         (),
     );
@@ -260,10 +260,10 @@ fn fullscreen_bypasses_composition() {
 
     let log = wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SCANOUT: mode=composite reason=overlay_present",
+        "KUTTU_COMPOSITOR_SCANOUT: mode=composite reason=overlay_present",
         Duration::from_secs(5),
     );
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
 }
@@ -311,11 +311,11 @@ fn two_windows_keep_composition() {
 
     let log = wait_for_log(
         &runtime_dir,
-        "AETHER_COMPOSITOR_SCANOUT: mode=composite reason=multiple_windows",
+        "KUTTU_COMPOSITOR_SCANOUT: mode=composite reason=multiple_windows",
         Duration::from_secs(5),
     );
     assert!(
-        !log.contains("AETHER_COMPOSITOR_SCANOUT: mode=direct"),
+        !log.contains("KUTTU_COMPOSITOR_SCANOUT: mode=direct"),
         "two windows must never take the scanout path:\n{log}"
     );
     let _ = &buffers;
@@ -352,7 +352,7 @@ struct CompositorProcess {
 impl CompositorProcess {
     fn start(name: &str, env: &[(&str, &str)]) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p3-t07-{name}-{}",
+            "kuttu-p3-t07-{name}-{}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&runtime_dir);
@@ -363,16 +363,16 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_aether-compositor"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"));
         command
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "15000")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "15000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr));
         for (key, value) in env {
             command.env(key, value);
         }
-        let mut child = command.spawn().expect("spawn aether-compositor");
+        let mut child = command.spawn().expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

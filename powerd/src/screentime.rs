@@ -305,7 +305,7 @@ mod tests {
         let mut store = ScreenTimeStore::new();
         store.set_screen_on(true, 1000);
         store.set_screen_on(false, 1600);
-        let dir = std::env::temp_dir().join(format!("aether-screentime-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-screentime-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("screen.json");
         store.save(&path).unwrap();

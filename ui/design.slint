@@ -1,4 +1,4 @@
-// AetherOS design system (P4, S3).
+// Kuttu-OS design system (P4, S3).
 //
 // Implements design D1 (UI design): dark glass tokens, the 4 px grid, the
 // 28 px menu bar, 64 px dock, 340 px control center, 360 px notifications and
@@ -75,7 +75,7 @@ export enum IconKind {
 
 export global Tokens {
     // D1 section 5, dark theme defaults (overridable from
-    // ~/.config/aether/theme/tokens.toml once F4 lands).
+    // ~/.config/kuttu/theme/tokens.toml once F4 lands).
     out property <color> background: #0E1116;
     out property <color> background-alt: #0A0D12;
     out property <color> surface: #1A1F27;
@@ -280,7 +280,7 @@ export component Divider inherits Rectangle {
     background: Tokens.divider;
 }
 
-export component AetherButton inherits Rectangle {
+export component KuttuButton inherits Rectangle {
     in property <string> text: "Button";
     in property <bool> primary: false;
     in property <bool> enabled: true;
@@ -402,7 +402,7 @@ export component ToggleSwitch inherits Rectangle {
     }
 }
 
-export component AetherSlider inherits Rectangle {
+export component KuttuSlider inherits Rectangle {
     in-out property <float> value: 0.5;
     in property <string> label: "";
     in property <bool> enabled: true;
@@ -679,7 +679,7 @@ export component MenuItem inherits Rectangle {
 // Rust code for Window components by default; every other export is consumed
 // from .slint files by the shell and the apps.
 export component DesignGallery inherits Window {
-    title: "AetherOS design system";
+    title: "Kuttu-OS design system";
     width: 960px;
     height: 620px;
     background: Tokens.background;
@@ -691,7 +691,7 @@ export component DesignGallery inherits Window {
         HorizontalLayout {
             spacing: Tokens.space(3);
             Text {
-                text: "AetherOS";
+                text: "Kuttu-OS";
                 color: Tokens.text;
                 font-size: Tokens.font-hero;
                 font-weight: 700;
@@ -735,10 +735,10 @@ export component DesignGallery inherits Window {
                 VerticalLayout {
                     spacing: Tokens.space(2);
                     alignment: start;
-                    AetherButton { text: "Primary"; primary: true; }
-                    AetherButton { text: "Secondary"; }
-                    AetherButton { text: "Disabled"; enabled: false; }
-                    AetherButton { text: "With icon"; icon: IconKind.download; show-icon: true; }
+                    KuttuButton { text: "Primary"; primary: true; }
+                    KuttuButton { text: "Secondary"; }
+                    KuttuButton { text: "Disabled"; enabled: false; }
+                    KuttuButton { text: "With icon"; icon: IconKind.download; show-icon: true; }
                 }
                 VerticalLayout {
                     spacing: Tokens.space(3);
@@ -752,7 +752,7 @@ export component DesignGallery inherits Window {
                         Text { text: "Bluetooth"; color: Tokens.text; vertical-alignment: center; }
                         ToggleSwitch { checked: false; label: "Bluetooth"; }
                     }
-                    AetherSlider { value: 0.62; label: "Volume"; }
+                    KuttuSlider { value: 0.62; label: "Volume"; }
                     SegmentedControl { items: ["24-hour", "12-hour"]; current: 0; }
                     SearchField { placeholder: "Search apps, files and settings"; }
                 }
@@ -783,7 +783,7 @@ export component DesignGallery inherits Window {
             VerticalLayout {
                 spacing: 2px;
                 SectionLabel { label: "LIST"; }
-                ListRow { title: "AetherPad"; subtitle: "Text · edited 2 minutes ago"; show-icon: true; icon: IconKind.file; selected: true; }
+                ListRow { title: "KuttuPad"; subtitle: "Text · edited 2 minutes ago"; show-icon: true; icon: IconKind.file; selected: true; }
                 ListRow { title: "Notes.md"; subtitle: "/home/anik/Documents"; show-icon: true; icon: IconKind.file; }
                 ListRow { title: "Photos"; subtitle: "48 items · /home/anik/Pictures"; show-icon: true; icon: IconKind.folder; }
             }

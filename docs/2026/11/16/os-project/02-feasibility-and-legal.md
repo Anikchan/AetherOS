@@ -55,7 +55,7 @@ Re-verify each at the pinned version before the first public release (P0-T03b).
 | Mesa | MIT (plus a few permissive exceptions) | Check per driver; include notices. |
 | Flatpak | LGPL-2.1-or-later | Used as an installed tool, not forked. |
 | PipeWire | MIT | Permissive. |
-| QEMU, SeaBIOS, EDK2/OVMF (test environment only) | QEMU GPL-2.0-or-later; SeaBIOS GPL-3.0-or-later (with LGPL-3.0 linking exception); EDK2 BSD-2-Clause-Patent | Host-side test tools, not shipped in AetherOS images; notes kept for completeness. |
+| QEMU, SeaBIOS, EDK2/OVMF (test environment only) | QEMU GPL-2.0-or-later; SeaBIOS GPL-3.0-or-later (with LGPL-3.0 linking exception); EDK2 BSD-2-Clause-Patent | Host-side test tools, not shipped in Kuttu-OS images; notes kept for completeness. |
 | Alpine Linux (test ISO) | Aggregate; per-package licenses (mostly GPL, LGPL, MIT, BSD) | Freely redistributable; pass through license texts if shared beyond this machine. |
 | Waydroid (Android container reference, addendum D9) | GPL-3.0-or-later (host tooling); container image AOSP/LineageOS-derived (Apache-2.0 and others) | Runs on the host kernel via binder (mainline since 5.18). Kernel needs binder enabled (P1-T01). Ship package and image with their own notices. |
 | Lucide icons (planned) | ISC | Permissive. |
@@ -66,12 +66,12 @@ Re-verify each at the pinned version before the first public release (P0-T03b).
 
 - Do not use "macOS", "Apple", "iOS", "Liquid Glass", "Windows", or "Microsoft" in the product name, logo, or marketing.
 - Describe compatibility factually, for example "runs Windows apps through Wine".
-- Chosen product name: AetherOS (decided 2026-11-17). Run a trademark search for "AetherOS" (and the AetherPad text app name) before public release (P0-T03b, deferred).
-- Check that "AetherOS" and "AetherPad" do not conflict with existing software, cloud services, or registered marks in the target markets.
+- Chosen product name: Kuttu-OS (decided 2026-11-17). Run a trademark search for "Kuttu-OS" (and the KuttuPad text app name) before public release (P0-T03b, deferred).
+- Check that "Kuttu-OS" and "KuttuPad" do not conflict with existing software, cloud services, or registered marks in the target markets.
 
 ### 3.3 Windows
 
-- You need your own Windows license to dual boot. AetherOS does not ship Windows.
+- You need your own Windows license to dual boot. Kuttu-OS does not ship Windows.
 - Windows is not redistributed. The installer only detects an existing installation.
 
 ### 3.4 Media codecs

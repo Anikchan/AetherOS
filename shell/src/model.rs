@@ -134,7 +134,7 @@ pub enum MenuAction {
 }
 
 impl MenuAction {
-    /// The `action=` value in `AETHER_SHELL_MENU`.
+    /// The `action=` value in `KUTTU_SHELL_MENU`.
     pub fn verb(self) -> &'static str {
         match self {
             MenuAction::OpenSettings => "settings",
@@ -157,7 +157,7 @@ impl MenuAction {
     /// The action a row label performs.
     pub fn resolve(label: &str) -> MenuAction {
         match label {
-            "About AetherOS" | "Settings…" => MenuAction::OpenSettings,
+            "About Kuttu-OS" | "Settings…" => MenuAction::OpenSettings,
             "Lock Screen" => MenuAction::LockScreen,
             "Sleep" => MenuAction::Sleep,
             "Restart…" | "Restart" => MenuAction::Restart,
@@ -176,7 +176,7 @@ impl MenuAction {
     }
 }
 
-/// The menu bar's menus, in bar order: the AetherOS menu, then the app menus.
+/// The menu bar's menus, in bar order: the Kuttu-OS menu, then the app menus.
 ///
 /// Only rows the shell can act on are enabled: an inert row is dimmed instead
 /// of looking clickable (owner report, 2026-12-01). Session power actions
@@ -191,9 +191,9 @@ pub fn menus() -> Vec<Menu> {
     let separator = || item("", "", false);
     vec![
         Menu {
-            title: "AetherOS".to_string(),
+            title: "Kuttu-OS".to_string(),
             items: vec![
-                item("About AetherOS", "", true),
+                item("About Kuttu-OS", "", true),
                 item("Settings…", "⌘,", true),
                 separator(),
                 item("Lock Screen", "⌃⌘Q", true),
@@ -507,7 +507,7 @@ pub struct ShellState {
 impl Default for ShellState {
     fn default() -> Self {
         Self {
-            active_app: "AetherOS".to_string(),
+            active_app: "Kuttu-OS".to_string(),
             clock: "09:41".to_string(),
             date_label: "Monday, 23 November".to_string(),
             wifi: true,
@@ -538,7 +538,7 @@ impl Default for ShellState {
             unlock_failures: 0,
             lockout_until_minute: None,
             dock_auto_hide: false,
-            credential: Credential::new("aether-demo", "aether"),
+            credential: Credential::new("kuttu-demo", "kuttu"),
             network_panel: NetworkPanel::None,
             wifi_networks: Vec::new(),
             wifi_state: "Disconnected".to_string(),
@@ -749,7 +749,7 @@ impl ShellState {
         self.menu_open.take().is_some()
     }
 
-    /// Title of the open dropdown (`AETHER_SHELL_MENU: menu=<title>`).
+    /// Title of the open dropdown (`KUTTU_SHELL_MENU: menu=<title>`).
     pub fn menu_title(&self) -> Option<String> {
         self.menu_open
             .and_then(|index| menus().get(index).map(|menu| menu.title.clone()))
@@ -858,7 +858,7 @@ impl ShellState {
                         .find(|app| app.running)
                         .map(|app| app.name.clone())
                 });
-            self.active_app = next.unwrap_or_else(|| "AetherOS".to_string());
+            self.active_app = next.unwrap_or_else(|| "Kuttu-OS".to_string());
         }
     }
 
@@ -1170,7 +1170,7 @@ mod tests {
         // Only the password leaves the lock screen.
         assert!(!state.submit_unlock("wrong"));
         assert_eq!(state.overlay, Overlay::Lock);
-        assert!(state.submit_unlock("aether"));
+        assert!(state.submit_unlock("kuttu"));
         assert_eq!(state.overlay, Overlay::None);
     }
 
@@ -1189,10 +1189,10 @@ mod tests {
     #[test]
     fn launching_marks_running_and_focuses_name() {
         let mut state = ShellState::default();
-        state.apps = vec![app("notes", "AetherPad", false, false)];
+        state.apps = vec![app("notes", "KuttuPad", false, false)];
         state.launch("notes");
         assert!(state.apps[0].running);
-        assert_eq!(state.active_app, "AetherPad");
+        assert_eq!(state.active_app, "KuttuPad");
         assert_eq!(state.overlay, Overlay::None);
     }
 
@@ -1200,20 +1200,20 @@ mod tests {
     fn closing_the_active_app_moves_focus_to_a_running_app() {
         let mut state = ShellState::default();
         state.apps = vec![
-            app("notes", "AetherPad", true, false),
+            app("notes", "KuttuPad", true, false),
             app("files", "Files", true, false),
         ];
-        state.active_app = "AetherPad".to_string();
+        state.active_app = "KuttuPad".to_string();
         state.close_app("notes");
         assert_eq!(state.active_app, "Files", "focus moves to the other running app");
         state.close_app("files");
-        assert_eq!(state.active_app, "AetherOS");
+        assert_eq!(state.active_app, "Kuttu-OS");
     }
 
     #[test]
     fn closing_the_last_app_resets_the_menu_bar_title() {
         let mut state = ShellState::default();
-        state.apps = vec![app("notes", "AetherPad", true, false)];
+        state.apps = vec![app("notes", "KuttuPad", true, false)];
         state.windows.push(Window {
             id: "w1".into(),
             title: "Notes".into(),
@@ -1224,13 +1224,13 @@ mod tests {
         state.close_app("notes");
         assert!(!state.apps[0].running);
         assert!(state.windows.is_empty());
-        assert_eq!(state.active_app, "AetherOS");
+        assert_eq!(state.active_app, "Kuttu-OS");
     }
 
     #[test]
     fn dock_activation_focuses_existing_window_workspace() {
         let mut state = ShellState::default();
-        state.apps = vec![app("notes", "AetherPad", true, false)];
+        state.apps = vec![app("notes", "KuttuPad", true, false)];
         state.windows.push(Window {
             id: "w1".into(),
             title: "Notes".into(),
@@ -1243,7 +1243,7 @@ mod tests {
             "an existing window is focused, not relaunched"
         );
         assert_eq!(state.workspace, 2);
-        assert_eq!(state.active_app, "AetherPad");
+        assert_eq!(state.active_app, "KuttuPad");
     }
 
     #[test]
@@ -1251,13 +1251,13 @@ mod tests {
         let mut state = ShellState::default();
         // `windows` is empty at runtime (the compositor owns it); the launched
         // set is the shell's evidence.
-        state.apps = vec![app("notes", "AetherPad", false, false)];
+        state.apps = vec![app("notes", "KuttuPad", false, false)];
         state.launched.push("notes".to_string());
         assert!(
             state.activate_from_dock("notes"),
             "a started app is focused, not spawned again"
         );
-        assert_eq!(state.active_app, "AetherPad");
+        assert_eq!(state.active_app, "KuttuPad");
     }
 
     #[test]
@@ -1265,7 +1265,7 @@ mod tests {
         let mut state = ShellState::default();
         // `RUNNING_IDS` seeds the dock indicator on a fresh session; it must not
         // stop the first click from starting the app.
-        state.apps = vec![app("notes", "AetherPad", true, false)];
+        state.apps = vec![app("notes", "KuttuPad", true, false)];
         assert!(
             !state.activate_from_dock("notes"),
             "a demo-running app with no launch is started"
@@ -1280,7 +1280,7 @@ mod tests {
         assert!(!state.submit_unlock("nope"));
         assert!(state.lock_error.contains("Incorrect"));
         assert_eq!(state.overlay, Overlay::Lock);
-        assert!(state.submit_unlock("aether"));
+        assert!(state.submit_unlock("kuttu"));
         assert!(state.unlocking);
         assert!(state.lock_error.is_empty());
         assert_eq!(state.overlay, Overlay::None);
@@ -1288,11 +1288,11 @@ mod tests {
 
     #[test]
     fn credentials_are_salted() {
-        let a = Credential::new("salt-a", "aether");
-        let b = Credential::new("salt-b", "aether");
+        let a = Credential::new("salt-a", "kuttu");
+        let b = Credential::new("salt-b", "kuttu");
         assert_ne!(a, b);
-        assert!(a.verify("aether"));
-        assert!(!b.verify("aether "));
+        assert!(a.verify("kuttu"));
+        assert!(!b.verify("kuttu "));
     }
 
     #[test]
@@ -1331,7 +1331,7 @@ mod tests {
     fn the_menu_table_matches_the_required_actions() {
         let menus = menus();
         let titles: Vec<&str> = menus.iter().map(|menu| menu.title.as_str()).collect();
-        assert_eq!(titles, vec!["AetherOS", "File", "Edit", "View", "Window"]);
+        assert_eq!(titles, vec!["Kuttu-OS", "File", "Edit", "View", "Window"]);
         let labels = |title: &str| -> Vec<String> {
             menus
                 .iter()
@@ -1350,14 +1350,14 @@ mod tests {
         // Power rows are wired to systemd now (owner: "restart, shut down
         // option clicked but does not work"), so they must be enabled and
         // resolve to their action.
-        let aether = menus.iter().find(|menu| menu.title == "AetherOS").unwrap();
+        let kuttu = menus.iter().find(|menu| menu.title == "Kuttu-OS").unwrap();
         for (label, action) in [
             ("Sleep", MenuAction::Sleep),
             ("Restart…", MenuAction::Restart),
             ("Shut Down…", MenuAction::PowerOff),
         ] {
             assert!(
-                aether.items.iter().find(|item| item.label == label).unwrap().enabled,
+                kuttu.items.iter().find(|item| item.label == label).unwrap().enabled,
                 "{label} must be enabled"
             );
             assert_eq!(MenuAction::resolve(label), action, "{label}");
@@ -1392,9 +1392,9 @@ mod tests {
         assert_eq!(state.menu_title().as_deref(), Some("Edit"));
         assert!(state.close_menu());
         assert!(!state.close_menu(), "closing twice is quiet");
-        // The AetherOS menu's separators and disabled session rows are skipped.
+        // The Kuttu-OS menu's separators and disabled session rows are skipped.
         assert!(state.toggle_menu(0));
-        assert_eq!(state.open_menu_items()[state.menu_selected].label, "About AetherOS");
+        assert_eq!(state.open_menu_items()[state.menu_selected].label, "About Kuttu-OS");
         for _ in 0..2 {
             state.move_menu_selection(1);
         }
@@ -1412,7 +1412,7 @@ mod tests {
         // Enter reports the selected row (Sleep, the first power row) and
         // closes the dropdown.
         let chosen = state.activate_menu_selection();
-        assert_eq!(chosen, Some(("AetherOS".to_string(), "Sleep".to_string())));
+        assert_eq!(chosen, Some(("Kuttu-OS".to_string(), "Sleep".to_string())));
         assert!(state.menu_title().is_none());
         assert_eq!(state.activate_menu_selection(), None, "nothing is open");
     }
@@ -1505,7 +1505,7 @@ mod tests {
         assert_eq!(state.overlay, Overlay::Lock);
 
         // The right password unlocks, resets the budget and clears the message.
-        assert!(state.submit_unlock("aether"));
+        assert!(state.submit_unlock("kuttu"));
         assert_eq!(state.overlay, Overlay::None);
         assert!(state.unlocking);
         assert_eq!(state.unlock_failures, 0);

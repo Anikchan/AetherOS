@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use slint::ComponentHandle;
 
-use aether_player::codec::{MediaInfo, MockProbe};
-use aether_player::demo_playlist;
-use aether_player::engine::{Engine, EngineError};
-use aether_player::{PlaybackState, PlayerApp, PlayerController};
+use kuttu_player::codec::{MediaInfo, MockProbe};
+use kuttu_player::demo_playlist;
+use kuttu_player::engine::{Engine, EngineError};
+use kuttu_player::{PlaybackState, PlayerApp, PlayerController};
 
 /// Engine that records calls without starting a process.
 struct SharedEngine {
@@ -111,7 +111,7 @@ fn codec_policy_gates_playback_and_uses_discovered_duration() {
             calls.borrow().as_slice(),
             &[
                 "position 0".to_string(),
-                "play file:///home/aether/Music/glass-horizon.flac".to_string()
+                "play file:///home/kuttu/Music/glass-horizon.flac".to_string()
             ]
         );
     }

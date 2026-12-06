@@ -1,12 +1,12 @@
 [package]
-name = "aether-terminal"
-description = "AetherOS Terminal default app (P4)."
+name = "kuttu-terminal"
+description = "Kuttu-OS Terminal default app (P4)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "aether-terminal"
+name = "kuttu-terminal"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -14,8 +14,8 @@ slint-build.workspace = true
 
 [dependencies]
 slint = { workspace = true, features = ["backend-winit", "backend-winit-wayland"] }
-aether-ui.workspace = true
-aether-launcher-registry = { path = "../launcher-registry" }
+kuttu-ui.workspace = true
+kuttu-launcher-registry = { path = "../launcher-registry" }
 libc = "0.2"
 
 [dev-dependencies]

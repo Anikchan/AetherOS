@@ -1,6 +1,6 @@
 //! Uninstall plan and guarded execution (P8-T06, F5 INS-09).
 //!
-//! Removes only AetherOS partitions and its own boot entry; Windows partitions
+//! Removes only Kuttu-OS partitions and its own boot entry; Windows partitions
 //! and the Windows Boot Manager are untouched. Free space can grow the Windows
 //! partition or stay unallocated.
 //!
@@ -74,7 +74,7 @@ pub struct UninstallPlan {
     /// older JSON stays readable).
     #[serde(default)]
     pub steps: Vec<UninstallStep>,
-    /// AetherOS NVRAM boot numbers this plan is allowed to delete.
+    /// Kuttu-OS NVRAM boot numbers this plan is allowed to delete.
     #[serde(default)]
     pub removed_nvram_numbers: Vec<String>,
     /// False when the EFI NVRAM was not read: execution must then refuse,
@@ -157,13 +157,13 @@ impl UninstallPlan {
                     .any(|allowed| allowed.eq_ignore_ascii_case(bootnum))
                 {
                     return Err(UninstallError::WindowsEntryWouldBeDeleted(format!(
-                        "Boot{bootnum} (not in the planned AetherOS entry list)"
+                        "Boot{bootnum} (not in the planned Kuttu-OS entry list)"
                     )));
                 }
             }
             if let Some(number) = parted_rm(&step.action) {
                 if !self.removed.iter().any(|partition| partition.number == number) {
-                    return Err(UninstallError::NonAetherOsPartitionDeletion(number));
+                    return Err(UninstallError::NonKuttuOsPartitionDeletion(number));
                 }
             }
         }
@@ -203,16 +203,16 @@ fn bootnums(command: &CommandStep) -> Vec<&str> {
 
 #[derive(Debug, Error)]
 pub enum UninstallError {
-    #[error("no AetherOS installation found on {0}")]
+    #[error("no Kuttu-OS installation found on {0}")]
     NotInstalled(String),
     #[error("Windows is not present; cannot grow its partition")]
     NoWindows,
-    #[error("Windows is present on a legacy BIOS disk and its boot sector cannot be restored yet; refusing to remove AetherOS and leave Windows unbootable")]
+    #[error("Windows is present on a legacy BIOS disk and its boot sector cannot be restored yet; refusing to remove Kuttu-OS and leave Windows unbootable")]
     LegacyWindowsBootRepairUnsupported,
     #[error("refusing to delete boot entry {0}")]
     WindowsEntryWouldBeDeleted(String),
-    #[error("refusing to delete partition {0}; it is not an AetherOS partition in the plan")]
-    NonAetherOsPartitionDeletion(u32),
+    #[error("refusing to delete partition {0}; it is not an Kuttu-OS partition in the plan")]
+    NonKuttuOsPartitionDeletion(u32),
     #[error("refusing to run unexpected program: {0}")]
     UnexpectedProgram(String),
     #[error("refusing to write BootOrder; only the boot entry may be deleted ({0})")]
@@ -224,7 +224,7 @@ pub fn plan(disk: &Disk, mode: UninstallMode) -> Result<UninstallPlan, Uninstall
     plan_with_nvram(disk, mode, None)
 }
 
-/// Build the plan with the NVRAM read from the live image. Only AetherOS
+/// Build the plan with the NVRAM read from the live image. Only Kuttu-OS
 /// entries are ever deleted; the Windows Boot Manager is never touched.
 pub fn plan_with_nvram(
     disk: &Disk,
@@ -232,7 +232,7 @@ pub fn plan_with_nvram(
     nvram: Option<&Nvram>,
 ) -> Result<UninstallPlan, UninstallError> {
     let removed: Vec<Partition> = disk
-        .aetheros_partitions()
+        .kuttuos_partitions()
         .into_iter()
         .cloned()
         .collect();
@@ -260,15 +260,15 @@ pub fn plan_with_nvram(
         operations.push(UninstallOperation {
             kind: OperationKind::InstallBootloader,
             target: "ESP".into(),
-            detail: "Remove the AetherOS boot entry; keep the Windows Boot Manager".into(),
+            detail: "Remove the Kuttu-OS boot entry; keep the Windows Boot Manager".into(),
         });
     }
     if let Some(nvram) = nvram {
-        for entry in nvram.aetheros_entries() {
+        for entry in nvram.kuttuos_entries() {
             removed_nvram_numbers.push(entry.number.clone());
             steps.push(UninstallStep {
                 detail: format!(
-                    "Remove the AetherOS boot entry Boot{} from the EFI NVRAM",
+                    "Remove the Kuttu-OS boot entry Boot{} from the EFI NVRAM",
                     entry.number
                 ),
                 dry_run: efibootmgr_read(),
@@ -279,7 +279,7 @@ pub fn plan_with_nvram(
                         entry.number.clone(),
                         "--delete".to_string(),
                     ],
-                    "Delete only the AetherOS boot entry",
+                    "Delete only the Kuttu-OS boot entry",
                     true,
                 ),
                 verify: efibootmgr_read(),
@@ -288,15 +288,15 @@ pub fn plan_with_nvram(
                 },
             });
         }
-        if nvram.aetheros_entries().is_empty() {
+        if nvram.kuttuos_entries().is_empty() {
             warnings.push(
-                "no AetherOS entry in the EFI NVRAM; only the partitions are removed.".into(),
+                "no Kuttu-OS entry in the EFI NVRAM; only the partitions are removed.".into(),
             );
         }
     } else if disk.esp().is_some() {
         warnings.push(
             "the EFI NVRAM was not inspected; execution is refused until --nvram (or a live \
-             efibootmgr read) names the AetherOS entry."
+             efibootmgr read) names the Kuttu-OS entry."
                 .into(),
         );
     }
@@ -308,10 +308,10 @@ pub fn plan_with_nvram(
         operations.push(UninstallOperation {
             kind: OperationKind::WipeDisk,
             target: partition.name.clone(),
-            detail: "Delete the AetherOS partition".into(),
+            detail: "Delete the Kuttu-OS partition".into(),
         });
         steps.push(UninstallStep {
-            detail: format!("Delete the AetherOS partition {}", partition.name),
+            detail: format!("Delete the Kuttu-OS partition {}", partition.name),
             dry_run: parted_read(&disk.device),
             action: CommandStep::new(
                 "parted",
@@ -416,7 +416,7 @@ pub fn plan_with_nvram(
     let plan = UninstallPlan {
         disk: disk.device.clone(),
         removed,
-        removed_boot_entries: vec![BootEntry::aetheros("AetherOS")],
+        removed_boot_entries: vec![BootEntry::kuttuos("Kuttu-OS")],
         restore_windows_boot: windows_present,
         grow_windows: mode == UninstallMode::GrowWindows,
         operations,
@@ -654,7 +654,7 @@ pub enum UninstallExecuteError {
     MissingConfirmation,
     #[error("plan rejected by the guard before any command ran: {0}")]
     Guard(#[from] UninstallError),
-    #[error("the EFI NVRAM was not inspected; run efibootmgr first so the AetherOS entry can be named")]
+    #[error("the EFI NVRAM was not inspected; run efibootmgr first so the Kuttu-OS entry can be named")]
     NvramNotInspected,
     #[error("could not persist the rollback journal to {path:?}: {message}")]
     JournalWrite { path: PathBuf, message: String },
@@ -928,22 +928,22 @@ mod tests {
             partitions: vec![
                 Partition { number: 1, name: "nvme0n1p1".into(), size_bytes: 512 * 1024 * 1024, fs: Some("vfat".into()), mountpoint: None, os: OperatingSystem::Efi, encrypted: false },
                 Partition { number: 2, name: "nvme0n1p2".into(), size_bytes: 200 * GIB, fs: Some("ntfs".into()), mountpoint: None, os: OperatingSystem::Windows, encrypted: false },
-                Partition { number: 3, name: "nvme0n1p3".into(), size_bytes: 100 * GIB, fs: Some("ext4".into()), mountpoint: Some("/".into()), os: OperatingSystem::AetherOs, encrypted: false },
+                Partition { number: 3, name: "nvme0n1p3".into(), size_bytes: 100 * GIB, fs: Some("ext4".into()), mountpoint: Some("/".into()), os: OperatingSystem::KuttuOs, encrypted: false },
             ],
             free_bytes: 0,
             removable: false,
         }
     }
 
-    fn nvram_with_aetheros() -> Nvram {
+    fn nvram_with_kuttuos() -> Nvram {
         crate::bootloader::parse_efibootmgr(
-            "BootCurrent: 0000\nBootOrder: 0000,0002\nBoot0000* Windows Boot Manager\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0002* AetherOS\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\aether\\grubx64.efi)\n",
+            "BootCurrent: 0000\nBootOrder: 0000,0002\nBoot0000* Windows Boot Manager\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\Microsoft\\Boot\\bootmgfw.efi)\nBoot0002* Kuttu-OS\tHD(1,GPT,aaaa,0x800,0x32000)/File(\\EFI\\kuttu\\grubx64.efi)\n",
         )
         .unwrap()
     }
 
     #[test]
-    fn removes_only_aetheros_and_keeps_windows() {
+    fn removes_only_kuttuos_and_keeps_windows() {
         let plan = plan(&installed_disk(), UninstallMode::GrowWindows).unwrap();
         assert_eq!(plan.removed.len(), 1);
         assert_eq!(plan.removed[0].number, 3);
@@ -960,7 +960,7 @@ mod tests {
     #[test]
     fn missing_installation_is_reported() {
         let mut disk = installed_disk();
-        disk.partitions.retain(|partition| partition.os != OperatingSystem::AetherOs);
+        disk.partitions.retain(|partition| partition.os != OperatingSystem::KuttuOs);
         assert!(matches!(
             plan(&disk, UninstallMode::KeepUnallocated),
             Err(UninstallError::NotInstalled(_))
@@ -986,14 +986,14 @@ mod tests {
             size_bytes: 20 * GIB,
             fs: Some("ext4".into()),
             mountpoint: None,
-            os: OperatingSystem::AetherOs,
+            os: OperatingSystem::KuttuOs,
             encrypted: false,
         });
         let plan = plan(&disk, UninstallMode::KeepUnallocated).unwrap();
         let removals: Vec<&str> = plan
             .operations
             .iter()
-            .filter(|operation| operation.detail.contains("Delete the AetherOS"))
+            .filter(|operation| operation.detail.contains("Delete the Kuttu-OS"))
             .map(|operation| operation.target.as_str())
             .collect();
         assert_eq!(removals, vec!["nvme0n1p4", "nvme0n1p3"]);
@@ -1004,7 +1004,7 @@ mod tests {
         let plan = plan_with_nvram(
             &installed_disk(),
             UninstallMode::GrowWindows,
-            Some(&nvram_with_aetheros()),
+            Some(&nvram_with_kuttuos()),
         )
         .unwrap();
         let programs: Vec<&str> = plan
@@ -1016,7 +1016,7 @@ mod tests {
         assert_eq!(plan.removed_nvram_numbers, vec!["0002"]);
         assert!(plan.nvram_inspected);
         assert!(plan.guard().is_ok());
-        // Only the AetherOS boot number is in the plan.
+        // Only the Kuttu-OS boot number is in the plan.
         assert!(!plan
             .removed_nvram_numbers
             .iter()
@@ -1039,7 +1039,7 @@ mod tests {
         let mut plan = plan_with_nvram(
             &installed_disk(),
             UninstallMode::KeepUnallocated,
-            Some(&nvram_with_aetheros()),
+            Some(&nvram_with_kuttuos()),
         )
         .unwrap();
         plan.steps[0].action = CommandStep::new(
@@ -1059,7 +1059,7 @@ mod tests {
         let mut plan = plan_with_nvram(
             &installed_disk(),
             UninstallMode::KeepUnallocated,
-            Some(&nvram_with_aetheros()),
+            Some(&nvram_with_kuttuos()),
         )
         .unwrap();
         plan.steps[0].action = CommandStep::new(
@@ -1079,14 +1079,14 @@ mod tests {
     }
 
     #[test]
-    fn execution_guard_rejects_deleting_a_non_aetheros_partition() {
+    fn execution_guard_rejects_deleting_a_non_kuttuos_partition() {
         let mut plan = plan_with_nvram(
             &installed_disk(),
             UninstallMode::KeepUnallocated,
-            Some(&nvram_with_aetheros()),
+            Some(&nvram_with_kuttuos()),
         )
         .unwrap();
-        // Step 1 is the AetherOS partition delete; point it at the Windows
+        // Step 1 is the Kuttu-OS partition delete; point it at the Windows
         // partition instead.
         plan.steps[1].action = CommandStep::new(
             "parted",
@@ -1101,7 +1101,7 @@ mod tests {
         );
         assert!(matches!(
             plan.guard(),
-            Err(UninstallError::NonAetherOsPartitionDeletion(2))
+            Err(UninstallError::NonKuttuOsPartitionDeletion(2))
         ));
     }
 }

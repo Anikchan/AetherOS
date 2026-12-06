@@ -11,14 +11,14 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_update::{
+use kuttu_update::{
     parse_sums, plan_update, sha256_file_with_size, sidecar_path, SlotId, SlotState, UpdateManifest,
     UpdateState,
 };
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "aether-checksum-gate-{tag}-{}-{}",
+        "kuttu-checksum-gate-{tag}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -30,10 +30,10 @@ fn temp_dir(tag: &str) -> PathBuf {
 }
 
 fn cli(args: &[&str]) -> (bool, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_aether-update"))
+    let output = Command::new(env!("CARGO_BIN_EXE_kuttu-update"))
         .args(args)
         .output()
-        .expect("run aether-update");
+        .expect("run kuttu-update");
     let mut text = String::from_utf8_lossy(&output.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&output.stderr));
     (output.status.success(), text)
@@ -56,7 +56,7 @@ fn write_manifest(path: &Path, version: &str, digest: &str) {
 #[test]
 fn cli_publishes_and_verifies_a_personal_edition_artifact() {
     let dir = temp_dir("cli");
-    let image = dir.join("aetheros-personal-1.0.img");
+    let image = dir.join("kuttuos-personal-1.0.img");
     write_image(&image);
 
     let (ok, out) = cli(&["checksum-create", "--image", image.to_str().unwrap()]);
@@ -69,7 +69,7 @@ fn cli_publishes_and_verifies_a_personal_edition_artifact() {
     // build script that writes them.
     let entries = parse_sums(&fs::read_to_string(&sidecar).unwrap()).unwrap();
     assert_eq!(entries.len(), 1);
-    assert_eq!(entries[0].filename, "aetheros-personal-1.0.img");
+    assert_eq!(entries[0].filename, "kuttuos-personal-1.0.img");
     let (digest, size) = sha256_file_with_size(&image).unwrap();
     assert_eq!(digest, entries[0].digest);
     assert_eq!(size, 200 * 1024);
@@ -89,7 +89,7 @@ fn cli_publishes_and_verifies_a_personal_edition_artifact() {
 #[test]
 fn a_bad_download_is_refused_without_writing_state_or_the_inactive_slot() {
     let dir = temp_dir("cli-refuse");
-    let image = dir.join("aetheros-personal-1.1.img");
+    let image = dir.join("kuttuos-personal-1.1.img");
     let state_path = dir.join("update-state.json");
     let manifest_path = dir.join("manifest.toml");
     write_image(&image);

@@ -1,9 +1,0 @@
-# Console/XKB layout for AetherOS. The shell reads XKBLAYOUT/XKBVARIANT from this
-# file (then AETHER_SHELL_KEYMAP, then --keymap), and it is the same file a
-# desktop keyboard-settings panel is expected to write, so there is one source
-# of truth. The default is us until the first-run/locale step records a choice.
-XKBMODEL="pc105"
-XKBLAYOUT="us"
-XKBVARIANT=""
-XKBOPTIONS=""
-BACKSPACE="guess"

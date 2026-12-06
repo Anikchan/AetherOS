@@ -1,7 +1,7 @@
-//! Effect-tier control tests through the real `aether-shell` binary (P4-T04).
+//! Effect-tier control tests through the real `kuttu-shell` binary (P4-T04).
 //!
 //! The control centre and the compositor meet at one environment variable
-//! (`AETHER_COMPOSITOR_EFFECT_TIER`) and the compositor's own markers. These
+//! (`KUTTU_COMPOSITOR_EFFECT_TIER`) and the compositor's own markers. These
 //! tests drive the shipped `--effects-tier`, `--effects-env` and
 //! `--effects-check` commands against a temporary `XDG_CONFIG_HOME`, so the
 //! on-device acceptance harness runs exactly the code path verified here.
@@ -14,7 +14,7 @@ use std::process::{Command, Stdio};
 
 fn temp_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-effects-cli-{tag}-{}-{}",
+        "kuttu-effects-cli-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -26,29 +26,29 @@ fn temp_dir(tag: &str) -> PathBuf {
 /// Write `theme/tokens.toml` into a temporary `XDG_CONFIG_HOME` and return it.
 fn config_home(tag: &str, tokens: &str) -> PathBuf {
     let home = temp_dir(tag);
-    let theme = home.join("aether").join("theme");
+    let theme = home.join("kuttu").join("theme");
     std::fs::create_dir_all(&theme).unwrap();
     std::fs::write(theme.join("tokens.toml"), tokens).unwrap();
     home
 }
 
 fn shell_with_config(config_home: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args(args)
         .env("XDG_CONFIG_HOME", config_home)
         .output()
-        .expect("run aether-shell")
+        .expect("run kuttu-shell")
 }
 
 fn shell_stdin(config_home: &Path, args: &[&str], input: &str) -> std::process::Output {
     use std::io::Write;
-    let mut child = Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args(args)
         .env("XDG_CONFIG_HOME", config_home)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .expect("spawn aether-shell");
+        .expect("spawn kuttu-shell");
     child
         .stdin
         .take()
@@ -67,16 +67,16 @@ fn temp_log(tag: &str, text: &str) -> PathBuf {
 /// A compositor log at `tier` that satisfies every effects/frame check.
 fn compositor_log(tier: &str, est_ms: &str) -> String {
     format!(
-        "AETHER_COMPOSITOR_OUTPUT_COUNT: 1\n\
-         AETHER_COMPOSITOR_FRAME_RATE: 60\n\
-         AETHER_COMPOSITOR_EFFECT_TIER: {tier}\n\
-         AETHER_COMPOSITOR_EFFECT_PIPELINE: tier={tier} blur=on\n\
-         AETHER_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=1 damage_px=4096 windows=2 tier={tier} est_ms={est_ms}\n\
-         AETHER_COMPOSITOR_FRAME_CALLBACKS: n=4 time_ms=16\n\
-         AETHER_COMPOSITOR_IDLE: idle_ms=820 idle_pct=95.1 frames=9\n\
-         AETHER_COMPOSITOR_FRAME_STATS: frames=9 idle_skips=41 idle_ms=820 idle_pct=95.1 presented_px=36864 avg_gap_ms=16.01 last_gap_ms=16.00 target_fps=60\n\
-         AETHER_COMPOSITOR_EFFECT_SUMMARY: tier={tier} tier_switches=0 frame_callbacks=4\n\
-         AETHER_COMPOSITOR_DONE\n"
+        "KUTTU_COMPOSITOR_OUTPUT_COUNT: 1\n\
+         KUTTU_COMPOSITOR_FRAME_RATE: 60\n\
+         KUTTU_COMPOSITOR_EFFECT_TIER: {tier}\n\
+         KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier={tier} blur=on\n\
+         KUTTU_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=1 damage_px=4096 windows=2 tier={tier} est_ms={est_ms}\n\
+         KUTTU_COMPOSITOR_FRAME_CALLBACKS: n=4 time_ms=16\n\
+         KUTTU_COMPOSITOR_IDLE: idle_ms=820 idle_pct=95.1 frames=9\n\
+         KUTTU_COMPOSITOR_FRAME_STATS: frames=9 idle_skips=41 idle_ms=820 idle_pct=95.1 presented_px=36864 avg_gap_ms=16.01 last_gap_ms=16.00 target_fps=60\n\
+         KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier={tier} tier_switches=0 frame_callbacks=4\n\
+         KUTTU_COMPOSITOR_DONE\n"
     )
 }
 
@@ -93,7 +93,7 @@ fn a_fresh_profile_selects_the_full_tier() {
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(
-        text.contains("export AETHER_COMPOSITOR_EFFECT_TIER=full"),
+        text.contains("export KUTTU_COMPOSITOR_EFFECT_TIER=full"),
         "{text}"
     );
     assert!(text.contains("requested=full"), "{text}");
@@ -114,7 +114,7 @@ fn the_persisted_setting_drives_the_env_contract() {
     let output = shell_with_config(&home, &["--effects-env"]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(
-        text.contains("export AETHER_COMPOSITOR_EFFECT_TIER=minimal"),
+        text.contains("export KUTTU_COMPOSITOR_EFFECT_TIER=minimal"),
         "{text}"
     );
 
@@ -128,7 +128,7 @@ fn the_persisted_setting_drives_the_env_contract() {
         "{text}"
     );
     assert!(text.contains("EFFECT_FRAMES frames=9 idle_skips=41 idle_pct=95.1"));
-    assert!(text.ends_with("AETHER_SHELL_EFFECTS_OK\n"), "{text}");
+    assert!(text.ends_with("KUTTU_SHELL_EFFECTS_OK\n"), "{text}");
 
     let _ = std::fs::remove_dir_all(home);
     let _ = std::fs::remove_file(log);
@@ -148,7 +148,7 @@ fn reduce_transparency_forces_minimal_over_the_user_choice() {
     );
     let output = shell_with_config(&home, &["--effects-env"]);
     assert!(String::from_utf8_lossy(&output.stdout)
-        .contains("export AETHER_COMPOSITOR_EFFECT_TIER=minimal"));
+        .contains("export KUTTU_COMPOSITOR_EFFECT_TIER=minimal"));
     let _ = std::fs::remove_dir_all(home);
 }
 
@@ -161,11 +161,11 @@ fn the_check_fails_and_names_a_tier_mismatch() {
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "stdout:\n{text}");
     assert!(
-        text.contains("AETHER_SHELL_EFFECTS_PROBLEM: compositor runs tier full, the setting resolves to reduced"),
+        text.contains("KUTTU_SHELL_EFFECTS_PROBLEM: compositor runs tier full, the setting resolves to reduced"),
         "{text}"
     );
     assert!(text.contains("restart the compositor to apply it"), "{text}");
-    assert!(text.ends_with("AETHER_SHELL_EFFECTS_FAILED\n"), "{text}");
+    assert!(text.ends_with("KUTTU_SHELL_EFFECTS_FAILED\n"), "{text}");
 
     let _ = std::fs::remove_dir_all(home);
     let _ = std::fs::remove_file(log);
@@ -181,8 +181,8 @@ fn the_check_fails_without_frames_idle_or_a_marker_surface() {
     let output = shell_with_config(&home, &["--effects-check", empty.to_str().unwrap()]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1));
-    assert!(text.contains("no AETHER_COMPOSITOR_EFFECT_TIER marker"), "{text}");
-    assert!(text.contains("no AETHER_COMPOSITOR_FRAME_STATS marker"), "{text}");
+    assert!(text.contains("no KUTTU_COMPOSITOR_EFFECT_TIER marker"), "{text}");
+    assert!(text.contains("no KUTTU_COMPOSITOR_FRAME_STATS marker"), "{text}");
 
     // A frame-cost overrun is reported with the budget it broke.
     let overrun = temp_log("overrun", &compositor_log("full", "18.400"));
@@ -195,7 +195,7 @@ fn the_check_fails_without_frames_idle_or_a_marker_surface() {
     );
 
     // A missing file is an error, not a panic.
-    let output = shell_with_config(&home, &["--effects-check", "/nonexistent/aether.log"]);
+    let output = shell_with_config(&home, &["--effects-check", "/nonexistent/kuttu.log"]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read compositor log"));
 
@@ -216,6 +216,6 @@ fn the_check_reads_stdin_for_the_harness() {
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{text}");
     assert!(text.contains("EFFECT_TIER expected=full compositor=full switches=0"));
-    assert!(text.ends_with("AETHER_SHELL_EFFECTS_OK\n"), "{text}");
+    assert!(text.ends_with("KUTTU_SHELL_EFFECTS_OK\n"), "{text}");
     let _ = std::fs::remove_dir_all(home);
 }

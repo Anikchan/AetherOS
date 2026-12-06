@@ -3,7 +3,7 @@
 //! The settings app is a visual editor for TOML keys: every row shows the file
 //! and key it writes (`key` + `file`), which is the P4-T07 acceptance condition
 //! "every setting maps to a file key". Files are layered per F4 section 1:
-//! system defaults, then `/etc/aether`, then `~/.config/aether` — user overrides
+//! system defaults, then `/etc/kuttu`, then `~/.config/kuttu` — user overrides
 //! win. Writes are atomic and a file that fails to parse is never overwritten.
 
 use std::fs;
@@ -146,7 +146,7 @@ pub const SETTINGS: &[SettingDef] = &[
     SettingDef { key: "network.wifi", label: "Wi-Fi", file: "network.toml", kind: SettingKind::Toggle, default: "true", category: Category::Network },
     SettingDef { key: "network.bluetooth", label: "Bluetooth", file: "network.toml", kind: SettingKind::Toggle, default: "true", category: Category::Network },
     SettingDef { key: "network.airplane-mode", label: "Airplane mode", file: "network.toml", kind: SettingKind::Toggle, default: "false", category: Category::Network },
-    SettingDef { key: "network.hostname", label: "Hostname", file: "network.toml", kind: SettingKind::Value, default: "aether", category: Category::Network },
+    SettingDef { key: "network.hostname", label: "Hostname", file: "network.toml", kind: SettingKind::Value, default: "kuttu", category: Category::Network },
 
     // Power.
     SettingDef { key: "power.power-mode", label: "Power mode", file: "power/power.toml", kind: SettingKind::Select(&["saver", "balanced", "performance"]), default: "balanced", category: Category::Power },
@@ -167,10 +167,10 @@ pub const SETTINGS: &[SettingDef] = &[
     SettingDef { key: "input.pointer.touchpad-gestures", label: "Touchpad gestures", file: "input/pointer.toml", kind: SettingKind::Toggle, default: "true", category: Category::Mouse },
 
     // Default apps.
-    SettingDef { key: "apps.default-browser", label: "Default browser", file: "apps/defaults.toml", kind: SettingKind::Value, default: "aether-browser", category: Category::Apps },
-    SettingDef { key: "apps.default-terminal", label: "Default terminal", file: "apps/defaults.toml", kind: SettingKind::Value, default: "aether-terminal", category: Category::Apps },
-    SettingDef { key: "apps.default-text-editor", label: "Default text editor", file: "apps/defaults.toml", kind: SettingKind::Value, default: "aether-text", category: Category::Apps },
-    SettingDef { key: "apps.default-player", label: "Default player", file: "apps/defaults.toml", kind: SettingKind::Value, default: "aether-player", category: Category::Apps },
+    SettingDef { key: "apps.default-browser", label: "Default browser", file: "apps/defaults.toml", kind: SettingKind::Value, default: "kuttu-browser", category: Category::Apps },
+    SettingDef { key: "apps.default-terminal", label: "Default terminal", file: "apps/defaults.toml", kind: SettingKind::Value, default: "kuttu-terminal", category: Category::Apps },
+    SettingDef { key: "apps.default-text-editor", label: "Default text editor", file: "apps/defaults.toml", kind: SettingKind::Value, default: "kuttu-text", category: Category::Apps },
+    SettingDef { key: "apps.default-player", label: "Default player", file: "apps/defaults.toml", kind: SettingKind::Value, default: "kuttu-player", category: Category::Apps },
 
     // Notifications and Focus (F1 SHL-05). A schedule is a daily window; the
     // shell suppresses notification cards while it is active.
@@ -187,9 +187,9 @@ pub const SETTINGS: &[SettingDef] = &[
     SettingDef { key: "privacy.camera-indicator", label: "Camera indicator", file: "privacy.toml", kind: SettingKind::Toggle, default: "true", category: Category::Privacy },
 
     // About (read-only values).
-    SettingDef { key: "about.version", label: "AetherOS version", file: "about.toml", kind: SettingKind::Value, default: "0.1.0-p4", category: Category::About },
-    SettingDef { key: "about.compositor", label: "Compositor", file: "about.toml", kind: SettingKind::Value, default: "aether-compositor (Smithay)", category: Category::About },
-    SettingDef { key: "about.kernel", label: "Kernel", file: "about.toml", kind: SettingKind::Value, default: "6.x aether", category: Category::About },
+    SettingDef { key: "about.version", label: "Kuttu-OS version", file: "about.toml", kind: SettingKind::Value, default: "0.1.0-p4", category: Category::About },
+    SettingDef { key: "about.compositor", label: "Compositor", file: "about.toml", kind: SettingKind::Value, default: "kuttu-compositor (Smithay)", category: Category::About },
+    SettingDef { key: "about.kernel", label: "Kernel", file: "about.toml", kind: SettingKind::Value, default: "6.x kuttu", category: Category::About },
 ];
 
 pub fn settings_for(category: Category) -> Vec<SettingDef> {
@@ -273,27 +273,27 @@ impl SettingsStore {
         }
     }
 
-    /// F4 layering: `~/.config/aether` (user), `/etc/aether` (system overrides),
-    /// `/usr/share/aether/defaults` (shipped defaults). Later layers lose.
+    /// F4 layering: `~/.config/kuttu` (user), `/etc/kuttu` (system overrides),
+    /// `/usr/share/kuttu/defaults` (shipped defaults). Later layers lose.
     pub fn at_default_location() -> SettingsStore {
         let user = if let Ok(xdg) = std::env::var("XDG_CONFIG_HOME") {
             if !xdg.is_empty() {
-                Path::new(&xdg).join("aether")
+                Path::new(&xdg).join("kuttu")
             } else {
                 Path::new(&std::env::var("HOME").unwrap_or_else(|_| ".".into()))
                     .join(".config")
-                    .join("aether")
+                    .join("kuttu")
             }
         } else {
             Path::new(&std::env::var("HOME").unwrap_or_else(|_| ".".into()))
                 .join(".config")
-                .join("aether")
+                .join("kuttu")
         };
         SettingsStore::with_layers(
             user,
             vec![
-                PathBuf::from("/etc/aether"),
-                PathBuf::from("/usr/share/aether/defaults"),
+                PathBuf::from("/etc/kuttu"),
+                PathBuf::from("/usr/share/kuttu/defaults"),
             ],
         )
     }
@@ -429,7 +429,7 @@ mod tests {
 
     fn temp_root(tag: &str) -> PathBuf {
         let base = std::env::temp_dir().join(format!(
-            "aether-settings-{tag}-{}-{}",
+            "kuttu-settings-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -1,7 +1,7 @@
 //! Browser media and streaming support (P4-T18a, DA-AC-11).
 //!
 //! The codec/DRM decision table is shared with the Player through
-//! [`aether_media`] (P0-T03: H.264/AAC stay in the optional bundle; Q24: the
+//! [`kuttu_media`] (P0-T03: H.264/AAC stay in the optional bundle; Q24: the
 //! browser plays HD or a reduced rung instead of failing). This module adds the
 //! browser-specific half:
 //!
@@ -15,7 +15,7 @@
 //! the deterministic policy input the headless tests and the acceptance
 //! harness drive.
 
-use aether_media::{plan_playback, MediaCapabilities, PlaybackPlan, Rendition};
+use kuttu_media::{plan_playback, MediaCapabilities, PlaybackPlan, Rendition};
 
 /// What a URL points at, as far as media playback is concerned.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -105,7 +105,7 @@ pub fn asset_extension(url: &str) -> Option<String> {
 ///
 /// A real HLS/DASH manifest replaces this with its own ladder; the table here
 /// covers the codecs each container normally carries so the policy can be
-/// checked headlessly (and by `aether-browser --media-check`).
+/// checked headlessly (and by `kuttu-browser --media-check`).
 pub fn renditions(url: &str) -> Vec<Rendition> {
     let source = classify(url);
     let extension = asset_extension(url).unwrap_or_default();
@@ -161,7 +161,7 @@ pub fn status_line(url: &str, caps: &MediaCapabilities) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_media::Acceleration;
+    use kuttu_media::Acceleration;
 
     fn software_base() -> MediaCapabilities {
         MediaCapabilities::base()
@@ -177,14 +177,14 @@ mod tests {
 
     #[test]
     fn urls_classify_by_extension_not_by_query() {
-        assert_eq!(classify("https://aether.example/docs"), MediaSource::Page);
+        assert_eq!(classify("https://kuttu.example/docs"), MediaSource::Page);
         assert_eq!(classify("about:home"), MediaSource::Page);
         assert_eq!(
-            classify("https://aether.example/clip.mp4"),
+            classify("https://kuttu.example/clip.mp4"),
             MediaSource::ProgressiveVideo
         );
         assert_eq!(
-            classify("https://aether.example/clip.mp4?token=abc#t=10"),
+            classify("https://kuttu.example/clip.mp4?token=abc#t=10"),
             MediaSource::ProgressiveVideo
         );
         assert_eq!(
@@ -196,15 +196,15 @@ mod tests {
             MediaSource::Dash
         );
         assert_eq!(
-            classify("https://aether.example/song.FLAC"),
+            classify("https://kuttu.example/song.FLAC"),
             MediaSource::ProgressiveAudio
         );
         assert_eq!(
-            classify("https://aether.example/archive.zip"),
+            classify("https://kuttu.example/archive.zip"),
             MediaSource::Page
         );
         assert_eq!(
-            classify("https://aether.example/v1.2/notes"),
+            classify("https://kuttu.example/v1.2/notes"),
             MediaSource::Page
         );
         assert!(MediaSource::Hls.is_streaming());
@@ -279,11 +279,11 @@ mod tests {
     #[test]
     fn status_line_only_covers_media_urls() {
         let caps = hardware_base();
-        assert!(status_line("https://aether.example/docs", &caps).is_none());
+        assert!(status_line("https://kuttu.example/docs", &caps).is_none());
         let line = status_line("https://cdn.example/live/index.m3u8", &caps).unwrap();
         assert!(line.contains("media: hls"));
         assert!(line.contains("reduced quality"), "H.264 HD is out: {line}");
-        let audio = status_line("https://aether.example/song.m4a", &caps).unwrap();
+        let audio = status_line("https://kuttu.example/song.m4a", &caps).unwrap();
         assert!(audio.contains("progressive-audio"));
         assert!(audio.contains("codec bundle"), "AAC is restricted: {audio}");
     }

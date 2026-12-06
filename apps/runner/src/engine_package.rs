@@ -1,7 +1,7 @@
 //! Windows engine packaging and versioning (P6-T05, D8 section 5).
 //!
 //! An engine is installed as `engines/<name>-<version>/` with an
-//! `aether-engine.toml` manifest that pins every file's size and SHA-256.
+//! `kuttu-engine.toml` manifest that pins every file's size and SHA-256.
 //! Discovery walks the engine root; verification refuses a tampered engine
 //! before it is used to run a Windows app.
 
@@ -12,10 +12,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-use aether_pkg::manifest::sha256_file;
+use kuttu_pkg::manifest::sha256_file;
 
 /// Manifest file inside an engine directory.
-pub const ENGINE_MANIFEST: &str = "aether-engine.toml";
+pub const ENGINE_MANIFEST: &str = "kuttu-engine.toml";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EngineFile {
@@ -88,7 +88,7 @@ impl EnginePackage {
         })
     }
 
-    /// Write `aether-engine.toml` inside the engine directory.
+    /// Write `kuttu-engine.toml` inside the engine directory.
     pub fn write(&self, root: &Path) -> Result<PathBuf, EngineError> {
         let path = root.join(ENGINE_MANIFEST);
         let text = toml::to_string_pretty(self)
@@ -188,7 +188,7 @@ mod tests {
 
     fn temp_root(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-engine-{tag}-{}-{}",
+            "kuttu-engine-{tag}-{}-{}",
             std::process::id(),
             SystemTime::now()
                 .duration_since(UNIX_EPOCH)

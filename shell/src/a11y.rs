@@ -10,15 +10,15 @@
 //!   the menu bar height and the taller shell rows.
 //!
 //! The resolved values are also published as environment variables for apps
-//! (`AETHER_SHELL_*`), mirroring `--effects-env`, and summarised as
-//! `AETHER_SHELL_A11Y_*` markers for the on-device harness.
+//! (`KUTTU_SHELL_*`), mirroring `--effects-env`, and summarised as
+//! `KUTTU_SHELL_A11Y_*` markers for the on-device harness.
 //!
 //! The focus indicator contract (2 px accent outline) lives here too, because
 //! D1 section 9 treats it as an accessibility requirement rather than a theme
 //! detail.
 
 use crate::config::SettingsStore;
-use aether_ui::theme::Tier;
+use kuttu_ui::theme::Tier;
 
 /// Reduce motion (springs and scaling become a fade, D1 section 8).
 pub const SETTING_REDUCE_MOTION: &str = "theme.reduce-motion";
@@ -145,22 +145,22 @@ impl A11ySettings {
     pub fn env_lines(&self) -> Vec<String> {
         vec![
             format!(
-                "AETHER_SHELL_REDUCE_MOTION={}",
+                "KUTTU_SHELL_REDUCE_MOTION={}",
                 if self.reduce_motion { 1 } else { 0 }
             ),
             format!(
-                "AETHER_SHELL_REDUCE_TRANSPARENCY={}",
+                "KUTTU_SHELL_REDUCE_TRANSPARENCY={}",
                 if self.reduce_transparency { 1 } else { 0 }
             ),
-            format!("AETHER_SHELL_TEXT_SCALE={:.2}", self.text_scale),
-            format!("AETHER_SHELL_MOTION_MS={}", self.motion_ms()),
-            format!("AETHER_SHELL_FADE_MS={}", self.fade_ms()),
-            format!("AETHER_SHELL_FOCUS_RING_PX={FOCUS_RING_PX}"),
+            format!("KUTTU_SHELL_TEXT_SCALE={:.2}", self.text_scale),
+            format!("KUTTU_SHELL_MOTION_MS={}", self.motion_ms()),
+            format!("KUTTU_SHELL_FADE_MS={}", self.fade_ms()),
+            format!("KUTTU_SHELL_FOCUS_RING_PX={FOCUS_RING_PX}"),
         ]
     }
 
     /// Harness-readable summary (`--a11y-status`), ending in
-    /// `AETHER_SHELL_A11Y_OK`.
+    /// `KUTTU_SHELL_A11Y_OK`.
     pub fn summary(&self) -> String {
         let mut out = String::new();
         out.push_str(&format!(
@@ -185,7 +185,7 @@ impl A11ySettings {
         out.push_str(&format!(
             "A11Y_FOCUS_INDICATOR: width={FOCUS_RING_PX}px color=accent always_visible=true\n"
         ));
-        out.push_str("AETHER_SHELL_A11Y_OK\n");
+        out.push_str("KUTTU_SHELL_A11Y_OK\n");
         out
     }
 }
@@ -223,7 +223,7 @@ mod tests {
 
     fn temp_store(tag: &str) -> (SettingsStore, std::path::PathBuf) {
         let root = std::env::temp_dir().join(format!(
-            "aether-a11y-{tag}-{}-{}",
+            "kuttu-a11y-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -303,16 +303,16 @@ mod tests {
             text_scale: 1.5,
         };
         let env = settings.env_lines();
-        assert!(env.contains(&"AETHER_SHELL_REDUCE_MOTION=1".to_string()));
-        assert!(env.contains(&"AETHER_SHELL_REDUCE_TRANSPARENCY=1".to_string()));
-        assert!(env.contains(&"AETHER_SHELL_TEXT_SCALE=1.50".to_string()));
-        assert!(env.contains(&"AETHER_SHELL_MOTION_MS=120".to_string()));
-        assert!(env.contains(&"AETHER_SHELL_FOCUS_RING_PX=2".to_string()));
+        assert!(env.contains(&"KUTTU_SHELL_REDUCE_MOTION=1".to_string()));
+        assert!(env.contains(&"KUTTU_SHELL_REDUCE_TRANSPARENCY=1".to_string()));
+        assert!(env.contains(&"KUTTU_SHELL_TEXT_SCALE=1.50".to_string()));
+        assert!(env.contains(&"KUTTU_SHELL_MOTION_MS=120".to_string()));
+        assert!(env.contains(&"KUTTU_SHELL_FOCUS_RING_PX=2".to_string()));
         let summary = settings.summary();
         assert!(summary.contains("A11Y_REDUCE_MOTION: on"));
         assert!(summary.contains("A11Y_TEXT_SCALE: 150% scale=1.50"));
         assert!(summary.contains("A11Y_MOTION: slide_ms=0 fade_ms=120 motion_ms=120"));
         assert!(summary.contains("A11Y_FOCUS_INDICATOR: width=2px"));
-        assert!(summary.ends_with("AETHER_SHELL_A11Y_OK\n"));
+        assert!(summary.ends_with("KUTTU_SHELL_A11Y_OK\n"));
     }
 }

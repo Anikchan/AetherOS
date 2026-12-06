@@ -5,7 +5,7 @@
 //! not a substitute for a full fuzzing campaign, but it is run on every test
 //! run and covers the parser the installer and store trust.
 
-use aether_pkg::manifest::parse_manifest;
+use kuttu_pkg::manifest::parse_manifest;
 
 /// Small deterministic LCG so the corpus is reproducible in CI.
 struct Lcg(u64);

@@ -5,7 +5,7 @@
 //! host. This module turns a plan into the concrete shader program sequence the
 //! DRM renderer executes, together with the uniform values each program needs.
 //! It is likewise pure — no GL types — so the mapping is covered by
-//! `cargo test -p aether-compositor` on any host:
+//! `cargo test -p kuttu-compositor` on any host:
 //!
 //! | Stage | Program | Runs at | Uniforms |
 //! | --- | --- | --- | --- |
@@ -679,7 +679,7 @@ pub fn glass_support(down: bool, up: bool, composite: bool) -> GlassSupport {
     }
 }
 
-/// The one-shot `AETHER_COMPOSITOR_GLASS_DEGRADED` marker for a degraded
+/// The one-shot `KUTTU_COMPOSITOR_GLASS_DEGRADED` marker for a degraded
 /// context, `None` when the full chain compiled.
 pub fn degraded_marker(support: GlassSupport) -> Option<String> {
     let reason = match support {
@@ -688,7 +688,7 @@ pub fn degraded_marker(support: GlassSupport) -> Option<String> {
         GlassSupport::None => "composite-shader-unavailable",
     };
     Some(format!(
-        "AETHER_COMPOSITOR_GLASS_DEGRADED: reason={reason} tier={}",
+        "KUTTU_COMPOSITOR_GLASS_DEGRADED: reason={reason} tier={}",
         support.tier_name()
     ))
 }
@@ -1741,12 +1741,12 @@ mod tests {
         assert_eq!(
             degraded_marker(GlassSupport::TintOnly).as_deref(),
             Some(
-                "AETHER_COMPOSITOR_GLASS_DEGRADED: reason=blur-shaders-unavailable tier=tint-only"
+                "KUTTU_COMPOSITOR_GLASS_DEGRADED: reason=blur-shaders-unavailable tier=tint-only"
             )
         );
         assert_eq!(
             degraded_marker(GlassSupport::None).as_deref(),
-            Some("AETHER_COMPOSITOR_GLASS_DEGRADED: reason=composite-shader-unavailable tier=none")
+            Some("KUTTU_COMPOSITOR_GLASS_DEGRADED: reason=composite-shader-unavailable tier=none")
         );
     }
 

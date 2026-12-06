@@ -12,10 +12,10 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::nohang::HangEvent;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{DialogAction, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::nohang::HangEvent;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{DialogAction, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -39,7 +39,7 @@ impl Services for QuietServices {
             charging: false,
         })
     }
-    fn set_power_mode(&mut self, _mode: aether_shell::PowerMode) -> Result<(), String> {
+    fn set_power_mode(&mut self, _mode: kuttu_shell::PowerMode) -> Result<(), String> {
         Ok(())
     }
     fn lock_session(&mut self) -> Result<(), String> {
@@ -49,7 +49,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-nohang-{}-{}",
+        "kuttu-shell-nohang-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -101,7 +101,7 @@ fn the_dialog_and_safe_mode_follow_the_compositor_markers() {
         // The compositor marks client 7 not responding: the dialog names the
         // app and offers Wait / Force Quit.
         let now = Instant::now();
-        controller.register_client(7, "aether-text", "Aether Text");
+        controller.register_client(7, "kuttu-text", "Kuttu Text");
         controller.observe_health(
             HangEvent::NotResponding {
                 client: 7,
@@ -110,7 +110,7 @@ fn the_dialog_and_safe_mode_follow_the_compositor_markers() {
             now,
         );
         assert!(ui.get_nohang_open());
-        assert_eq!(ui.get_nohang_app().to_string(), "Aether Text");
+        assert_eq!(ui.get_nohang_app().to_string(), "Kuttu Text");
         assert!(ui
             .get_nohang_detail()
             .to_string()
@@ -148,7 +148,7 @@ fn the_dialog_and_safe_mode_follow_the_compositor_markers() {
         );
         assert!(
             log.iter()
-                .any(|line| line.contains("AETHER_SHELL_NOHANG_TERMINATE: client=7")),
+                .any(|line| line.contains("KUTTU_SHELL_NOHANG_TERMINATE: client=7")),
             "{log:?}"
         );
 
@@ -180,7 +180,7 @@ fn the_dialog_and_safe_mode_follow_the_compositor_markers() {
         assert_eq!(controller.effect_tier().as_str(), "minimal");
         assert_eq!(
             controller.effect_env_line(),
-            "AETHER_COMPOSITOR_EFFECT_TIER=minimal"
+            "KUTTU_COMPOSITOR_EFFECT_TIER=minimal"
         );
 
         // The banner's Reset leaves safe mode and restores the requested tier.

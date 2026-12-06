@@ -21,13 +21,13 @@
 //! - [`HangDetector::clients_to_ping`] — the asynchronous update drive: pings
 //!   are queued per client on an interval, never blocking a frame.
 //!
-//! Markers (printed by `AetherCompositor`):
-//! - `AETHER_COMPOSITOR_PING: client=… serial=…`
-//! - `AETHER_COMPOSITOR_PONG: client=… serial=… rtt_ms=… recovered=…`
-//! - `AETHER_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`
-//! - `AETHER_COMPOSITOR_FRAME_GAP: ms=… threshold_ms=… gaps=… max_ms=…`
-//! - `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …`
-//! - `AETHER_COMPOSITOR_NO_HANG_SUMMARY: …`
+//! Markers (printed by `KuttuCompositor`):
+//! - `KUTTU_COMPOSITOR_PING: client=… serial=…`
+//! - `KUTTU_COMPOSITOR_PONG: client=… serial=… rtt_ms=… recovered=…`
+//! - `KUTTU_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`
+//! - `KUTTU_COMPOSITOR_FRAME_GAP: ms=… threshold_ms=… gaps=… max_ms=…`
+//! - `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …`
+//! - `KUTTU_COMPOSITOR_NO_HANG_SUMMARY: …`
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -304,7 +304,7 @@ impl FrameGapLogger {
 
     pub fn marker_line(&self, gap: Duration) -> String {
         format!(
-            "AETHER_COMPOSITOR_FRAME_GAP: ms={} threshold_ms={} gaps={} max_ms={}",
+            "KUTTU_COMPOSITOR_FRAME_GAP: ms={} threshold_ms={} gaps={} max_ms={}",
             gap.as_millis(),
             self.threshold.as_millis(),
             self.gaps,
@@ -396,7 +396,7 @@ impl ShellWatchdog {
 
     pub fn marker_line(&self, idle: Duration) -> String {
         format!(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms={} timeout_ms={} timeouts={}",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms={} timeout_ms={} timeouts={}",
             idle.as_millis(),
             self.timeout.as_millis(),
             self.timeouts

@@ -1,4 +1,4 @@
-//! Shared media policy for AetherOS (P4-T14 Player, P4-T18a Browser).
+//! Shared media policy for Kuttu-OS (P4-T14 Player, P4-T18a Browser).
 //!
 //! One decision table, two consumers. Decision P0-T03 keeps H.264, H.265/HEVC
 //! and AAC **out of the public base image**: they live in the optional codec
@@ -185,7 +185,7 @@ impl Acceleration {
         }
     }
 
-    /// Detect on this machine: `AETHER_MEDIA_HW_DECODE` overrides, otherwise a
+    /// Detect on this machine: `KUTTU_MEDIA_HW_DECODE` overrides, otherwise a
     /// `vainfo` binary or `LIBVA_DRIVER_NAME` means VA-API is present.
     pub fn detect() -> Acceleration {
         Acceleration::from_environment(
@@ -203,7 +203,7 @@ impl Acceleration {
         env: impl Fn(&str) -> Option<String>,
         vaapi_available: bool,
     ) -> Acceleration {
-        let forced = env("AETHER_MEDIA_HW_DECODE")
+        let forced = env("KUTTU_MEDIA_HW_DECODE")
             .map(|value| value.trim().to_ascii_lowercase());
         match forced.as_deref() {
             Some("on") | Some("1") | Some("true") | Some("force") => Acceleration::hardware(),
@@ -274,8 +274,8 @@ impl MediaCapabilities {
     ) -> MediaCapabilities {
         MediaCapabilities {
             acceleration,
-            codec_bundle: bundle_marker || truthy(env("AETHER_CODEC_BUNDLE").as_deref()),
-            drm: truthy(env("AETHER_DRM").as_deref()),
+            codec_bundle: bundle_marker || truthy(env("KUTTU_CODEC_BUNDLE").as_deref()),
+            drm: truthy(env("KUTTU_DRM").as_deref()),
         }
     }
 
@@ -285,7 +285,7 @@ impl MediaCapabilities {
         restricted_codec(codec).is_none() || self.codec_bundle
     }
 
-    /// One line per capability, for `aether-browser --media-status`.
+    /// One line per capability, for `kuttu-browser --media-status`.
     pub fn status_lines(&self) -> Vec<String> {
         vec![
             format!(
@@ -309,7 +309,7 @@ impl MediaCapabilities {
     }
 }
 
-/// `$XDG_CONFIG_HOME/aether/codecs/restricted.toml` (or `~/.config/...`), the
+/// `$XDG_CONFIG_HOME/kuttu/codecs/restricted.toml` (or `~/.config/...`), the
 /// marker the codec-bundle installer writes.
 pub fn bundle_marker() -> PathBuf {
     config_root().join("codecs").join("restricted.toml")
@@ -318,11 +318,11 @@ pub fn bundle_marker() -> PathBuf {
 fn config_root() -> PathBuf {
     if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
         if !dir.is_empty() {
-            return PathBuf::from(dir).join("aether");
+            return PathBuf::from(dir).join("kuttu");
         }
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    Path::new(&home).join(".config").join("aether")
+    Path::new(&home).join(".config").join("kuttu")
 }
 
 fn truthy(value: Option<&str>) -> bool {
@@ -554,11 +554,11 @@ mod tests {
     fn acceleration_honours_the_override_then_the_probe() {
         let _ = Acceleration::detect(); // never panics without a GPU
         assert_eq!(
-            Acceleration::from_environment(env_from(&[("AETHER_MEDIA_HW_DECODE", "on")]), false),
+            Acceleration::from_environment(env_from(&[("KUTTU_MEDIA_HW_DECODE", "on")]), false),
             Acceleration::hardware()
         );
         assert_eq!(
-            Acceleration::from_environment(env_from(&[("AETHER_MEDIA_HW_DECODE", "off")]), true),
+            Acceleration::from_environment(env_from(&[("KUTTU_MEDIA_HW_DECODE", "off")]), true),
             Acceleration::software()
         );
         assert_eq!(
@@ -592,7 +592,7 @@ mod tests {
         assert!(!base.can_decode("audio/mpeg, mpegversion=(int)4"));
 
         let bundle = MediaCapabilities::from_environment(
-            env_from(&[("AETHER_CODEC_BUNDLE", "1"), ("AETHER_DRM", "on")]),
+            env_from(&[("KUTTU_CODEC_BUNDLE", "1"), ("KUTTU_DRM", "on")]),
             Acceleration::hardware(),
             false,
         );

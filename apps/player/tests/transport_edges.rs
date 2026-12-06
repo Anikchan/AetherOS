@@ -10,9 +10,9 @@ use std::cell::RefCell;
 use std::rc::Rc;
 use std::time::Duration;
 
-use aether_player::codec::{MediaInfo, MediaProbe};
-use aether_player::engine::{Engine, EngineError, MockEngine};
-use aether_player::{demo_playlist, PlayerApp, PlayerController, PlaybackState};
+use kuttu_player::codec::{MediaInfo, MediaProbe};
+use kuttu_player::engine::{Engine, EngineError, MockEngine};
+use kuttu_player::{demo_playlist, PlayerApp, PlayerController, PlaybackState};
 
 /// `Engine` that forwards to a shared mock so the test can read its calls.
 struct SharedEngine(Rc<RefCell<MockEngine>>);
@@ -86,7 +86,7 @@ fn play_pause_seek_edge_cases_keep_the_engine_calls_honest() {
         controller.play();
         assert_eq!(
             calls(),
-            ["position 0", "play file:///home/aether/Music/glass-horizon.flac"],
+            ["position 0", "play file:///home/kuttu/Music/glass-horizon.flac"],
             "play must record the resume position instead of seeking"
         );
         assert!(controller.transport().is_playing());
@@ -105,7 +105,7 @@ fn play_pause_seek_edge_cases_keep_the_engine_calls_honest() {
         controller.ui().invoke_play_pause(); // resume
         assert_eq!(
             calls()[4..],
-            ["position 30", "play file:///home/aether/Music/glass-horizon.flac"],
+            ["position 30", "play file:///home/kuttu/Music/glass-horizon.flac"],
             "resume continues exactly where playback paused"
         );
         controller.ui().invoke_play_pause(); // pause again at 30 s
@@ -130,12 +130,12 @@ fn play_pause_seek_edge_cases_keep_the_engine_calls_honest() {
         controller.ui().invoke_next();
         let next_calls = calls()[resumed_at..].to_vec();
         assert!(
-            next_calls.contains(&"play file:///home/aether/Music/slow-orbit.flac".to_string()),
+            next_calls.contains(&"play file:///home/kuttu/Music/slow-orbit.flac".to_string()),
             "next starts the new track: {next_calls:?}"
         );
         assert_eq!(
             next_calls.last().unwrap(),
-            "play file:///home/aether/Music/slow-orbit.flac",
+            "play file:///home/kuttu/Music/slow-orbit.flac",
             "the old URI is not relaunched before the new one starts"
         );
         assert!(
@@ -148,7 +148,7 @@ fn play_pause_seek_edge_cases_keep_the_engine_calls_honest() {
         controller.tick(Duration::from_secs(400));
         let replay = calls().last().cloned().unwrap();
         assert_eq!(
-            replay, "play file:///home/aether/Music/slow-orbit.flac",
+            replay, "play file:///home/kuttu/Music/slow-orbit.flac",
             "repeat one restarts the same track"
         );
         assert_eq!(controller.transport().position(), Duration::ZERO);

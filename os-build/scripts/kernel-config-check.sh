@@ -58,9 +58,9 @@ if ! "$MAKE_BIN" ${LD_ARG:+"$LD_ARG"} defconfig >/dev/null 2>&1; then
 fi
 # merge_config.sh needs GNU sed; macOS ships BSD sed. Appending the fragment and
 # running olddefconfig is the same merge for kconfig (later assignments win).
-if ! "$KDIR/scripts/kconfig/merge_config.sh" -m .config "$OS_BUILD_DIR/kernel/aether.fragment" >/dev/null 2>&1; then
+if ! "$KDIR/scripts/kconfig/merge_config.sh" -m .config "$OS_BUILD_DIR/kernel/kuttu.fragment" >/dev/null 2>&1; then
   echo "merge_config.sh unavailable (needs GNU sed) - appending fragment instead"
-  cat "$OS_BUILD_DIR/kernel/aether.fragment" >> .config
+  cat "$OS_BUILD_DIR/kernel/kuttu.fragment" >> .config
 fi
 "$MAKE_BIN" ${LD_ARG:+"$LD_ARG"} olddefconfig >/dev/null 2>&1
 

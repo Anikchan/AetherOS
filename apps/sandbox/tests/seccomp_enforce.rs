@@ -1,6 +1,6 @@
 //! End-to-end seccomp test (P6-T04 final layer).
 //!
-//! Drives the real `aether-landlock` shim with `--seccomp`:
+//! Drives the real `kuttu-landlock` shim with `--seccomp`:
 //! - on every host the shim must refuse (exit 126, program never run) when the
 //!   kernel cannot install the filter — the fail-closed contract;
 //! - on Linux with Landlock and seccomp it must still run an ordinary program,
@@ -13,12 +13,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const SHIM: &str = env!("CARGO_BIN_EXE_aether-landlock");
+const SHIM: &str = env!("CARGO_BIN_EXE_kuttu-landlock");
 const REFUSED: i32 = 126;
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "aether-seccomp-it-{tag}-{}-{}",
+        "kuttu-seccomp-it-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

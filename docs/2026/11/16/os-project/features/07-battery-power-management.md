@@ -1,6 +1,6 @@
 # F7 — Battery and Power Management
 
-Owner component: `aether-powerd` (power policy). Mechanisms come from the Linux kernel, UPower, and power-profiles-daemon. Design: D5.
+Owner component: `kuttu-powerd` (power policy). Mechanisms come from the Linux kernel, UPower, and power-profiles-daemon. Design: D5.
 
 Battery management is a top priority (03 and 01 section 2). The goal is the longest battery life possible without manual tuning, with battery health protected and no loss of responsiveness when plugged in.
 
@@ -28,9 +28,9 @@ Battery management is a top priority (03 and 01 section 2). The goal is the long
 | PWR-09 | Low-battery actions | MVP | Notify at 20% and 10%. Switch to Saver at 10%. At 5%, suspend or hibernate (configurable). Hibernate at 3% if not charging. |
 | PWR-10 | Sleep policy | MVP (suspend-to-idle), v1 (suspend-then-hibernate) | Suspend-to-idle by default. Optional: suspend first, then hibernate after a set time, to save battery during long sleep. Needs a disk swap file (D5 section 8). |
 | PWR-11 | Thermal management | MVP (basic), v1 (fan curves) | Keeps temperatures in range while saving power. Intel thermal daemon where used; platform fan control where supported. |
-| PWR-12 | Energy impact per app | v1 | Relative energy score in the activity monitor, from measured energy per app (F14) when available, else CPU time, wakeups, and GPU use. The column contract (labels, thresholds, tones, 60 s refresh) is printed by `aether-taskmanager --energy-contract`. |
+| PWR-12 | Energy impact per app | v1 | Relative energy score in the activity monitor, from measured energy per app (F14) when available, else CPU time, wakeups, and GPU use. The column contract (labels, thresholds, tones, 60 s refresh) is printed by `kuttu-taskmanager --energy-contract`. |
 | PWR-13 | Wakeup control | v1 | Flags apps that wake the CPU often; limits their timers in background. |
-| PWR-14 | Power report | v1 | `aetherctl power report` writes a text report: drain sources, profile history, sleep events, and battery health. |
+| PWR-14 | Power report | v1 | `kuttuctl power report` writes a text report: drain sources, profile history, sleep events, and battery health. |
 | PWR-15 | Low-power mode switch | MVP | One toggle in the control center. Sets Saver and reduces effects (F6 tiers). |
 | PWR-16 | Battery and power view | MVP | Shows status, profile, time remaining, and why the current profile was chosen. |
 | PWR-17 | Optimized charging | Later | Delay full charge until shortly before typical unplug time. Needs usage history. |
@@ -104,7 +104,7 @@ battery numbers are recorded yet; spike S4 lands in P2 bring-up.
 ## 9. Implementation note (2026-11-26)
 
 PWR-12 is wired end to end: `powerd` records measured energy per app (F14
-`energy_by_app`), `aether-taskmanager` ranks rows by that share and falls back
+`energy_by_app`), `kuttu-taskmanager` ranks rows by that share and falls back
 to the CPU/wakeup/GPU score, and the window binds to the published contract
 (High ≥ 66 %, Medium ≥ 33 %, Low > 0 Wh, None; tones `danger`/`accent`/
 `success`/`text_muted`; 60 s refresh). Hardware energy numbers still need the

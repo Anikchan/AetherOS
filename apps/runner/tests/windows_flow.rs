@@ -13,17 +13,17 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_pkg::manifest::{compute_files, write_manifest, AppId, PackageKind, PackageManifest};
-use aether_pkg::{Installer, PackageInstaller, Paths};
-use aether_runner::{
+use kuttu_pkg::manifest::{compute_files, write_manifest, AppId, PackageKind, PackageManifest};
+use kuttu_pkg::{Installer, PackageInstaller, Paths};
+use kuttu_runner::{
     windows, EngineRegistry, Runner, WindowsInstallRequest, WindowsInstallerFlow,
 };
-use aether_sandbox::SandboxCapabilities;
+use kuttu_sandbox::SandboxCapabilities;
 
 fn temp_root(tag: &str) -> PathBuf {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
     let dir = std::env::temp_dir().join(format!(
-        "aether-windows-it-{tag}-{}-{}-{}",
+        "kuttu-windows-it-{tag}-{}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -35,7 +35,7 @@ fn temp_root(tag: &str) -> PathBuf {
     dir
 }
 
-/// A staged engine tree plus its `aether-engine.toml` manifest.
+/// A staged engine tree plus its `kuttu-engine.toml` manifest.
 fn packaged_engine(root: &Path) -> EngineRegistry {
     let engine = root.join("engines/wine-10.0");
     fs::create_dir_all(engine.join("bin")).unwrap();
@@ -105,12 +105,12 @@ fn packaged_engine_round_trips_and_verifies() {
     let registry = packaged_engine(&root);
     let engine = root.join("engines/wine-10.0");
 
-    let package = aether_runner::EnginePackage::read(&engine).unwrap();
+    let package = kuttu_runner::EnginePackage::read(&engine).unwrap();
     assert_eq!(package.name, "wine");
     assert_eq!(package.version, "10.0");
     assert!(package.installed_bytes > 0);
     assert!(package.verify(&engine).unwrap().is_empty());
-    assert!(engine.join(aether_runner::ENGINE_MANIFEST).is_file());
+    assert!(engine.join(kuttu_runner::ENGINE_MANIFEST).is_file());
 
     // Discovery sees the packaged engine and its version.
     assert_eq!(registry.wine_versions(), vec!["10.0".to_string()]);
@@ -164,8 +164,8 @@ fn windows_install_launch_and_uninstall_keep_the_engine() {
         outcome.prefix.join("drive_c/Program Files/Hello/hello.exe")
     );
     let desktop = fs::read_to_string(&outcome.launcher).unwrap();
-    assert!(desktop.contains("Exec=aether-runner launch win.hello"));
-    assert!(desktop.contains("X-Aether-Runtime=windows"));
+    assert!(desktop.contains("Exec=kuttu-runner launch win.hello"));
+    assert!(desktop.contains("X-Kuttu-Runtime=windows"));
 
     // The runner launches the recorded program through the packaged engine
     // inside the sandbox, with WINEPREFIX set to the app's own prefix.
@@ -173,7 +173,7 @@ fn windows_install_launch_and_uninstall_keep_the_engine() {
     let plan = runner.plan(&id).unwrap();
     assert_eq!(
         plan.engine,
-        aether_runner::EngineId::WineEngine {
+        kuttu_runner::EngineId::WineEngine {
             version: "10.0".into()
         }
     );
@@ -211,7 +211,7 @@ fn windows_install_launch_and_uninstall_keep_the_engine() {
     assert!(other.prefix.is_dir(), "other prefixes are untouched");
     assert!(other.launcher.is_file());
     assert!(root.join("engines/wine-10.0/bin/wine").is_file());
-    assert!(aether_runner::PrefixManager::new(&paths)
+    assert!(kuttu_runner::PrefixManager::new(&paths)
         .list()
         .iter()
         .all(|prefix| prefix == &other.prefix));
@@ -234,7 +234,7 @@ fn dry_run_install_writes_nothing_and_keeps_the_plan() {
     };
     let plan = flow.plan(&request).unwrap();
     assert!(plan.dry_run);
-    assert_eq!(plan.engine, aether_runner::EngineId::WineEngine { version: "10.0".into() });
+    assert_eq!(plan.engine, kuttu_runner::EngineId::WineEngine { version: "10.0".into() });
 
     let outcome = flow.install(&request).unwrap();
     assert!(!outcome.executed);
@@ -242,7 +242,7 @@ fn dry_run_install_writes_nothing_and_keeps_the_plan() {
     assert!(!outcome.launcher.exists());
     assert!(matches!(
         flow.uninstall(&request.id),
-        Err(aether_runner::WindowsError::PrefixMissing(_))
+        Err(kuttu_runner::WindowsError::PrefixMissing(_))
     ));
 
     let _ = fs::remove_dir_all(root);
@@ -256,7 +256,7 @@ fn uninstall_refuses_an_app_with_no_prefix() {
     let flow = WindowsInstallerFlow::new(paths, registry);
     assert!(matches!(
         flow.uninstall(&AppId::new("win.nope").unwrap()),
-        Err(aether_runner::WindowsError::PrefixMissing(_))
+        Err(kuttu_runner::WindowsError::PrefixMissing(_))
     ));
     let _ = fs::remove_dir_all(root);
 }

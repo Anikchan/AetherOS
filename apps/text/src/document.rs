@@ -1,4 +1,4 @@
-//! AetherPad document model (P4-T10, DA-AC-01/02).
+//! KuttuPad document model (P4-T10, DA-AC-01/02).
 //!
 //! The editor window is a thin view over this module: every edit, undo step,
 //! find/replace result, count, save and recent-file entry is produced here and
@@ -59,7 +59,7 @@ impl std::fmt::Display for DocumentError {
 
 impl std::error::Error for DocumentError {}
 
-/// Text file encodings AetherPad reads and writes (DA-AC-01).
+/// Text file encodings KuttuPad reads and writes (DA-AC-01).
 ///
 /// Detection order: UTF-8 BOM, UTF-16 BOM, a UTF-16 NUL-byte heuristic, valid
 /// UTF-8, and finally Windows-1252 (the common "ANSI" fallback). Saving writes
@@ -749,21 +749,21 @@ pub fn short_path(path: &Path) -> String {
     path.display().to_string()
 }
 
-/// AetherOS config root: `AETHER_CONFIG_HOME`, then `XDG_CONFIG_HOME/aether`,
-/// then `~/.config/aether`.
+/// Kuttu-OS config root: `KUTTU_CONFIG_HOME`, then `XDG_CONFIG_HOME/kuttu`,
+/// then `~/.config/kuttu`.
 pub fn config_root() -> PathBuf {
-    if let Ok(dir) = std::env::var("AETHER_CONFIG_HOME") {
+    if let Ok(dir) = std::env::var("KUTTU_CONFIG_HOME") {
         if !dir.is_empty() {
             return PathBuf::from(dir);
         }
     }
     if let Ok(dir) = std::env::var("XDG_CONFIG_HOME") {
         if !dir.is_empty() {
-            return PathBuf::from(dir).join("aether");
+            return PathBuf::from(dir).join("kuttu");
         }
     }
     let home = std::env::var("HOME").unwrap_or_else(|_| ".".to_string());
-    PathBuf::from(home).join(".config").join("aether")
+    PathBuf::from(home).join(".config").join("kuttu")
 }
 
 /// Autosave target used when a document has no path yet.
@@ -897,7 +897,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-text-{tag}-{}-{}",
+            "kuttu-text-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1020,7 +1020,7 @@ mod tests {
 
     fn temp_file(tag: &str, extension: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-text-encoding-{tag}-{}-{}",
+            "kuttu-text-encoding-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -1254,10 +1254,10 @@ mod tests {
         let home = std::env::var("HOME").expect("HOME is set");
         let inside = Path::new(&home).join("Documents/notes.md");
         assert_eq!(short_path(&inside), "~/Documents/notes.md");
-        let outside = Path::new("/aether/not-home/file.txt");
+        let outside = Path::new("/kuttu/not-home/file.txt");
         assert_eq!(
             short_path(outside),
-            "/aether/not-home/file.txt",
+            "/kuttu/not-home/file.txt",
             "paths outside HOME are unchanged"
         );
         assert_eq!(Encoding::Windows1252.label(), "Windows-1252");
@@ -1267,7 +1267,7 @@ mod tests {
     #[test]
     fn find_and_replace_ten_megabyte_file_within_a_second() {
         // DA-AC-02: find/replace across ~10 MB with no UI freeze over 1 s.
-        let line = "lorem ipsum dolor sit amet 0123456789 aether\n"; // 44 bytes
+        let line = "lorem ipsum dolor sit amet 0123456789 kuttu\n"; // 44 bytes
         let repeats = (10 * 1024 * 1024) / line.len() + 1;
         let text = line.repeat(repeats);
         assert!(text.len() > 10 * 1024 * 1024);

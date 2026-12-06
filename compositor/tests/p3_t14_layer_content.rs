@@ -9,11 +9,11 @@
 //!
 //! This test is the headless reproduction: one layer surface with a known
 //! 4-colour buffer, composed by the headless backend's software dump
-//! (`AETHER_COMPOSITOR_DUMP_FRAME`), read back as PPM. Before the fix the file
+//! (`KUTTU_COMPOSITOR_DUMP_FRAME`), read back as PPM. Before the fix the file
 //! was a black frame (or contained no element at all); after it the four
 //! quadrants must be in the file at the surface's placement.
 //!
-//! Set `AETHER_COMPOSITOR_BIN` to run the same client against a different
+//! Set `KUTTU_COMPOSITOR_BIN` to run the same client against a different
 //! compositor binary (used for the before/after evidence in
 //! `docs/2026/11/29/results/compositor-layer-content.md`).
 
@@ -147,21 +147,21 @@ impl CompositorProcess {
             .expect("chmod runtime dir");
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr = fs::File::create(runtime_dir.join("compositor.err")).expect("create err");
-        // `AETHER_COMPOSITOR_BIN` re-points the client at another binary (the
+        // `KUTTU_COMPOSITOR_BIN` re-points the client at another binary (the
         // before/after evidence); the default is the crate's own binary.
-        let binary = std::env::var_os("AETHER_COMPOSITOR_BIN")
+        let binary = std::env::var_os("KUTTU_COMPOSITOR_BIN")
             .map(PathBuf::from)
-            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_aether-compositor")));
+            .unwrap_or_else(|| PathBuf::from(env!("CARGO_BIN_EXE_kuttu-compositor")));
         let mut child = Command::new(binary)
             .env("XDG_RUNTIME_DIR", runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_GRACE_MS", "15000")
-            .env("AETHER_COMPOSITOR_DUMP_FRAME", dump)
-            .env("AETHER_COMPOSITOR_DUMP_FRAME_AFTER", "1")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "15000")
+            .env("KUTTU_COMPOSITOR_DUMP_FRAME", dump)
+            .env("KUTTU_COMPOSITOR_DUMP_FRAME_AFTER", "1")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         let socket = runtime_dir.join("wayland-0");
         let deadline = Instant::now() + Duration::from_secs(15);
@@ -302,7 +302,7 @@ fn close(a: (u8, u8, u8), b: (u8, u8, u8)) -> bool {
 #[test]
 fn layer_surface_content_reaches_the_composed_frame() {
     let runtime_dir = std::env::temp_dir().join(format!(
-        "aether-p3-t14-{}",
+        "kuttu-p3-t14-{}",
         std::process::id()
     ));
     let dump = runtime_dir.join("frame.ppm");
@@ -332,7 +332,7 @@ fn layer_surface_content_reaches_the_composed_frame() {
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Background,
-        "aether-test-layer".to_string(),
+        "kuttu-test-layer".to_string(),
         &qh,
         (),
     );
@@ -355,11 +355,11 @@ fn layer_surface_content_reaches_the_composed_frame() {
     // The element's pixels are in the composed frame (read it first: on a
     // compositor that never builds the element the dump is black, and the log
     // assertions below then name the reason).
-    compositor.wait_for_log("AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN:", Duration::from_secs(10));
+    compositor.wait_for_log("KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN:", Duration::from_secs(10));
     let bytes = fs::read(&dump).expect("read the dumped frame");
-    // Keep the dumped frame for the D6 evidence (`AETHER_P3_T14_KEEP=<path>`),
+    // Keep the dumped frame for the D6 evidence (`KUTTU_P3_T14_KEEP=<path>`),
     // before the assertions: a failing run's image is the interesting one.
-    if let Some(path) = std::env::var_os("AETHER_P3_T14_KEEP") {
+    if let Some(path) = std::env::var_os("KUTTU_P3_T14_KEEP") {
         fs::copy(&dump, PathBuf::from(path)).expect("keep the dumped frame");
     }
     let (width, height, pixels) = parse_ppm(&bytes);
@@ -392,7 +392,7 @@ fn layer_surface_content_reaches_the_composed_frame() {
     // log was missing: every surface mapped, none drawable).
     let log = compositor.log();
     assert!(
-        log.contains("AETHER_COMPOSITOR_SURFACE_ELEMENT: surface=aether-test-layer"),
+        log.contains("KUTTU_COMPOSITOR_SURFACE_ELEMENT: surface=kuttu-test-layer"),
         "the layer surface produced no render element:\n{log}"
     );
 

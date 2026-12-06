@@ -8,7 +8,7 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_terminal::{TerminalApp, TerminalController};
+use kuttu_terminal::{TerminalApp, TerminalController};
 
 /// Click the visible element with this accessible label.
 async fn click(ui: &TerminalApp, label: &str) {
@@ -55,15 +55,15 @@ fn terminal_tabs_and_screen_are_interactive() {
         assert_eq!(controller.active_tab(), 0);
         assert!(controller
             .screen_text()
-            .contains("cargo test -p aether-terminal"));
+            .contains("cargo test -p kuttu-terminal"));
 
         // Running a command goes through the same path as pressing ⏎ in the
         // prompt: the parser receives the echo plus its output. The testing
         // backend cannot synthesize Enter inside a TextInput, so the controller
         // method that the `accepted` callback invokes is called directly.
-        controller.run_line("echo aether-rocks");
-        assert!(controller.screen_text().contains("aether-rocks"));
-        assert!(controller.screen_text().contains("$ echo aether-rocks"));
+        controller.run_line("echo kuttu-rocks");
+        assert!(controller.screen_text().contains("kuttu-rocks"));
+        assert!(controller.screen_text().contains("$ echo kuttu-rocks"));
 
         // The trash button clears the visible screen through the toolbar.
         click(controller.ui(), "Clear screen").await;

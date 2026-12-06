@@ -21,7 +21,7 @@
 | ADR-009 | Windows apps via Wine/Proton in `nexa-compat` | Proposed | Spike S5 (P0-T12) |
 | ADR-010 | systemd-boot + signed UKI | Proposed | Secure Boot path deferred (P8) |
 | ADR-011 | A/B updates with RAUC | Proposed | P9 |
-| ADR-012 | Name AetherOS; prefix placeholder | **Accepted (owner, 2026-11-17)** | Trademark check deferred to P0-T03b |
+| ADR-012 | Name Kuttu-OS; prefix placeholder | **Accepted (owner, 2026-11-17)** | Trademark check deferred to P0-T03b |
 | ADR-013 | Rust for all custom code | Proposed | Owner acceptance (Q7 already pointed to Rust) |
 | ADR-014 | `nexa-powerd` on UPower + power-profiles-daemon | Proposed | Owner acceptance |
 | ADR-015 | Personal Edition first | **Accepted (owner, 2026-11-16)** | — |
@@ -43,8 +43,8 @@ container) should stay Proposed until their spikes (S1, S5, S6) report.
 
 ## Note on the component prefix (ADR-012)
 
-ADR-012 says the `nexa-` placeholder prefix is renamed to `aether-` "when code
+ADR-012 says the `nexa-` placeholder prefix is renamed to `kuttu-` "when code
 starts". Code has now started (P0-T05). The P0-T05 skeleton already uses the
-`aether-` package prefix (`aether-compositor`, `aether-shell`,
-`aether-lifecycled`, `aether-installer`). The plan tables still say `nexa-*`;
+`kuttu-` package prefix (`kuttu-compositor`, `kuttu-shell`,
+`kuttu-lifecycled`, `kuttu-installer`). The plan tables still say `nexa-*`;
 those should be renamed in a docs pass when the owner confirms.

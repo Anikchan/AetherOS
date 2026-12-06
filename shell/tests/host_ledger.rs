@@ -13,11 +13,11 @@ use std::time::Instant;
 
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::nohang::StartLedger;
-use aether_shell::runtime::{HostConfig, MemoryJournal, ShellHost};
-use aether_shell::services::{Battery, Services};
-use aether_shell::{ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::nohang::StartLedger;
+use kuttu_shell::runtime::{HostConfig, MemoryJournal, ShellHost};
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -41,7 +41,7 @@ impl Services for QuietServices {
             charging: false,
         })
     }
-    fn set_power_mode(&mut self, _mode: aether_shell::PowerMode) -> Result<(), String> {
+    fn set_power_mode(&mut self, _mode: kuttu_shell::PowerMode) -> Result<(), String> {
         Ok(())
     }
     fn lock_session(&mut self) -> Result<(), String> {
@@ -51,7 +51,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-ledger-{}-{}",
+        "kuttu-shell-ledger-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -90,7 +90,7 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         assert!(
             lines
                 .iter()
-                .any(|line| line == "AETHER_SHELL_START: attempt=1 safe_mode=false previous=clean"),
+                .any(|line| line == "KUTTU_SHELL_START: attempt=1 safe_mode=false previous=clean"),
             "{lines:?}"
         );
 
@@ -113,12 +113,12 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         let lines = third.drain_published();
         assert!(
             lines.iter().any(|line| line
-                == "AETHER_SHELL_START: attempt=3 safe_mode=true previous=unconfirmed"),
+                == "KUTTU_SHELL_START: attempt=3 safe_mode=true previous=unconfirmed"),
             "{lines:?}"
         );
         assert!(
             lines.iter().any(|line| line
-                == "AETHER_SHELL_SAFE_MODE: attempts=3 timeouts=0 reason=3 starts failed in a row effects=minimal"),
+                == "KUTTU_SHELL_SAFE_MODE: attempts=3 timeouts=0 reason=3 starts failed in a row effects=minimal"),
             "{lines:?}"
         );
         assert!(controller.safe_mode());
@@ -139,7 +139,7 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         assert!(
             lines
                 .iter()
-                .any(|line| line == "AETHER_SHELL_START_CONFIRMED: attempts=0"),
+                .any(|line| line == "KUTTU_SHELL_START_CONFIRMED: attempts=0"),
             "{lines:?}"
         );
         assert_eq!(controller.startup().attempts, 0);
@@ -152,7 +152,7 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         assert!(
             lines
                 .iter()
-                .any(|line| line == "AETHER_SHELL_SAFE_MODE_RESET: attempts=0"),
+                .any(|line| line == "KUTTU_SHELL_SAFE_MODE_RESET: attempts=0"),
             "{lines:?}"
         );
         assert!(!controller.ui().get_safe_mode());
@@ -162,7 +162,7 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         // the next launch, before the start is counted.
         let journal = MemoryJournal::new();
         journal.push(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=3\n",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=3\n",
         );
         let mut fourth = ShellHost::new(
             controller.clone(),
@@ -172,7 +172,7 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         let watchdog_lines = fourth.pump_once(now).unwrap();
         assert!(
             watchdog_lines.iter().any(|line| line
-                == "AETHER_SHELL_HOST_WATCHDOG: timeouts=3 restart_required=true armed_safe_mode=true"),
+                == "KUTTU_SHELL_HOST_WATCHDOG: timeouts=3 restart_required=true armed_safe_mode=true"),
             "{watchdog_lines:?}"
         );
         let outcome = fourth.start(now);
@@ -180,12 +180,12 @@ fn the_host_counts_starts_confirms_the_session_and_arms_safe_mode() {
         let start_lines = fourth.drain_published();
         assert!(
             start_lines.iter().any(|line| line
-                == "AETHER_SHELL_START: attempt=1 safe_mode=true previous=clean"),
+                == "KUTTU_SHELL_START: attempt=1 safe_mode=true previous=clean"),
             "{start_lines:?}"
         );
         assert!(
             start_lines.iter().any(|line| line
-                == "AETHER_SHELL_SAFE_MODE: attempts=1 timeouts=3 reason=the shell stalled 3 times effects=minimal"),
+                == "KUTTU_SHELL_SAFE_MODE: attempts=1 timeouts=3 reason=the shell stalled 3 times effects=minimal"),
             "{start_lines:?}"
         );
         assert_eq!(controller.startup().watchdog_timeouts, 3);

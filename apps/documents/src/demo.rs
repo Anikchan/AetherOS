@@ -5,7 +5,7 @@
 //! temporary directory first, which keeps the recent-file list honest: clicking
 //! an entry opens a real file.
 
-pub const FIELD_NOTES: &str = r#"# Field notes — AetherOS shell
+pub const FIELD_NOTES: &str = r#"# Field notes — Kuttu-OS shell
 
 These notes track the interface work for the 0.1.0 image. They are written in
 Markdown so the Documents app can render them, and every page is measured in

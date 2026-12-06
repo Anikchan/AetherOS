@@ -1,7 +1,7 @@
 #!/usr/bin/expect -f
-# P1-T07: BIOS boot test — boots aetheros-bios.img with SeaBIOS (no pflash,
+# P1-T07: BIOS boot test — boots kuttuos-bios.img with SeaBIOS (no pflash,
 # no -kernel) and expects GRUB to load the kernel and reach the login prompt.
-# Env: DISK (aetheros-bios.img), TRANSCRIPT.
+# Env: DISK (kuttuos-bios.img), TRANSCRIPT.
 # Marker (quoted so terminal echo cannot fake a pass): S_BIOS_BOOT_"OK"
 
 set timeout 600

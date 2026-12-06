@@ -1,4 +1,4 @@
-// AetherOS Activity Manager (P5-T07, F13) — Processes, Performance, Battery,
+// Kuttu-OS Activity Manager (P5-T07, F13) — Processes, Performance, Battery,
 // Sensors, plus the end-task / force-quit dialog and the shortcut hint.
 //
 // Presentation only. Every row, label and threshold comes from Rust
@@ -11,7 +11,7 @@ import {
     Icon,
     IconKind,
     Divider,
-    AetherButton,
+    KuttuButton,
     SearchField,
     SectionLabel,
     SegmentedControl,
@@ -320,7 +320,7 @@ component DataTable inherits Rectangle {
                                 overflow: elide;
                             }
                         }
-                        for action in row.actions : AetherButton {
+                        for action in row.actions : KuttuButton {
                             text: action.label;
                             width: 92px;
                             vertical-stretch: 0;
@@ -491,13 +491,13 @@ export component ActivityManagerApp inherits Window {
                             vertical-stretch: 0;
                             edited(text) => { root.search_edited(text); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "End task";
                             clicked => {
                                 if (root.rows.length > 0) { root.end_task(root.rows[0].pid); }
                             }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: "Refresh";
                             clicked => { root.refresh(); }
                         }
@@ -1127,15 +1127,15 @@ export component ActivityManagerApp inherits Window {
                         HorizontalLayout {
                             spacing: Tokens.space(2);
                             alignment: end;
-                            AetherButton {
+                            KuttuButton {
                                 text: root.dialog_cancel_label;
                                 clicked => { root.dialog_choice(0); }
                             }
-                            if !root.dialog_hung : AetherButton {
+                            if !root.dialog_hung : KuttuButton {
                                 text: root.dialog_confirm_label;
                                 clicked => { root.dialog_choice(1); }
                             }
-                            AetherButton {
+                            KuttuButton {
                                 text: root.dialog_hung
                                     ? root.dialog_confirm_label
                                     : root.dialog_force_label;

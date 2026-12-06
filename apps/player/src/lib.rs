@@ -1,4 +1,4 @@
-//! AetherOS Player default app (P4-T14, DA-AC-06).
+//! Kuttu-OS Player default app (P4-T14, DA-AC-06).
 //!
 //! * [`playlist`] — queue model, seeded shuffle, repeat modes.
 //! * [`transport`] — playback state machine, position, volume, formatting.

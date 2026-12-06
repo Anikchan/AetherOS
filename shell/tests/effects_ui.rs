@@ -1,7 +1,7 @@
 //! Control-centre effect-tier interaction through the real widget tree (P4-T04).
 //!
 //! One test function per file because the Slint testing backend installs a
-//! process-wide platform. The tier switch must persist through aether-config,
+//! process-wide platform. The tier switch must persist through kuttu-config,
 //! drive every panel's glass tier, and publish the compositor env.
 
 use std::cell::RefCell;
@@ -12,10 +12,10 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::ComponentHandle;
 
-use aether_shell::config::{Category, SettingsStore};
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{GlassTier, PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::{Category, SettingsStore};
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{GlassTier, PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices {
@@ -54,7 +54,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-effects-{}-{}",
+        "kuttu-shell-effects-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -129,7 +129,7 @@ fn the_control_centre_drives_the_glass_tier() {
         assert_eq!(ui.get_tier(), GlassTier::Reduced);
         assert_eq!(
             controller.effect_env_line(),
-            "AETHER_COMPOSITOR_EFFECT_TIER=reduced"
+            "KUTTU_COMPOSITOR_EFFECT_TIER=reduced"
         );
         assert!(
             ui.get_effects_note().to_string().contains("Half-resolution"),
@@ -185,7 +185,7 @@ fn the_control_centre_drives_the_glass_tier() {
         assert_eq!(ui.get_tier(), GlassTier::Minimal);
         assert_eq!(
             controller.effect_env_line(),
-            "AETHER_COMPOSITOR_EFFECT_TIER=minimal"
+            "KUTTU_COMPOSITOR_EFFECT_TIER=minimal"
         );
         // Turning it back off restores the requested tier.
         click(ui, "Reduce transparency").await;

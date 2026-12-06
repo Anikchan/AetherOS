@@ -1,4 +1,4 @@
-# D5 — Power Management Design (`aether-powerd`)
+# D5 — Power Management Design (`kuttu-powerd`)
 
 This document defines the contracts first (section 4), then the behavior. Feature requirements are in F7. Process management interactions are in D3.
 
@@ -41,12 +41,12 @@ Paths are the standard Linux interfaces. Each one is checked at startup. A missi
 
 | Component | Responsibility |
 | --- | --- |
-| `aether-powerd` (Rust) | Policy: decides profile, device settings, actions, and notifications. Owns the tuner and the estimator. |
+| `kuttu-powerd` (Rust) | Policy: decides profile, device settings, actions, and notifications. Owns the tuner and the estimator. |
 | UPower | Reads battery state. Used instead of writing a new battery reader (ADR-014). |
 | power-profiles-daemon | Applies profiles to the platform and CPU. |
 | thermald | Intel thermal control (where used). |
-| `aether-lifecycled` (D3) | Receives background limits from `aether-powerd` and applies them to app scopes. |
-| `aether-shell` (control center and power view) | Shows status and accepts user choices. |
+| `kuttu-lifecycled` (D3) | Receives background limits from `kuttu-powerd` and applies them to app scopes. |
+| `kuttu-shell` (control center and power view) | Shows status and accepts user choices. |
 
 ## 4. Contracts (Rust)
 
@@ -216,7 +216,7 @@ Tuning never changes devices that are in use by a safety-critical function (for 
 Every action is logged with its reason. Example:
 
 ```
-2026-11-16T19:40:02 aether-powerd: profile Balanced->Saver reason=source_changed(battery)
+2026-11-16T19:40:02 kuttu-powerd: profile Balanced->Saver reason=source_changed(battery)
 ```
 
 ## 12. Tests
@@ -254,8 +254,8 @@ Implemented in `powerd/` (S4, P5-T09..T17):
 - F14 analytics (cycles, daily health, sessions, temperatures, standby drain,
   energy by app, report) and screen time (P5-T16/T17), Pack E limits and
   downtime (`analytics.rs`, `screentime.rs`, `limits.rs`).
-- 64 tests; sampler `aether-battery-sampler`, report `aether-power-report`,
-  limits `aether-limits`.
+- 64 tests; sampler `kuttu-battery-sampler`, report `kuttu-power-report`,
+  limits `kuttu-limits`.
 
 Limits: G-BAT1/G-BAT2 values, real charge-limit writes, tuner device-error
 detection and UPower D-Bus events need the owner's laptop. UPower is read via
@@ -264,7 +264,7 @@ its CLI for now; lifecycled applies `background-policy.json` on its next poll.
 ### 2026-11-26 — Energy-impact column contract (P5-T15, F7 PWR-12)
 
 `apps/taskmanager` publishes a machine-readable contract that the Activity
-Manager window binds to (`aether-taskmanager --energy-contract`):
+Manager window binds to (`kuttu-taskmanager --energy-contract`):
 
 | Field | Value |
 | --- | --- |
@@ -284,5 +284,5 @@ The Activity Manager window is bound to this contract (2026-11-26): labels,
 tones, header, null label and sort order are read from it at runtime, and the
 measurement merge accepts an explicit contract
 (`apply_energy_impact_with`). Headless evidence:
-`aether-taskmanager --render <dir>`; test: `apps/taskmanager/tests/ui.rs`.
+`kuttu-taskmanager --render <dir>`; test: `apps/taskmanager/tests/ui.rs`.
 

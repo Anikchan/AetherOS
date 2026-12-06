@@ -1,7 +1,7 @@
 #!/bin/sh
 # sleep-test.sh — 10-cycle suspend/resume test with RTC auto-wake (P2-T06).
 #
-# Runs on the target (AetherOS or any Linux). Each cycle sets an RTC wakealarm
+# Runs on the target (Kuttu-OS or any Linux). Each cycle sets an RTC wakealarm
 # a few seconds ahead, suspends to RAM, then verifies resume. This avoids
 # needing a manual wake event.
 #

@@ -51,7 +51,7 @@ license = "MIT"
 # `slint` features are additive per build unit. The shell and `ui` keep this
 # narrow set: the shell paints its layer surfaces through its own
 # `wayland-client` host and its tests install `i-slint-backend-testing`.
-# Build the shell on its own (`cargo build -p aether-shell`) to keep winit out
+# Build the shell on its own (`cargo build -p kuttu-shell`) to keep winit out
 # of the shell binary; a `--workspace` build unifies features and links it.
 # Evidence and risks: docs/2026/11/28/results/app-window-backend.md.
 [workspace.dependencies]
@@ -62,7 +62,7 @@ slint = { version = "1.19.0", default-features = false, features = [
     "std",
 ] }
 slint-build = "1.19.0"
-aether-ui = { path = "ui" }
+kuttu-ui = { path = "ui" }
 
 [profile.release]
 lto = true

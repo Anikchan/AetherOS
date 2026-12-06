@@ -1,7 +1,7 @@
 #!/usr/bin/expect -f
-# P1-T05: UEFI boot test — boots aetheros-efi.img through OVMF and expects
+# P1-T05: UEFI boot test — boots kuttuos-efi.img through OVMF and expects
 # systemd-boot to load the UKI and reach the login prompt.
-# Env: DISK (aetheros-efi.img), OVMF (OVMF_CODE.fd), TRANSCRIPT.
+# Env: DISK (kuttuos-efi.img), OVMF (OVMF_CODE.fd), TRANSCRIPT.
 # Marker (quoted so terminal echo cannot fake a pass): S_UEFI_BOOT_"OK"
 
 set timeout 600

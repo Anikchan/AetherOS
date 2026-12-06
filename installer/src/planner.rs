@@ -60,7 +60,7 @@ impl Default for LuksEncryption {
             key_size_bits: 512,
             pbkdf: "argon2id".into(),
             luks_version: 2,
-            mapper_name: "aether-root".into(),
+            mapper_name: "kuttu-root".into(),
         }
     }
 }
@@ -203,7 +203,7 @@ impl InstallPlan {
         if let Some(entry) = self
             .boot_entries
             .iter_mut()
-            .find(|entry| entry.kind == EntryKind::AetherOs)
+            .find(|entry| entry.kind == EntryKind::KuttuOs)
         {
             if entry.options.contains(LUKS_UUID_TOKEN) {
                 entry.options = entry.options.replace(LUKS_UUID_TOKEN, luks_uuid);
@@ -212,14 +212,14 @@ impl InstallPlan {
                     .encryption
                     .as_ref()
                     .map(|encryption| encryption.mapper_name.clone())
-                    .unwrap_or_else(|| "aether-root".into());
+                    .unwrap_or_else(|| "kuttu-root".into());
                 entry.options = format!(
                     "{} rd.luks.name={luks_uuid}={mapper} root={}",
                     entry.options.trim_end(),
                     self.encryption
                         .as_ref()
                         .map(|encryption| encryption.mapper_device())
-                        .unwrap_or_else(|| "/dev/mapper/aether-root".into())
+                        .unwrap_or_else(|| "/dev/mapper/kuttu-root".into())
                 );
             }
         }
@@ -293,7 +293,7 @@ pub enum PlanError {
     NotEnoughSpace { available: u64, required: u64 },
     #[error("the disk has no EFI System Partition and cannot host a UEFI install")]
     NoEsp,
-    #[error("the disk already contains AetherOS; run the uninstall mode first")]
+    #[error("the disk already contains Kuttu-OS; run the uninstall mode first")]
     AlreadyInstalled,
     #[error("erase install needs an explicit disk confirmation")]
     EraseNotConfirmed,
@@ -335,7 +335,7 @@ pub fn plan_with_options(
     if disk.removable {
         return Err(PlanError::Removable(disk.device.clone()));
     }
-    if !disk.aetheros_partitions().is_empty() {
+    if !disk.kuttuos_partitions().is_empty() {
         return Err(PlanError::AlreadyInstalled);
     }
     if mode == InstallMode::Erase
@@ -556,7 +556,7 @@ pub fn plan_with_options(
     operations.push(Operation {
         kind: OperationKind::WriteSystemImage,
         target: "root".into(),
-        detail: "Write the read-only AetherOS image and tmpfs /var, /home".into(),
+        detail: "Write the read-only Kuttu-OS image and tmpfs /var, /home".into(),
     });
 
     let swap_file_gib = options.ram_gib.min(8) as u64;
@@ -566,7 +566,7 @@ pub fn plan_with_options(
         detail: format!("Create a {swap_file_gib} GiB swap file for hibernation"),
     });
 
-    let mut boot_entries = vec![BootEntry::aetheros("AetherOS")];
+    let mut boot_entries = vec![BootEntry::kuttuos("Kuttu-OS")];
     if let Some(encryption) = &options.encryption {
         if let Some(entry) = boot_entries.first_mut() {
             entry.options = format!(
@@ -583,7 +583,7 @@ pub fn plan_with_options(
         );
         warnings.push(
             "LUKS2: the initramfs must carry the cryptsetup/udev hooks and the \
-             kernel command line needs rd.luks.name=<uuid>=aether-root; \
+             kernel command line needs rd.luks.name=<uuid>=kuttu-root; \
              verify an encrypted boot before wiping the live USB."
                 .into(),
         );
@@ -632,7 +632,7 @@ fn next_partition(disk: &Disk, mode: InstallMode) -> String {
 }
 
 /// Mark operating system rows for a plan summary.
-pub fn aetheros_roles(disk: &Disk) -> Vec<(u32, OperatingSystem)> {
+pub fn kuttuos_roles(disk: &Disk) -> Vec<(u32, OperatingSystem)> {
     disk.partitions
         .iter()
         .map(|partition| (partition.number, partition.os))
@@ -756,7 +756,7 @@ mod tests {
             size_bytes: 100 * GIB,
             fs: Some("ext4".into()),
             mountpoint: Some("/".into()),
-            os: OperatingSystem::AetherOs,
+            os: OperatingSystem::KuttuOs,
             encrypted: false,
         });
         assert!(matches!(
@@ -837,7 +837,7 @@ mod tests {
             .iter()
             .find(|op| op.kind == OperationKind::FormatPartition && op.detail == "Format ext4")
             .unwrap();
-        assert_eq!(format_op.target, "/dev/mapper/aether-root");
+        assert_eq!(format_op.target, "/dev/mapper/kuttu-root");
         assert!(plan
             .operations
             .iter()
@@ -856,7 +856,7 @@ mod tests {
             .iter()
             .find(|allocation| allocation.role == "root")
             .unwrap();
-        assert_eq!(root.device, "/dev/mapper/aether-root");
+        assert_eq!(root.device, "/dev/mapper/kuttu-root");
         assert_eq!(root.size_bytes, container.size_bytes - LUKS2_HEADER_BYTES);
         assert_eq!(plan.encryption, Some(LuksEncryption::default()));
         assert!(plan.warnings.iter().any(|warning| warning.contains("recovery key")));
@@ -876,21 +876,21 @@ mod tests {
         let entry = plan
             .boot_entries
             .iter()
-            .find(|entry| entry.kind == EntryKind::AetherOs)
+            .find(|entry| entry.kind == EntryKind::KuttuOs)
             .unwrap()
             .clone();
-        assert!(entry.options.contains("rd.luks.name=<LUKS-UUID>=aether-root"));
-        assert!(entry.options.contains("root=/dev/mapper/aether-root"));
+        assert!(entry.options.contains("rd.luks.name=<LUKS-UUID>=kuttu-root"));
+        assert!(entry.options.contains("root=/dev/mapper/kuttu-root"));
 
         plan.set_luks_uuid("0f0e0d0c-1111-2222-3333-444455556666");
         let entry = plan
             .boot_entries
             .iter()
-            .find(|entry| entry.kind == EntryKind::AetherOs)
+            .find(|entry| entry.kind == EntryKind::KuttuOs)
             .unwrap();
         assert!(entry
             .options
-            .contains("rd.luks.name=0f0e0d0c-1111-2222-3333-444455556666=aether-root"));
+            .contains("rd.luks.name=0f0e0d0c-1111-2222-3333-444455556666=kuttu-root"));
         assert!(!entry.options.contains(LUKS_UUID_TOKEN));
         let crypttab = plan
             .operations

@@ -10,37 +10,37 @@ use std::fs;
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use aether_update::rauc::{
+use kuttu_update::rauc::{
     bootname, bundle_manifest, parse_status, sync_state, validate_system_conf, RaucCommand,
     SYSTEM_CONF,
 };
-use aether_update::{
+use kuttu_update::{
     health_check, on_boot, sha256_file, stage_pending, SlotId, SlotState, UpdateState,
 };
 
 /// `rauc status --output-format=json` with root A booted.
 const BOOTED_A: &str = r#"{
-  "compatible": "aetheros",
+  "compatible": "kuttuos",
   "booted": "rootfs.0",
   "slots": {
-    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
-    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":true}
+    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
+    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":true}
   }
 }"#;
 
 /// Same system after the update booted from root B.
 const BOOTED_B: &str = r#"{
-  "compatible": "aetheros",
+  "compatible": "kuttuos",
   "booted": "rootfs.1",
   "slots": {
-    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-a","type":"raw","bootname":"A","state":"inactive","status":"ok","boot_good":true},
-    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-b","type":"raw","bootname":"B","state":"booted","status":"ok","boot_good":true}
+    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-a","type":"raw","bootname":"A","state":"inactive","status":"ok","boot_good":true},
+    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-b","type":"raw","bootname":"B","state":"booted","status":"ok","boot_good":true}
   }
 }"#;
 
 fn temp_root(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "aether-rauc-{tag}-{}-{}",
+        "kuttu-rauc-{tag}-{}-{}",
         std::process::id(),
         SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -61,13 +61,13 @@ fn update_installs_marks_good_and_survives_a_reboot() {
     assert_eq!(state.active, SlotId::A);
     assert_eq!(state.slots["b"].state, SlotState::Good);
 
-    // `aether-update rauc-install`: RAUC writes B, the daemon stages it.
+    // `kuttu-update rauc-install`: RAUC writes B, the daemon stages it.
     let install = RaucCommand::Install {
-        bundle: "/var/cache/aether/aetheros-0.2.0.raucb".into(),
+        bundle: "/var/cache/kuttu/kuttuos-0.2.0.raucb".into(),
     };
     assert_eq!(
         install.argv(),
-        vec!["rauc", "install", "/var/cache/aether/aetheros-0.2.0.raucb"]
+        vec!["rauc", "install", "/var/cache/kuttu/kuttuos-0.2.0.raucb"]
     );
     let target = state.active.other();
     stage_pending(&mut state, target).unwrap();
@@ -125,7 +125,7 @@ fn mark_bad_rolls_back_to_the_last_good_slot() {
 
     // Repeated failed boots of a fresh update also roll back (boot budget).
     stage_pending(&mut state, SlotId::B).unwrap();
-    aether_update::activate_pending(&mut state).unwrap();
+    kuttu_update::activate_pending(&mut state).unwrap();
     assert_eq!(state.active, SlotId::B);
     let max = state.max_boot_attempts;
     for attempt in 0..max {
@@ -144,10 +144,10 @@ fn shipped_config_and_bundle_manifest_agree_with_the_daemon() {
         validate_system_conf()
     );
     for required in [
-        "compatible=aetheros",
+        "compatible=kuttuos",
         "bootloader=grub",
-        "/dev/disk/by-partlabel/aetheros-a",
-        "/dev/disk/by-partlabel/aetheros-b",
+        "/dev/disk/by-partlabel/kuttuos-a",
+        "/dev/disk/by-partlabel/kuttuos-b",
         "bootname=A",
         "bootname=B",
     ] {
@@ -159,13 +159,13 @@ fn shipped_config_and_bundle_manifest_agree_with_the_daemon() {
     fs::write(&image, b"squashfs image bytes").unwrap();
     let digest = sha256_file(&image).unwrap();
     let size = fs::metadata(&image).unwrap().len();
-    let manifest = bundle_manifest("0.2.0", "rootfs.squashfs", &digest, size, "AetherOS 0.2.0");
-    assert!(manifest.contains("compatible=aetheros"));
+    let manifest = bundle_manifest("0.2.0", "rootfs.squashfs", &digest, size, "Kuttu-OS 0.2.0");
+    assert!(manifest.contains("compatible=kuttuos"));
     assert!(manifest.contains("version=0.2.0"));
     assert!(manifest.contains("filename=rootfs.squashfs"));
     assert!(manifest.contains(&format!("sha256={digest}")));
     assert!(manifest.contains(&format!("size={size}")));
-    assert!(manifest.contains("description=AetherOS 0.2.0"));
+    assert!(manifest.contains("description=Kuttu-OS 0.2.0"));
     assert!(!manifest.contains('@'), "every template placeholder is filled");
     let _ = fs::remove_dir_all(root);
 }

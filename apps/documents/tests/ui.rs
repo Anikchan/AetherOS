@@ -6,12 +6,12 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_documents::document::RecentFiles;
-use aether_documents::{DocumentsApp, DocumentsController};
+use kuttu_documents::document::RecentFiles;
+use kuttu_documents::{DocumentsApp, DocumentsController};
 
 fn temp_dir(tag: &str) -> std::path::PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-documents-ui-{tag}-{}-{}",
+        "kuttu-documents-ui-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -21,7 +21,7 @@ fn temp_dir(tag: &str) -> std::path::PathBuf {
 }
 
 fn sample_markdown() -> String {
-    let mut text = String::from("# AetherOS reading list\n\n");
+    let mut text = String::from("# Kuttu-OS reading list\n\n");
     for index in 1..=10 {
         text.push_str(&format!("## Chapter {index}\n\n"));
         for _ in 0..3 {
@@ -104,11 +104,11 @@ fn documents_window_clicking_updates_rust_state() {
         let search = ElementHandle::find_by_accessible_label(controller.ui(), "Find in document")
             .next()
             .expect("find field is in the tree");
-        search.set_accessible_value("AetherOS");
+        search.set_accessible_value("Kuttu-OS");
         click(controller.ui(), "Find").await;
 
         let hits = controller.hits();
-        assert_eq!(hits.len(), 1, "only the title mentions AetherOS");
+        assert_eq!(hits.len(), 1, "only the title mentions Kuttu-OS");
         drop(hits);
         assert_eq!(controller.ui().get_hits().row_count(), 1);
         assert!(controller

@@ -70,7 +70,7 @@ implements `org_kde_kwin_blur_manager`).
 ## Run in CI
 
 `.github/workflows/graphics-spikes.yml` builds all three binaries on
-`ubuntu-latest` (Linux x86-64, the AetherOS target) and:
+`ubuntu-latest` (Linux x86-64, the Kuttu-OS target) and:
 
 1. starts `spike-s2-smithay-headless` in a fresh `XDG_RUNTIME_DIR`,
 2. runs `spike-client` against it (expects `CLIENT_WINDOW_MAPPED` +

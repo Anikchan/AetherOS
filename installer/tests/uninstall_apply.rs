@@ -13,25 +13,25 @@
 //! 4. A plan with a Windows-entry delete or a BootOrder write is rejected by the
 //!    guard before any command.
 
-use aether_installer::bootloader::{parse_efibootmgr, NvramEntry};
-use aether_installer::disk::{parse_lsblk_json, Disk};
-use aether_installer::{
+use kuttu_installer::bootloader::{parse_efibootmgr, NvramEntry};
+use kuttu_installer::disk::{parse_lsblk_json, Disk};
+use kuttu_installer::{
     execute_uninstall, plan_uninstall_with_nvram, BootEntry, CommandOutput, CommandRunner,
     CommandStep, ExecuteOptions, ExecutionOutcome, StepStatus, UninstallError,
     UninstallExecuteError, UninstallMode,
 };
 
 const LSBLK_UEFI: &str = include_str!("../testdata/lsblk-win11-uefi.json");
-const EFIBOOTMGR: &str = include_str!("../testdata/efibootmgr-with-aetheros.txt");
+const EFIBOOTMGR: &str = include_str!("../testdata/efibootmgr-with-kuttuos.txt");
 
 fn uefi_disk() -> Disk {
-    // The fixture is a stock Windows disk; add the AetherOS root partition the
+    // The fixture is a stock Windows disk; add the Kuttu-OS root partition the
     // uninstall must remove.
     let mut disk = parse_lsblk_json(LSBLK_UEFI).unwrap().remove(0);
     let mut root = disk.partitions[2].clone();
     root.number = 4;
     root.name = "nvme0n1p4".into();
-    root.os = aether_installer::OperatingSystem::AetherOs;
+    root.os = kuttu_installer::OperatingSystem::KuttuOs;
     root.fs = Some("ext4".into());
     root.mountpoint = Some("/".into());
     disk.partitions.push(root);
@@ -175,13 +175,13 @@ fn happy_path_issues_exactly_the_planned_commands_in_order() {
         .iter()
         .all(|entry| entry.status == StepStatus::Verified));
     assert!(report.journal.render_text().contains("completed"));
-    // The AetherOS entry is gone and the Windows entry survived.
-    assert!(!runner.nvram.iter().any(|entry| entry.label == "AetherOS"));
+    // The Kuttu-OS entry is gone and the Windows entry survived.
+    assert!(!runner.nvram.iter().any(|entry| entry.label == "Kuttu-OS"));
     assert!(runner
         .nvram
         .iter()
         .any(|entry| entry.label == "Windows Boot Manager"));
-    // The partition list no longer holds the AetherOS root.
+    // The partition list no longer holds the Kuttu-OS root.
     assert!(!runner.partitions.contains(&4));
     assert!(runner.partitions.contains(&3));
 }
@@ -198,7 +198,7 @@ fn a_failure_at_step_n_stops_and_the_journal_says_so() {
     .unwrap();
     assert!(plan.steps.len() >= 2);
 
-    // Step 0 is the AetherOS NVRAM delete; step 1 is the partition delete.
+    // Step 0 is the Kuttu-OS NVRAM delete; step 1 is the partition delete.
     // Fail on step 1's apply command: calls 0,1,2 belong to step 0.
     let failing_step = 1;
     let fail_call = 3 * failing_step + 1;
@@ -236,7 +236,7 @@ fn a_failure_at_step_n_stops_and_the_journal_says_so() {
     assert!(matches!(
         failed.status,
         StepStatus::Failed {
-            phase: aether_installer::StepPhase::Apply,
+            phase: kuttu_installer::StepPhase::Apply,
             ..
         }
     ));
@@ -347,7 +347,7 @@ fn a_windows_entry_delete_is_rejected_by_the_guard_before_any_command() {
 #[test]
 fn an_uninspected_nvram_refuses_execution() {
     let disk = uefi_disk();
-    let plan = aether_installer::plan_uninstall(&disk, UninstallMode::KeepUnallocated).unwrap();
+    let plan = kuttu_installer::plan_uninstall(&disk, UninstallMode::KeepUnallocated).unwrap();
     assert!(!plan.nvram_inspected);
     assert!(plan
         .warnings

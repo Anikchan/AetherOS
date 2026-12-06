@@ -4,7 +4,7 @@
 //! `SHA256SUMS` sidecar, the `rauc status --output-format=json` document and the
 //! TOML manifest. All four are mutated here from valid fixtures with a
 //! fixed-seed LCG, so the campaign is byte-identical on every host and runs in
-//! seconds inside `cargo test -p aether-update` (no external fuzzer, no corpus
+//! seconds inside `cargo test -p kuttu-update` (no external fuzzer, no corpus
 //! on disk, no nightly toolchain).
 //!
 //! Every mutated input must satisfy the same contract:
@@ -18,30 +18,30 @@
 //! Input classes: byte flips, truncation, deletions, duplicated spans
 //! (duplicate keys), huge numeric runs (absurd lengths/counters), multibyte
 //! characters at fixed byte offsets, non-UTF-8 bytes, path traversal filenames,
-//! and fully random noise. `AETHER_FUZZ_ITERS` overrides the per-class count.
+//! and fully random noise. `KUTTU_FUZZ_ITERS` overrides the per-class count.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use aether_update::checksum::{verify_sums_text, ChecksumError};
-use aether_update::rauc::{parse_status, sync_state, RaucError};
-use aether_update::{
+use kuttu_update::checksum::{verify_sums_text, ChecksumError};
+use kuttu_update::rauc::{parse_status, sync_state, RaucError};
+use kuttu_update::{
     health_check, install, on_boot, parse_sums, plan_update, preflight, render_sums,
     rollback, stage_pending, ChecksumEntry, SlotState, UpdateError, UpdateManifest, UpdateState,
 };
 
 /// Fixed seed: the campaign must replay exactly on every run and every host.
 const SEED: u64 = 0xA37E_5EED_0000_0001;
-/// Mutations per input class when `AETHER_FUZZ_ITERS` is unset.
+/// Mutations per input class when `KUTTU_FUZZ_ITERS` is unset.
 const DEFAULT_ITERS: usize = 5_000;
 
 const STATUS_JSON: &str = r#"{
-  "compatible": "aetheros",
+  "compatible": "kuttuos",
   "booted": "rootfs.0",
   "slots": {
-    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
-    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":null}
+    "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
+    "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":null}
   }
 }"#;
 
@@ -68,7 +68,7 @@ impl Lcg {
 }
 
 fn iterations() -> usize {
-    std::env::var("AETHER_FUZZ_ITERS")
+    std::env::var("KUTTU_FUZZ_ITERS")
         .ok()
         .and_then(|value| value.parse().ok())
         .filter(|value: &usize| *value > 0)
@@ -82,7 +82,7 @@ const HOSTILE: &[char] = &[
 ];
 
 fn sums_text() -> String {
-    format!("{DIGEST}  aetheros-rootfs.squashfs\n")
+    format!("{DIGEST}  kuttuos-rootfs.squashfs\n")
 }
 
 fn state_text() -> String {
@@ -167,7 +167,7 @@ fn mutate(lcg: &mut Lcg, base: &str) -> String {
 
 fn temp_dir(tag: &str) -> PathBuf {
     let dir = std::env::temp_dir().join(format!(
-        "aether-update-fuzz-{tag}-{}-{}",
+        "kuttu-update-fuzz-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -181,7 +181,7 @@ fn temp_dir(tag: &str) -> PathBuf {
 /// A 64-byte image so hashing stays cheap inside the loop.
 fn write_image(path: &Path) -> String {
     fs::write(path, (0..64u8).collect::<Vec<u8>>()).unwrap();
-    aether_update::sha256_file(path).unwrap()
+    kuttu_update::sha256_file(path).unwrap()
 }
 
 /// Exercise the state machine on whatever the parser accepted.
@@ -226,12 +226,12 @@ fn drive_state_machine(state: &UpdateState, image: &Path, digest: &str) {
         ("health-fail", health_check(&mut mutated, false).map(|rolled_back| rolled_back.to_string())),
         (
             "activate",
-            aether_update::activate_pending(&mut mutated).map(|()| String::new()),
+            kuttu_update::activate_pending(&mut mutated).map(|()| String::new()),
         ),
         ("rollback", rollback(&mut mutated).map(|()| String::new())),
         (
             "stage-b",
-            stage_pending(&mut mutated, aether_update::SlotId::B).map(|()| String::new()),
+            stage_pending(&mut mutated, kuttu_update::SlotId::B).map(|()| String::new()),
         ),
     ] {
         match outcome {
@@ -255,7 +255,7 @@ fn drive_state_machine(state: &UpdateState, image: &Path, digest: &str) {
 #[test]
 fn state_parser_never_panics_and_rejects_with_io_errors() {
     let dir = temp_dir("state");
-    let image = dir.join("aetheros-rootfs.squashfs");
+    let image = dir.join("kuttuos-rootfs.squashfs");
     let digest = write_image(&image);
     let base = state_text();
     let mut lcg = Lcg::new(SEED);
@@ -313,7 +313,7 @@ fn a_rejected_state_file_is_never_rewritten_on_disk() {
 #[test]
 fn sums_parser_never_panics_and_only_accepts_gnu_lines() {
     let dir = temp_dir("sums");
-    let image = dir.join("aetheros-rootfs.squashfs");
+    let image = dir.join("kuttuos-rootfs.squashfs");
     let _ = write_image(&image);
     let base = sums_text();
     let mut lcg = Lcg::new(SEED ^ 0x1337);
@@ -353,7 +353,7 @@ fn sums_parser_never_panics_and_only_accepts_gnu_lines() {
         }
         // Verification is the write-free consumer of the same parser.
         match verify_sums_text(&image, &text, "fuzz") {
-            Ok(verification) => assert_eq!(verification.filename, "aetheros-rootfs.squashfs"),
+            Ok(verification) => assert_eq!(verification.filename, "kuttuos-rootfs.squashfs"),
             Err(error) => {
                 let _ = error.to_string();
             }
@@ -367,7 +367,7 @@ fn sums_parser_never_panics_and_only_accepts_gnu_lines() {
 #[test]
 fn a_path_traversal_entry_is_only_compared_never_opened() {
     let dir = temp_dir("traversal");
-    let image = dir.join("aetheros-rootfs.squashfs");
+    let image = dir.join("kuttuos-rootfs.squashfs");
     let digest = write_image(&image);
     // The traversal never reaches the filesystem: the entry name is compared
     // against the image's basename, so this is a plain mismatch.
@@ -375,7 +375,7 @@ fn a_path_traversal_entry_is_only_compared_never_opened() {
     let error = verify_sums_text(&image, &text, "fixture").unwrap_err();
     assert!(matches!(error, ChecksumError::MissingEntry { .. }), "{error}");
     // A traversal that *does* name the image resolves by basename only.
-    let text = format!("{digest}  ../../tmp/../aetheros-rootfs.squashfs\n");
+    let text = format!("{digest}  ../../tmp/../kuttuos-rootfs.squashfs\n");
     let verification = verify_sums_text(&image, &text, "fixture").expect("basename match");
     assert_eq!(verification.expected, digest);
     let _ = fs::remove_dir_all(dir);
@@ -396,7 +396,7 @@ fn rauc_status_parser_never_panics() {
                 sync_state(&mut state, &status);
                 assert_eq!(state.active, status.booted);
                 assert!(state.slots.contains_key("a") && state.slots.contains_key("b"));
-                assert!(matches!(status.booted, aether_update::SlotId::A | aether_update::SlotId::B));
+                assert!(matches!(status.booted, kuttu_update::SlotId::A | kuttu_update::SlotId::B));
             }
             Err(error) => {
                 assert!(
@@ -509,10 +509,10 @@ fn hostile_fixtures_are_rejected_by_name() {
     let dir = temp_dir("hostile");
     let sums = dir.join("sums.txt");
     fs::write(&sums, [0xff, 0xfe, 0x00, 0x0a]).unwrap();
-    let image = dir.join("aetheros-rootfs.squashfs");
+    let image = dir.join("kuttuos-rootfs.squashfs");
     let _ = write_image(&image);
     assert!(matches!(
-        aether_update::verify_sidecar(&image, &sums),
+        kuttu_update::verify_sidecar(&image, &sums),
         Err(ChecksumError::Io(_))
     ));
 

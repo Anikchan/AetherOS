@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
 
-use aether_pkg::manifest::{FileScope, PackageManifest, Permission};
+use kuttu_pkg::manifest::{FileScope, PackageManifest, Permission};
 
 /// Filesystem, network and device access granted to one app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -114,7 +114,7 @@ impl Sandbox {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use aether_pkg::{AppId, PackageKind};
+    use kuttu_pkg::{AppId, PackageKind};
 
     fn manifest(permissions: Vec<Permission>) -> PackageManifest {
         PackageManifest {

@@ -4,7 +4,7 @@
 #
 # Nothing here runs on the macOS dev host or in CI: it needs a DRM device, a
 # libseat session (seatd or logind) and a connected display, i.e. the Dell.
-# `cargo test -p aether-compositor` and `scripts/check-linux-target.sh` stay the
+# `cargo test -p kuttu-compositor` and `scripts/check-linux-target.sh` stay the
 # headless gates; this script is the on-device counterpart that produces the D6
 # evidence for:
 #
@@ -24,7 +24,7 @@
 #   ./compositor/scripts/kms-checklist.sh --duration 60
 #   ./compositor/scripts/kms-checklist.sh --tier reduced --single-tier
 #   ./compositor/scripts/kms-checklist.sh --client 'foot'    # map a window during the run
-#   ./compositor/scripts/kms-checklist.sh --binary ./target/release/aether-compositor --no-build
+#   ./compositor/scripts/kms-checklist.sh --binary ./target/release/kuttu-compositor --no-build
 #
 # While it runs, move the pointer and press a key: the input checks look for the
 # `INPUT_KEY` / `INPUT_BUTTON` markers. Without a keypress they are reported as
@@ -50,7 +50,7 @@ duration=15
 short_duration=6
 tier="full"
 out_dir=""
-binary="$repo_root/target/debug/aether-compositor"
+binary="$repo_root/target/debug/kuttu-compositor"
 client_cmd=""
 do_build=1
 single_tier=0
@@ -107,7 +107,7 @@ if [ "$selftest" -eq 1 ]; then
     status=1
   fi
   broken="$(mktemp)"
-  sed -e 's/failures=0/failures=2/' -e 's/AETHER_COMPOSITOR_DRM_VBLANK:/DRM_VBLANK_MISSING:/g' \
+  sed -e 's/failures=0/failures=2/' -e 's/KUTTU_COMPOSITOR_DRM_VBLANK:/DRM_VBLANK_MISSING:/g' \
     "$script_dir/fixtures/kms-full-tier.log" >"$broken"
   if "$0" --grade "$broken" --tier full >/dev/null 2>&1; then
     say "selftest FAIL : a log with shader failures and no page flip should score FAIL"
@@ -172,7 +172,7 @@ if [ "$selftest" -eq 1 ]; then
   # score FAIL: that is the 2026-11-29 black scanout (six LAYER_SURFACE lines,
   # no SURFACE_ELEMENT, nothing drawn).
   no_element="$(mktemp)"
-  grep -v "AETHER_COMPOSITOR_SURFACE_ELEMENT:" "$script_dir/fixtures/kms-full-tier.log" >"$no_element"
+  grep -v "KUTTU_COMPOSITOR_SURFACE_ELEMENT:" "$script_dir/fixtures/kms-full-tier.log" >"$no_element"
   if "$0" --grade "$no_element" --tier full >/dev/null 2>&1; then
     say "selftest FAIL : mapped surfaces without a render element should score FAIL"
     status=1
@@ -185,7 +185,7 @@ if [ "$selftest" -eq 1 ]; then
   # for the 2026-11-29 black-patch bug: a green log without the PPM is not
   # evidence that the pixels were composed.
   dump_missing="$(mktemp)"
-  { printf 'AETHER_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/aether.ppm frame_after=2\n'
+  { printf 'KUTTU_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/kuttu.ppm frame_after=2\n'
     cat "$script_dir/fixtures/kms-full-tier.log"; } >"$dump_missing"
   if "$0" --grade "$dump_missing" --tier full >/dev/null 2>&1; then
     say "selftest FAIL : a requested frame dump without the WRITTEN marker should score FAIL"
@@ -195,9 +195,9 @@ if [ "$selftest" -eq 1 ]; then
   fi
   rm -f "$dump_missing"
   dump_written="$(mktemp)"
-  { printf 'AETHER_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/aether.ppm frame_after=2\n'
+  { printf 'KUTTU_COMPOSITOR_DUMP_FRAME: enabled path=/tmp/kuttu.ppm frame_after=2\n'
     cat "$script_dir/fixtures/kms-full-tier.log"
-    printf 'AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path=/tmp/aether.ppm frame=2 size=1920x1080 bytes=6220800\n'; } >"$dump_written"
+    printf 'KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: path=/tmp/kuttu.ppm frame=2 size=1920x1080 bytes=6220800\n'; } >"$dump_written"
   "$0" --grade "$dump_written" --tier full >/dev/null 2>&1 \
     && say "selftest OK   : written frame dump scored PASS" \
     || { say "selftest FAIL : a log with a written PPM should score PASS"; status=1; }
@@ -207,8 +207,8 @@ if [ "$selftest" -eq 1 ]; then
   # while the full set plus the built-in cursor must score PASS.
   set_missing="$(mktemp)"
   { cat "$script_dir/fixtures/kms-full-tier.log"
-    printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=9 count=3 labels=background,menubar,cursor\n'
-    printf 'AETHER_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_missing"
+    printf 'KUTTU_COMPOSITOR_ELEMENT_SET: n=9 count=3 labels=background,menubar,cursor\n'
+    printf 'KUTTU_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_missing"
   if "$0" --grade "$set_missing" --tier full >/dev/null 2>&1; then
     say "selftest FAIL : an element set without the dock should score FAIL"
     status=1
@@ -218,8 +218,8 @@ if [ "$selftest" -eq 1 ]; then
   rm -f "$set_missing"
   set_full="$(mktemp)"
   { cat "$script_dir/fixtures/kms-full-tier.log"
-    printf 'AETHER_COMPOSITOR_ELEMENT_SET: n=9 count=4 labels=background,menubar,dock,cursor\n'
-    printf 'AETHER_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_full"
+    printf 'KUTTU_COMPOSITOR_ELEMENT_SET: n=9 count=4 labels=background,menubar,dock,cursor\n'
+    printf 'KUTTU_COMPOSITOR_CURSOR: source=builtin\n'; } >"$set_full"
   "$0" --grade "$set_full" --tier full >/dev/null 2>&1 \
     && say "selftest OK   : full element set with the built-in cursor scored PASS" \
     || { say "selftest FAIL : a log with the full element set should score PASS"; status=1; }
@@ -238,7 +238,7 @@ if [ -z "$grade_log" ]; then
   out_dir="$(cd "$out_dir" && pwd)"
 fi
 
-say "AetherOS compositor — DRM/KMS hardware checklist"
+say "Kuttu-OS compositor — DRM/KMS hardware checklist"
 say "  date     : $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 say "  host     : $(uname -srm)"
 say "  log dir  : $out_dir"
@@ -270,8 +270,8 @@ if [ -S "$XDG_RUNTIME_DIR/wayland-0" ]; then
 fi
 
 if [ "$do_build" -eq 1 ]; then
-  say "building: cargo build -p aether-compositor --features drm"
-  if ! (cd "$repo_root" && cargo build -p aether-compositor --features drm) >"$out_dir/build.log" 2>&1; then
+  say "building: cargo build -p kuttu-compositor --features drm"
+  if ! (cd "$repo_root" && cargo build -p kuttu-compositor --features drm) >"$out_dir/build.log" 2>&1; then
     fail "build failed — see $out_dir/build.log"
     exit 1
   fi
@@ -286,7 +286,7 @@ say ""
 fi
 
 # ---------------------------------------------------------------------------
-# One bounded run. `AETHER_COMPOSITOR_RUN_SECS` makes the compositor stop on its
+# One bounded run. `KUTTU_COMPOSITOR_RUN_SECS` makes the compositor stop on its
 # own so it prints its exit markers instead of being killed.
 # ---------------------------------------------------------------------------
 run_pass() {
@@ -295,9 +295,9 @@ run_pass() {
   local err="$out_dir/$name.err"
 
   say "--- run '$name': tier=$pass_tier, ${seconds}s -------------------------------"
-  AETHER_COMPOSITOR_BACKEND=drm \
-  AETHER_COMPOSITOR_RUN_SECS="$seconds" \
-  AETHER_COMPOSITOR_EFFECT_TIER="$pass_tier" \
+  KUTTU_COMPOSITOR_BACKEND=drm \
+  KUTTU_COMPOSITOR_RUN_SECS="$seconds" \
+  KUTTU_COMPOSITOR_EFFECT_TIER="$pass_tier" \
     "$binary" >"$log" 2>"$err" &
   local pid=$!
 
@@ -342,32 +342,32 @@ count_of() { grep -cF -- "$2" "$1" || true; }
 grade_common() {
   local log="$1" label="$2"
 
-  contains "$log" "AETHER_COMPOSITOR_BACKEND: drm" \
-    && pass "$label: backend selected (AETHER_COMPOSITOR_BACKEND=drm)" \
-    || fail "$label: backend marker missing (AETHER_COMPOSITOR_BACKEND: drm)"
+  contains "$log" "KUTTU_COMPOSITOR_BACKEND: drm" \
+    && pass "$label: backend selected (KUTTU_COMPOSITOR_BACKEND=drm)" \
+    || fail "$label: backend marker missing (KUTTU_COMPOSITOR_BACKEND: drm)"
 
-  contains "$log" "AETHER_COMPOSITOR_DRM_SESSION: seat=" \
+  contains "$log" "KUTTU_COMPOSITOR_DRM_SESSION: seat=" \
     && pass "$label: libseat session opened ($(grep -m1 'DRM_SESSION:' "$log" | sed 's/.*seat=/seat=/'))" \
     || fail "$label: no libseat session (DRM_SESSION marker)"
 
-  contains "$log" "AETHER_COMPOSITOR_DRM_PRIMARY_GPU: path=" \
+  contains "$log" "KUTTU_COMPOSITOR_DRM_PRIMARY_GPU: path=" \
     && pass "$label: primary GPU $(grep -m1 'DRM_PRIMARY_GPU:' "$log" | sed 's/.*path=//')" \
     || fail "$label: no primary GPU chosen (DRM_PRIMARY_GPU marker)"
 
-  contains "$log" "AETHER_COMPOSITOR_DRM_DEVICE: path=" \
+  contains "$log" "KUTTU_COMPOSITOR_DRM_DEVICE: path=" \
     && pass "$label: DRM device opened ($(grep -m1 'DRM_DEVICE:' "$log" | sed 's/.*path=//' | cut -d' ' -f1))" \
     || fail "$label: DRM device was not opened (DRM_DEVICE marker)"
 
   # 1. EGL/GLES context on the real driver.
-  if contains "$log" "AETHER_COMPOSITOR_DRM_RENDERER: backend=gles"; then
+  if contains "$log" "KUTTU_COMPOSITOR_DRM_RENDERER: backend=gles"; then
     pass "$label: EGL/GLES context ($(grep -m1 'DRM_RENDERER:' "$log" | sed 's/.*backend=//'))"
   else
     fail "$label: no EGL/GLES context (DRM_RENDERER: backend=gles missing)"
   fi
 
   # 2. Modeset on the connected connector.
-  if contains "$log" "AETHER_COMPOSITOR_DRM_CONNECTOR: name=" && \
-     contains "$log" "AETHER_COMPOSITOR_DRM_OUTPUT: connector="; then
+  if contains "$log" "KUTTU_COMPOSITOR_DRM_CONNECTOR: name=" && \
+     contains "$log" "KUTTU_COMPOSITOR_DRM_OUTPUT: connector="; then
     pass "$label: modeset ($(grep -m1 'DRM_OUTPUT:' "$log" | sed 's/.*connector=//'))"
   else
     fail "$label: no modeset (DRM_CONNECTOR / DRM_OUTPUT marker missing)"
@@ -375,28 +375,28 @@ grade_common() {
 
   # 3. Real page flips.
   local vblanks
-  vblanks="$(count_of "$log" "AETHER_COMPOSITOR_DRM_VBLANK:")"
+  vblanks="$(count_of "$log" "KUTTU_COMPOSITOR_DRM_VBLANK:")"
   if [ "$vblanks" -gt 0 ]; then
     pass "$label: page flips confirmed by $vblanks DRM_VBLANK marker(s)"
   else
-    fail "$label: no AETHER_COMPOSITOR_DRM_VBLANK — frames were queued but never presented"
+    fail "$label: no KUTTU_COMPOSITOR_DRM_VBLANK — frames were queued but never presented"
   fi
   local queued
-  queued="$(grep -m1 'AETHER_COMPOSITOR_DRM_STATS:' "$log" | sed 's/.*frames_queued=\([0-9]*\).*/\1/' || true)"
+  queued="$(grep -m1 'KUTTU_COMPOSITOR_DRM_STATS:' "$log" | sed 's/.*frames_queued=\([0-9]*\).*/\1/' || true)"
   if [ -n "${queued:-}" ]; then
-    pass "$label: DRM_STATS frames_queued=$queued ($(grep -m1 'AETHER_COMPOSITOR_DRM_STATS:' "$log" | sed 's/^AETHER_COMPOSITOR_DRM_STATS: //'))"
+    pass "$label: DRM_STATS frames_queued=$queued ($(grep -m1 'KUTTU_COMPOSITOR_DRM_STATS:' "$log" | sed 's/^KUTTU_COMPOSITOR_DRM_STATS: //'))"
   else
     warn "$label: no DRM_STATS exit marker (run shorter than the deadline?)"
   fi
 
   # 4. Input.
-  contains "$log" "AETHER_COMPOSITOR_INPUT: backend=libinput" \
+  contains "$log" "KUTTU_COMPOSITOR_INPUT: backend=libinput" \
     && pass "$label: libinput attached to the seat" \
     || fail "$label: no libinput input source (INPUT marker)"
-  contains "$log" "AETHER_COMPOSITOR_SEAT: name=" \
-    && pass "$label: seat advertised ($(grep -m1 'AETHER_COMPOSITOR_SEAT:' "$log" | sed 's/^AETHER_COMPOSITOR_SEAT: //'))" \
+  contains "$log" "KUTTU_COMPOSITOR_SEAT: name=" \
+    && pass "$label: seat advertised ($(grep -m1 'KUTTU_COMPOSITOR_SEAT:' "$log" | sed 's/^KUTTU_COMPOSITOR_SEAT: //'))" \
     || fail "$label: no seat advertised (SEAT marker)"
-  if contains "$log" "AETHER_COMPOSITOR_INPUT_KEY:" || contains "$log" "AETHER_COMPOSITOR_INPUT_BUTTON:"; then
+  if contains "$log" "KUTTU_COMPOSITOR_INPUT_KEY:" || contains "$log" "KUTTU_COMPOSITOR_INPUT_BUTTON:"; then
     pass "$label: input events reached the seat (key/button markers)"
   else
     warn "$label: no key/button seen — move the pointer and press a key during the run to cover this"
@@ -407,13 +407,13 @@ grade_common() {
   #    reason and the tier, and the composite (tint, rim, rounded corners) still
   #    runs. A degraded run is a WARN here - it is correct behaviour, but a
   #    hardware boot should compile all three programs.
-  if contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason="; then
-    if contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: programs=1 backend=gles shaders=glass-composite degraded=true"; then
+  if contains "$log" "KUTTU_COMPOSITOR_GLASS_DEGRADED: reason="; then
+    if contains "$log" "KUTTU_COMPOSITOR_GLASS_SHADER: programs=1 backend=gles shaders=glass-composite degraded=true"; then
       warn "$label: glass degraded, not flat ($(grep -m1 'GLASS_DEGRADED' "$log"))"
     else
       fail "$label: GLASS_DEGRADED without the composite-only program marker"
     fi
-  elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: programs=3"; then
+  elif contains "$log" "KUTTU_COMPOSITOR_GLASS_SHADER: programs=3"; then
     pass "$label: glass programs compiled (3: kawase-down, kawase-up, glass-composite)"
   elif contains "$log" "glass shaders unavailable"; then
     fail "$label: glass shaders failed to compile and did not degrade ($(grep -m1 'glass shaders unavailable' "$log"))"
@@ -427,17 +427,17 @@ grade_common() {
     minimal) expected_blur="blur=none" ;;
     *) expected_blur="blur=dual-kawase" ;;
   esac
-  if contains "$log" "AETHER_COMPOSITOR_EFFECT_TIER: $expected_tier"; then
+  if contains "$log" "KUTTU_COMPOSITOR_EFFECT_TIER: $expected_tier"; then
     pass "$label: effect tier $expected_tier selected"
   else
     fail "$label: EFFECT_TIER: $expected_tier missing"
   fi
-  if contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason=" && \
-     contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier=$expected_tier blur=none-degraded"; then
+  if contains "$log" "KUTTU_COMPOSITOR_GLASS_DEGRADED: reason=" && \
+     contains "$log" "KUTTU_COMPOSITOR_GLASS_SHADER: tier=$expected_tier blur=none-degraded"; then
     warn "$label: per-frame glass runs the filled composite (blur=none-degraded)"
-  elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier=$expected_tier $expected_blur"; then
+  elif contains "$log" "KUTTU_COMPOSITOR_GLASS_SHADER: tier=$expected_tier $expected_blur"; then
     pass "$label: per-frame glass passes use $expected_blur"
-  elif contains "$log" "AETHER_COMPOSITOR_GLASS_SHADER: tier="; then
+  elif contains "$log" "KUTTU_COMPOSITOR_GLASS_SHADER: tier="; then
     fail "$label: per-frame glass tier/blur do not match $expected_tier / $expected_blur"
   else
     # No client mapped = no glass surface = no per-frame line: only a warning.
@@ -446,16 +446,16 @@ grade_common() {
 
   # 6. Shader failures must stay at zero.
   local stats
-  stats="$(grep -m1 'AETHER_COMPOSITOR_GLASS_STATS:' "$log" || true)"
+  stats="$(grep -m1 'KUTTU_COMPOSITOR_GLASS_STATS:' "$log" || true)"
   if [ -z "$stats" ]; then
     warn "$label: no GLASS_STATS exit marker (run shorter than the deadline?)"
   else
     local failures
     failures="$(printf '%s' "$stats" | sed 's/.*failures=\([0-9]*\).*/\1/')"
     if [ "${failures:-1}" -eq 0 ]; then
-      pass "$label: glass failures=0 (${stats#AETHER_COMPOSITOR_GLASS_STATS: })"
+      pass "$label: glass failures=0 (${stats#KUTTU_COMPOSITOR_GLASS_STATS: })"
     else
-      fail "$label: glass failures=$failures — ${stats#AETHER_COMPOSITOR_GLASS_STATS: }"
+      fail "$label: glass failures=$failures — ${stats#KUTTU_COMPOSITOR_GLASS_STATS: }"
     fi
     # 7. Damage-scoped frost: the chain rewrote fewer pixels than full surfaces.
     local frosted surface
@@ -472,8 +472,8 @@ grade_common() {
     fi
   fi
 
-  if contains "$log" "AETHER_COMPOSITOR_FRAME_STATS:"; then
-    pass "$label: frame stats ($(grep -m1 'AETHER_COMPOSITOR_FRAME_STATS:' "$log" | sed 's/^AETHER_COMPOSITOR_FRAME_STATS: //'))"
+  if contains "$log" "KUTTU_COMPOSITOR_FRAME_STATS:"; then
+    pass "$label: frame stats ($(grep -m1 'KUTTU_COMPOSITOR_FRAME_STATS:' "$log" | sed 's/^KUTTU_COMPOSITOR_FRAME_STATS: //'))"
     contains "$log" " buffers_released=" \
       && pass "$label: frame summary counts released buffers" \
       || warn "$label: FRAME_STATS has no buffers_released counter (compositor built before P3-T13?)"
@@ -485,7 +485,7 @@ grade_common() {
   #    strips the frost chain samples, not the whole union of glass surfaces.
   #    A degraded context captures nothing at all (no blur to feed).
   local shader_frame bpx bunion
-  shader_frame="$(grep -m1 'AETHER_COMPOSITOR_GLASS_SHADER: tier=' "$log" || true)"
+  shader_frame="$(grep -m1 'KUTTU_COMPOSITOR_GLASS_SHADER: tier=' "$log" || true)"
   if [ -z "$shader_frame" ]; then
     warn "$label: no per-frame GLASS_SHADER line, so the backdrop capture is unscored"
   else
@@ -493,7 +493,7 @@ grade_common() {
     bunion="$(printf '%s' "$shader_frame" | sed -n 's/.*[ ]backdrop_union_px=\([0-9]*\).*/\1/p')"
     if [ -z "$bpx" ] || [ -z "$bunion" ]; then
       warn "$label: no backdrop_px/backdrop_union_px counters (compositor built before the damage-scoped capture?)"
-    elif contains "$log" "AETHER_COMPOSITOR_GLASS_DEGRADED: reason="; then
+    elif contains "$log" "KUTTU_COMPOSITOR_GLASS_DEGRADED: reason="; then
       if [ "${bpx:-1}" -eq 0 ] && [ "${bunion:-1}" -eq 0 ]; then
         pass "$label: no backdrop capture while degraded (nothing to blur)"
       else
@@ -516,20 +516,20 @@ grade_common() {
   #     `wl_buffer.release`, so a run that mapped a window and never released
   #     one means clients are stuck on a single buffer.
   local released
-  released="$(count_of "$log" "AETHER_COMPOSITOR_BUFFER_RELEASED:")"
+  released="$(count_of "$log" "KUTTU_COMPOSITOR_BUFFER_RELEASED:")"
   if [ "$released" -gt 0 ]; then
     pass "$label: wl_buffer.release sent ($released buffer(s) recycled)"
   else
-    warn "$label: no AETHER_COMPOSITOR_BUFFER_RELEASED marker (no client double-buffered?)"
+    warn "$label: no KUTTU_COMPOSITOR_BUFFER_RELEASED marker (no client double-buffered?)"
   fi
 
   # 11. Pointer forwarding: every marker must carry a well-formed event name and
   #     surface-local coordinates. No marker at all is a WARN (the operator may
   #     not have moved the pointer), a malformed one is a FAIL.
   local pointer_lines pointer_bad pointer_ok
-  pointer_lines="$(grep -F 'AETHER_COMPOSITOR_POINTER: ' "$log" || true)"
+  pointer_lines="$(grep -F 'KUTTU_COMPOSITOR_POINTER: ' "$log" || true)"
   if [ -z "$pointer_lines" ]; then
-    warn "$label: no AETHER_COMPOSITOR_POINTER marker (move the pointer over the dock/desktop)"
+    warn "$label: no KUTTU_COMPOSITOR_POINTER marker (move the pointer over the dock/desktop)"
   else
     pointer_ok=0
     pointer_bad=0
@@ -543,22 +543,22 @@ grade_common() {
       esac
     done <<< "$pointer_lines"
     if [ "$pointer_bad" -eq 0 ]; then
-      pass "$label: pointer forwarded with surface-local coordinates ($pointer_ok marker(s), e.g. $(printf '%s\n' "$pointer_lines" | grep -m1 'POINTER:' | sed 's/^AETHER_COMPOSITOR_POINTER: //'))"
+      pass "$label: pointer forwarded with surface-local coordinates ($pointer_ok marker(s), e.g. $(printf '%s\n' "$pointer_lines" | grep -m1 'POINTER:' | sed 's/^KUTTU_COMPOSITOR_POINTER: //'))"
     else
-      fail "$label: $pointer_bad malformed AETHER_COMPOSITOR_POINTER marker(s)"
+      fail "$label: $pointer_bad malformed KUTTU_COMPOSITOR_POINTER marker(s)"
     fi
   fi
 
-  contains "$log" "AETHER_COMPOSITOR_DONE" \
-    && pass "$label: clean shutdown (AETHER_COMPOSITOR_DONE)" \
-    || warn "$label: no AETHER_COMPOSITOR_DONE marker (killed before the deadline?)"
+  contains "$log" "KUTTU_COMPOSITOR_DONE" \
+    && pass "$label: clean shutdown (KUTTU_COMPOSITOR_DONE)" \
+    || warn "$label: no KUTTU_COMPOSITOR_DONE marker (killed before the deadline?)"
 
   # 9. Layer-surface damage is translated by the surface's placement. The menu
   #    bar is at (0, 0) but the dock is not, so a damage rect recorded from the
   #    surface origin would repaint a strip at the top of the output. Every
   #    marker must satisfy `placement + local == output`.
   local layer_lines layer_bad
-  layer_lines="$(grep -F 'AETHER_COMPOSITOR_LAYER_DAMAGE: ' "$log" || true)"
+  layer_lines="$(grep -F 'KUTTU_COMPOSITOR_LAYER_DAMAGE: ' "$log" || true)"
   if [ -z "$layer_lines" ]; then
     warn "$label: no layer-surface damage observed (was the shell's dock/panel drawn during the run?)"
   else
@@ -576,7 +576,7 @@ grade_common() {
           print "misplaced: " $0
       }')"
     if [ -z "$layer_bad" ]; then
-      pass "$label: layer-surface damage lands on the placed surface ($(printf '%s\n' "$layer_lines" | grep -c . ) marker(s), $(printf '%s\n' "$layer_lines" | grep -m1 'LAYER_DAMAGE' | sed 's/^AETHER_COMPOSITOR_LAYER_DAMAGE: //'))"
+      pass "$label: layer-surface damage lands on the placed surface ($(printf '%s\n' "$layer_lines" | grep -c . ) marker(s), $(printf '%s\n' "$layer_lines" | grep -m1 'LAYER_DAMAGE' | sed 's/^KUTTU_COMPOSITOR_LAYER_DAMAGE: //'))"
     else
       fail "$label: layer damage was not translated by the placement: $(printf '%s' "$layer_bad" | head -n 2 | tr '\n' ';')"
     fi
@@ -588,15 +588,15 @@ grade_common() {
   #     must be `round(logical * output_scale)`. At scale 1 there is nothing to
   #     grade (the marker is absent), so that is a WARN, never a FAIL.
   local output_line out_scale
-  output_line="$(grep -m1 'AETHER_COMPOSITOR_OUTPUT: name=' "$log" || true)"
+  output_line="$(grep -m1 'KUTTU_COMPOSITOR_OUTPUT: name=' "$log" || true)"
   out_scale="$(printf '%s' "$output_line" | sed -n 's/.* scale=\([0-9][0-9.]*\).*/\1/p')"
   if [ -z "$out_scale" ]; then
     warn "$label: no OUTPUT scale marker, so the HiDPI render size is unscored"
   elif awk -v os="$out_scale" 'BEGIN { exit !(os > 1) }'; then
     local render_lines render_bad
-    render_lines="$(grep -F 'AETHER_COMPOSITOR_SURFACE_RENDER: ' "$log" || true)"
+    render_lines="$(grep -F 'KUTTU_COMPOSITOR_SURFACE_RENDER: ' "$log" || true)"
     if [ -z "$render_lines" ]; then
-      fail "$label: output scale=$out_scale but no AETHER_COMPOSITOR_SURFACE_RENDER marker"
+      fail "$label: output scale=$out_scale but no KUTTU_COMPOSITOR_SURFACE_RENDER marker"
     else
       render_bad="$(printf '%s\n' "$render_lines" | awk -v os="$out_scale" '
         {
@@ -617,7 +617,7 @@ grade_common() {
             print "render size " physical[1] "x" physical[2] " is not logical*scale: " $0
         }')"
       if [ -z "$render_bad" ]; then
-        pass "$label: device-scale render size at ${out_scale}x ($(printf '%s\n' "$render_lines" | grep -m1 'SURFACE_RENDER:' | sed 's/^AETHER_COMPOSITOR_SURFACE_RENDER: //'))"
+        pass "$label: device-scale render size at ${out_scale}x ($(printf '%s\n' "$render_lines" | grep -m1 'SURFACE_RENDER:' | sed 's/^KUTTU_COMPOSITOR_SURFACE_RENDER: //'))"
       else
         fail "$label: scaled output did not render at device resolution: $(printf '%s' "$render_bad" | head -n 2 | tr '\n' ';')"
       fi
@@ -632,11 +632,11 @@ grade_common() {
   #     damaged, and the scanout contained none of them because no element was
   #     ever built (`on_commit_buffer_handler` was missing). Nothing in the log
   #     said so; SURFACE_ELEMENT does.
-  if contains "$log" "AETHER_COMPOSITOR_LAYER_SURFACE: " || contains "$log" "AETHER_COMPOSITOR_XDG_TOPLEVEL: "; then
-    if contains "$log" "AETHER_COMPOSITOR_SURFACE_ELEMENT: "; then
-      pass "$label: surface content composited ($(count_of "$log" "AETHER_COMPOSITOR_SURFACE_ELEMENT:") element(s), e.g. $(grep -m1 'AETHER_COMPOSITOR_SURFACE_ELEMENT:' "$log" | sed 's/^AETHER_COMPOSITOR_SURFACE_ELEMENT: //'))"
+  if contains "$log" "KUTTU_COMPOSITOR_LAYER_SURFACE: " || contains "$log" "KUTTU_COMPOSITOR_XDG_TOPLEVEL: "; then
+    if contains "$log" "KUTTU_COMPOSITOR_SURFACE_ELEMENT: "; then
+      pass "$label: surface content composited ($(count_of "$log" "KUTTU_COMPOSITOR_SURFACE_ELEMENT:") element(s), e.g. $(grep -m1 'KUTTU_COMPOSITOR_SURFACE_ELEMENT:' "$log" | sed 's/^KUTTU_COMPOSITOR_SURFACE_ELEMENT: //'))"
     else
-      fail "$label: mapped surfaces produced no render element — the scanout is black: no AETHER_COMPOSITOR_SURFACE_ELEMENT marker"
+      fail "$label: mapped surfaces produced no render element — the scanout is black: no KUTTU_COMPOSITOR_SURFACE_ELEMENT marker"
     fi
   else
     warn "$label: no toplevel or layer surface mapped, so surface compositing is unscored"
@@ -647,11 +647,11 @@ grade_common() {
   #     without the pixels is not evidence. No request = nothing to grade
   #     (silent, not even a WARN: the dump is diagnostic plumbing, not a
   #     feature every run takes).
-  if contains "$log" "AETHER_COMPOSITOR_DUMP_FRAME: enabled path="; then
-    if contains "$log" "AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: path="; then
-      pass "$label: composed frame dumped as PPM ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN:' "$log" | sed 's/^AETHER_COMPOSITOR_DUMP_FRAME_WRITTEN: //'))"
+  if contains "$log" "KUTTU_COMPOSITOR_DUMP_FRAME: enabled path="; then
+    if contains "$log" "KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: path="; then
+      pass "$label: composed frame dumped as PPM ($(grep -m1 'KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN:' "$log" | sed 's/^KUTTU_COMPOSITOR_DUMP_FRAME_WRITTEN: //'))"
     else
-      fail "$label: AETHER_COMPOSITOR_DUMP_FRAME was requested but no PPM was written ($(grep -m1 'AETHER_COMPOSITOR_DUMP_FRAME_FAILED:' "$log" || echo 'no DUMP_FRAME_FAILED marker'))"
+      fail "$label: KUTTU_COMPOSITOR_DUMP_FRAME was requested but no PPM was written ($(grep -m1 'KUTTU_COMPOSITOR_DUMP_FRAME_FAILED:' "$log" || echo 'no DUMP_FRAME_FAILED marker'))"
     fi
   fi
 
@@ -662,8 +662,8 @@ grade_common() {
   #     once-per-surface SURFACE_ELEMENT marker cannot express. CURSOR is the
   #     built-in arrow drawn while no client sets a cursor surface — without it
   #     the panel shows no pointer at all (the shell never calls set_cursor).
-  if contains "$log" "AETHER_COMPOSITOR_ELEMENT_SET: "; then
-    last_set="$(grep 'AETHER_COMPOSITOR_ELEMENT_SET:' "$log" | tail -1)"
+  if contains "$log" "KUTTU_COMPOSITOR_ELEMENT_SET: "; then
+    last_set="$(grep 'KUTTU_COMPOSITOR_ELEMENT_SET:' "$log" | tail -1)"
     missing=""
     for want in background menubar dock; do
       case "$last_set" in
@@ -674,12 +674,12 @@ grade_common() {
     if [ -n "$missing" ]; then
       fail "$label: the composed element set lost chrome ($missing): $last_set"
     else
-      pass "$label: composited element set stable ($(printf '%s' "$last_set" | sed 's/^AETHER_COMPOSITOR_ELEMENT_SET: //'))"
+      pass "$label: composited element set stable ($(printf '%s' "$last_set" | sed 's/^KUTTU_COMPOSITOR_ELEMENT_SET: //'))"
     fi
-    if contains "$log" "AETHER_COMPOSITOR_CURSOR: source="; then
-      pass "$label: pointer drawn ($(grep -m1 'AETHER_COMPOSITOR_CURSOR:' "$log" | sed 's/^AETHER_COMPOSITOR_CURSOR: //'))"
+    if contains "$log" "KUTTU_COMPOSITOR_CURSOR: source="; then
+      pass "$label: pointer drawn ($(grep -m1 'KUTTU_COMPOSITOR_CURSOR:' "$log" | sed 's/^KUTTU_COMPOSITOR_CURSOR: //'))"
     else
-      fail "$label: no AETHER_COMPOSITOR_CURSOR marker — the desktop has no pointer"
+      fail "$label: no KUTTU_COMPOSITOR_CURSOR marker — the desktop has no pointer"
     fi
   fi
 }
@@ -715,7 +715,7 @@ if [ "$single_tier" -eq 0 ] && [ "$tier" != "minimal" ]; then
   else
     warn "tier switch: pipeline markers were not both present (no client mapped?)"
   fi
-  if grep -qF "AETHER_COMPOSITOR_EFFECT_TIER_SWITCH:" "$out_dir/primary-$tier.log"; then
+  if grep -qF "KUTTU_COMPOSITOR_EFFECT_TIER_SWITCH:" "$out_dir/primary-$tier.log"; then
     say  "      runtime tier switch observed: $(grep -m1 'EFFECT_TIER_SWITCH:' "$out_dir/primary-$tier.log")"
   fi
 fi

@@ -1,7 +1,7 @@
-//! AetherOS package format and installer (P6-T01/T02).
+//! Kuttu-OS package format and installer (P6-T01/T02).
 //!
 //! Contract and flow: D8 sections 2–4. A native bundle is a directory with
-//! `aether-manifest.toml`; installs are staged, checksum-verified and moved
+//! `kuttu-manifest.toml`; installs are staged, checksum-verified and moved
 //! atomically into `~/Applications/<app-id>`.
 
 pub mod installer;

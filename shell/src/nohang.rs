@@ -4,11 +4,11 @@
 //! shell client in its journal, and the shell reacts; no new protocol is
 //! needed:
 //!
-//! * `AETHER_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`
+//! * `KUTTU_COMPOSITOR_APP_STATE: client=… state=not_responding after_ms=…`
 //!   — show "Not responding" with Wait / Force Quit.
-//! * `AETHER_COMPOSITOR_APP_STATE: client=… state=responsive recovered=true`
+//! * `KUTTU_COMPOSITOR_APP_STATE: client=… state=responsive recovered=true`
 //!   — the app answered a late ping: close the dialog.
-//! * `AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …` — the shell stopped
+//! * `KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout|ok …` — the shell stopped
 //!   committing its layer surfaces; the service manager restarts it.
 //!
 //! Two pieces live here, both pure state machines so they unit-test without a
@@ -17,7 +17,7 @@
 //! 1. [`NoHangDialog`] — one dialog at a time, Wait waives it for
 //!    [`DEFAULT_WAIT_GRACE`] and re-offers while the app stays hung, Force Quit
 //!    returns the client the host must terminate, and a recovery closes it on
-//!    its own. Every decision prints an `AETHER_SHELL_NOHANG_*` marker so the
+//!    its own. Every decision prints an `KUTTU_SHELL_NOHANG_*` marker so the
 //!    acceptance harness can prove which button was pressed.
 //! 2. [`StartLedger`] + [`WatchdogReport`] — the shell restart flow. A start
 //!    that never reaches "session ready" is counted; three consecutive failed
@@ -25,7 +25,7 @@
 //!    which resolves the glass tier to Minimal and shows the safe-mode banner
 //!    until the user resets it.
 //!
-//! `aether-shell --nohang-check`, `--start-begin`, `--start-confirm` and
+//! `kuttu-shell --nohang-check`, `--start-begin`, `--start-confirm` and
 //! `--safe-mode-reset` are the stable interface for the session launcher and
 //! the on-device acceptance harness.
 
@@ -33,7 +33,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use aether_ui::theme::Tier;
+use kuttu_ui::theme::Tier;
 
 use crate::config::SettingsStore;
 use crate::host::field;
@@ -270,40 +270,40 @@ impl NoHangDialog {
             .unwrap_or_else(|| format!("client-{client}"))
     }
 
-    /// `AETHER_SHELL_NOHANG_DIALOG: client=7 app=aether-text after_ms=5100`
+    /// `KUTTU_SHELL_NOHANG_DIALOG: client=7 app=kuttu-text after_ms=5100`
     pub fn dialog_line(&self, client: u64) -> String {
         let after_ms = self.pending.get(&client).map(|p| p.after_ms).unwrap_or(0);
         format!(
-            "AETHER_SHELL_NOHANG_DIALOG: client={client} app={} after_ms={after_ms}",
+            "KUTTU_SHELL_NOHANG_DIALOG: client={client} app={} after_ms={after_ms}",
             self.app_id(client)
         )
     }
 
-    /// `AETHER_SHELL_NOHANG_ACTION: client=7 app=aether-text action=force_quit`
+    /// `KUTTU_SHELL_NOHANG_ACTION: client=7 app=kuttu-text action=force_quit`
     pub fn action_line(&self, client: u64, action: DialogAction) -> String {
         let grace = match action {
             DialogAction::Wait => format!(" grace_ms={}", self.grace.as_millis()),
             DialogAction::ForceQuit => String::new(),
         };
         format!(
-            "AETHER_SHELL_NOHANG_ACTION: client={client} app={} action={}{grace}",
+            "KUTTU_SHELL_NOHANG_ACTION: client={client} app={} action={}{grace}",
             self.app_id(client),
             action.as_str()
         )
     }
 
-    /// `AETHER_SHELL_NOHANG_RECOVERED: client=7 app=aether-text`
+    /// `KUTTU_SHELL_NOHANG_RECOVERED: client=7 app=kuttu-text`
     pub fn recovered_line(&self, client: u64) -> String {
         format!(
-            "AETHER_SHELL_NOHANG_RECOVERED: client={client} app={}",
+            "KUTTU_SHELL_NOHANG_RECOVERED: client={client} app={}",
             self.app_id(client)
         )
     }
 
-    /// `AETHER_SHELL_NOHANG_SUMMARY: prompts=… waits=… force_quits=… recoveries=… open=…`
+    /// `KUTTU_SHELL_NOHANG_SUMMARY: prompts=… waits=… force_quits=… recoveries=… open=…`
     pub fn summary_line(&self) -> String {
         format!(
-            "AETHER_SHELL_NOHANG_SUMMARY: prompts={} waits={} force_quits={} recoveries={} open={}",
+            "KUTTU_SHELL_NOHANG_SUMMARY: prompts={} waits={} force_quits={} recoveries={} open={}",
             self.prompts,
             self.waits,
             self.force_quits,
@@ -339,7 +339,7 @@ impl WatchdogReport {
     /// a journal as it grows instead of re-reading it. Returns `true` when the
     /// line was a shell-watchdog marker.
     pub fn observe_line(&mut self, line: &str) -> bool {
-        let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_SHELL_WATCHDOG:") else {
+        let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_SHELL_WATCHDOG:") else {
             return false;
         };
         let seen = field(rest, "timeouts").and_then(|value| value.parse().ok());
@@ -538,20 +538,20 @@ impl StartLedger {
         }
     }
 
-    /// `AETHER_SHELL_SAFE_MODE: attempts=3 timeouts=0 reason=… effects=minimal`
+    /// `KUTTU_SHELL_SAFE_MODE: attempts=3 timeouts=0 reason=… effects=minimal`
     pub fn safe_mode_line(&self) -> String {
         format!(
-            "AETHER_SHELL_SAFE_MODE: attempts={} timeouts={} reason={} effects=minimal\n",
+            "KUTTU_SHELL_SAFE_MODE: attempts={} timeouts={} reason={} effects=minimal\n",
             self.attempts,
             self.watchdog_timeouts,
             self.safe_mode_reason()
         )
     }
 
-    /// `AETHER_SHELL_START: attempt=2 safe_mode=false previous=unconfirmed`
+    /// `KUTTU_SHELL_START: attempt=2 safe_mode=false previous=unconfirmed`
     pub fn start_line(&self, outcome: &StartOutcome) -> String {
         format!(
-            "AETHER_SHELL_START: attempt={} safe_mode={} previous={}\n",
+            "KUTTU_SHELL_START: attempt={} safe_mode={} previous={}\n",
             outcome.attempt,
             outcome.safe_mode,
             if outcome.previous_failed {
@@ -617,7 +617,7 @@ impl NoHangReport {
         let hangs = self.hangs();
         if hangs.is_empty() {
             problems.push(
-                "no AETHER_COMPOSITOR_APP_STATE marker: no app was detected as hung (wrong journal?)"
+                "no KUTTU_COMPOSITOR_APP_STATE marker: no app was detected as hung (wrong journal?)"
                     .to_string(),
             );
         }
@@ -630,7 +630,7 @@ impl NoHangReport {
         }
         if self.watchdog.needs_restart() {
             problems.push(
-                "AETHER_COMPOSITOR_SHELL_WATCHDOG last state=timeout: the shell stopped committing and the service manager must restart it"
+                "KUTTU_COMPOSITOR_SHELL_WATCHDOG last state=timeout: the shell stopped committing and the service manager must restart it"
                     .to_string(),
             );
         }
@@ -665,12 +665,12 @@ impl NoHangReport {
         }
         let problems = self.problems();
         if problems.is_empty() {
-            out.push_str("AETHER_SHELL_NOHANG_OK\n");
+            out.push_str("KUTTU_SHELL_NOHANG_OK\n");
         } else {
             for problem in &problems {
-                out.push_str(&format!("AETHER_SHELL_NOHANG_PROBLEM: {problem}\n"));
+                out.push_str(&format!("KUTTU_SHELL_NOHANG_PROBLEM: {problem}\n"));
             }
-            out.push_str("AETHER_SHELL_NOHANG_FAILED\n");
+            out.push_str("KUTTU_SHELL_NOHANG_FAILED\n");
         }
         out
     }
@@ -682,9 +682,9 @@ pub fn health_events(log: &str) -> Vec<HangEvent> {
     log.lines().filter_map(parse_health_line).collect()
 }
 
-/// Parse one `AETHER_COMPOSITOR_APP_STATE` line into a dialog decision.
+/// Parse one `KUTTU_COMPOSITOR_APP_STATE` line into a dialog decision.
 pub fn parse_health_line(line: &str) -> Option<HangEvent> {
-    let rest = line.strip_prefix("AETHER_COMPOSITOR_APP_STATE:")?;
+    let rest = line.strip_prefix("KUTTU_COMPOSITOR_APP_STATE:")?;
     let client = field(rest, "client").and_then(|value| value.parse().ok())?;
     match field(rest, "state") {
         Some("not_responding") => Some(HangEvent::NotResponding {
@@ -706,8 +706,8 @@ mod tests {
 
     fn dialog() -> NoHangDialog {
         let mut dialog = NoHangDialog::with_default_grace();
-        dialog.register_name(7, "aether-text", "Aether Text");
-        dialog.register_name(9, "aether-images", "Images");
+        dialog.register_name(7, "kuttu-text", "Kuttu Text");
+        dialog.register_name(9, "kuttu-images", "Images");
         dialog
     }
 
@@ -726,8 +726,8 @@ mod tests {
         assert_eq!(event, DialogEvent::Shown(7));
         assert!(dialog.is_open());
         let app = dialog.current().expect("dialog app");
-        assert_eq!(app.name, "Aether Text");
-        assert_eq!(app.id, "aether-text");
+        assert_eq!(app.name, "Kuttu Text");
+        assert_eq!(app.id, "kuttu-text");
         assert_eq!(app.after_ms, 5100);
         assert_eq!(dialog.prompts, 1);
 
@@ -849,13 +849,13 @@ mod tests {
     #[test]
     fn only_decisions_are_parsed_out_of_the_journal() {
         let log = "\
-AETHER_COMPOSITOR_PING: client=7 serial=3
-AETHER_COMPOSITOR_PONG: client=7 serial=3 rtt_ms=12 recovered=false
-AETHER_COMPOSITOR_APP_STATE: client=7 state=ping_pending after_ms=0
-AETHER_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=false
-AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100
-AETHER_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true
-AETHER_COMPOSITOR_APP_STATE: bad line without a state
+KUTTU_COMPOSITOR_PING: client=7 serial=3
+KUTTU_COMPOSITOR_PONG: client=7 serial=3 rtt_ms=12 recovered=false
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=ping_pending after_ms=0
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=false
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true
+KUTTU_COMPOSITOR_APP_STATE: bad line without a state
 ";
         assert_eq!(
             health_events(log),
@@ -872,7 +872,7 @@ AETHER_COMPOSITOR_APP_STATE: bad line without a state
     #[test]
     fn the_watchdog_report_names_a_stall_and_a_recovery() {
         let stalled = WatchdogReport::scan(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=1\n",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=1\n",
         );
         assert_eq!(stalled.timeouts, 1);
         assert!(stalled.needs_restart());
@@ -881,8 +881,8 @@ AETHER_COMPOSITOR_APP_STATE: bad line without a state
         assert_eq!(stalled.timeout_ms, Some(5000));
 
         let recovered = WatchdogReport::scan(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=1\n\
-             AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1\n",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6200 timeout_ms=5000 timeouts=1\n\
+             KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1\n",
         );
         assert_eq!(recovered.timeouts, 1);
         assert!(!recovered.needs_restart());
@@ -896,7 +896,7 @@ AETHER_COMPOSITOR_APP_STATE: bad line without a state
     #[test]
     fn three_unconfirmed_starts_enter_safe_mode_and_a_confirmation_clears_the_count() {
         let path = std::env::temp_dir().join(format!(
-            "aether-nohang-ledger-{}-{}.json",
+            "kuttu-nohang-ledger-{}-{}.json",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -964,14 +964,14 @@ AETHER_COMPOSITOR_APP_STATE: bad line without a state
     fn three_watchdog_timeouts_arm_safe_mode() {
         let mut ledger = StartLedger::default();
         let one = WatchdogReport::scan(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=1\n",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=1\n",
         );
         assert!(!ledger.observe_watchdog(&one));
         assert!(!ledger.safe_mode);
         assert_eq!(ledger.watchdog_timeouts, 1);
 
         let three = WatchdogReport::scan(
-            "AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=3\n",
+            "KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6000 timeout_ms=5000 timeouts=3\n",
         );
         assert!(ledger.observe_watchdog(&three), "this armed safe mode");
         assert!(ledger.safe_mode);
@@ -992,10 +992,10 @@ AETHER_COMPOSITOR_APP_STATE: bad line without a state
     #[test]
     fn the_check_accepts_a_hang_inside_the_limit_and_a_healthy_shell() {
         let log = "\
-AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100
-AETHER_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true
-AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6100 timeout_ms=5000 timeouts=1
-AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100
+KUTTU_COMPOSITOR_APP_STATE: client=7 state=responsive recovered=true
+KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=6100 timeout_ms=5000 timeouts=1
+KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
 ";
         let report = NoHangReport::scan(log);
         assert!(report.problems().is_empty(), "{:?}", report.problems());
@@ -1004,13 +1004,13 @@ AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
         let summary = report.summary(&StartLedger::default());
         assert!(summary.contains("NOHANG_HANG client=7 after_ms=5100 within_limit=true"));
         assert!(summary.contains("restart_required=false"));
-        assert!(summary.ends_with("AETHER_SHELL_NOHANG_OK\n"), "{summary}");
+        assert!(summary.ends_with("KUTTU_SHELL_NOHANG_OK\n"), "{summary}");
     }
 
     #[test]
     fn the_check_rejects_a_late_detection_and_a_stalled_shell() {
         let late = NoHangReport::scan(
-            "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=8000\n",
+            "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=8000\n",
         );
         assert!(late
             .problems()
@@ -1018,8 +1018,8 @@ AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
             .any(|problem| problem.contains("after 8000 ms; G-NH2 allows 6000 ms")));
 
         let stalled = NoHangReport::scan(
-            "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n\
-             AETHER_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=9000 timeout_ms=5000 timeouts=2\n",
+            "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5100\n\
+             KUTTU_COMPOSITOR_SHELL_WATCHDOG: state=timeout idle_ms=9000 timeout_ms=5000 timeouts=2\n",
         );
         let problems = stalled.problems();
         assert!(
@@ -1030,13 +1030,13 @@ AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
         );
         assert!(stalled
             .summary(&StartLedger::default())
-            .ends_with("AETHER_SHELL_NOHANG_FAILED\n"));
+            .ends_with("KUTTU_SHELL_NOHANG_FAILED\n"));
 
         let empty = NoHangReport::scan("hello\n");
         assert!(empty
             .problems()
             .iter()
-            .any(|problem| problem.contains("no AETHER_COMPOSITOR_APP_STATE marker")));
+            .any(|problem| problem.contains("no KUTTU_COMPOSITOR_APP_STATE marker")));
     }
 
     #[test]
@@ -1048,14 +1048,14 @@ AETHER_COMPOSITOR_SHELL_WATCHDOG: state=ok recovered=true timeouts=1
             watchdog_timeouts: 0,
         };
         let report = NoHangReport::scan(
-            "AETHER_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5000\n",
+            "KUTTU_COMPOSITOR_APP_STATE: client=7 state=not_responding after_ms=5000\n",
         );
         let summary = report.summary(&ledger);
         assert!(summary.contains("NOHANG_START attempts=3 confirmed=false safe_mode=true"));
         assert!(
-            summary.contains("AETHER_SHELL_SAFE_MODE: attempts=3"),
+            summary.contains("KUTTU_SHELL_SAFE_MODE: attempts=3"),
             "{summary}"
         );
-        assert!(summary.ends_with("AETHER_SHELL_NOHANG_OK\n"), "{summary}");
+        assert!(summary.ends_with("KUTTU_SHELL_NOHANG_OK\n"), "{summary}");
     }
 }

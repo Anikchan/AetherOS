@@ -11,12 +11,12 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_calendar::calendar::{Date, EventStore, MonthYear};
-use aether_calendar::{CalendarApp, CalendarController};
+use kuttu_calendar::calendar::{Date, EventStore, MonthYear};
+use kuttu_calendar::{CalendarApp, CalendarController};
 
 fn temp_store(tag: &str) -> EventStore {
     let base = std::env::temp_dir().join(format!(
-        "aether-calendar-ui-{tag}-{}-{}",
+        "kuttu-calendar-ui-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

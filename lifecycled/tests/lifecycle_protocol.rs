@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use aether_lifecycled::identity::AppId;
-use aether_lifecycled::protocol::{LifecycleMessage, LifecycleNotifier, SocketNotifier};
+use kuttu_lifecycled::identity::AppId;
+use kuttu_lifecycled::protocol::{LifecycleMessage, LifecycleNotifier, SocketNotifier};
 
 fn short_dir(tag: &str) -> PathBuf {
     use std::sync::atomic::{AtomicU64, Ordering};
@@ -29,7 +29,7 @@ fn test_app_saves_state_on_will_suspend() {
     let state_file = dir.join("app-state.txt");
     let app = AppId::new("org.example.TestApp").unwrap();
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_aether-lifecycle-testapp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-lifecycle-testapp"))
         .args([
             "--id",
             app.as_str(),
@@ -67,7 +67,7 @@ fn test_app_saves_state_on_will_suspend() {
     let ack = notifier
         .notify(&app, LifecycleMessage::WillSuspend)
         .expect("will-suspend delivered");
-    assert_eq!(ack, aether_lifecycled::protocol::Ack::Accepted);
+    assert_eq!(ack, kuttu_lifecycled::protocol::Ack::Accepted);
 
     let drain = std::thread::spawn(move || {
         for line in lines {
@@ -95,7 +95,7 @@ fn test_app_gets_did_resume_without_waiting_for_ack() {
     let state_file = dir.join("app-state.txt");
     let app = AppId::new("org.example.TestApp2").unwrap();
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_aether-lifecycle-testapp"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-lifecycle-testapp"))
         .args([
             "--id",
             app.as_str(),
@@ -124,7 +124,7 @@ fn test_app_gets_did_resume_without_waiting_for_ack() {
         notifier
             .notify(&app, LifecycleMessage::DidResume)
             .expect("did-resume"),
-        aether_lifecycled::protocol::Ack::Accepted
+        kuttu_lifecycled::protocol::Ack::Accepted
     );
     let _ = child.wait();
 

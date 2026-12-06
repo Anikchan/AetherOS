@@ -114,7 +114,7 @@ REAL_CONFIG="$ROOT_DIR/os-build/buildroot/buildroot/output/.config"
 if [ -r "$REAL_CONFIG" ]; then
     gate "defconfig drop guard (real .config)" \
         bash os-build/scripts/check-defconfig-drop.sh "$REAL_CONFIG" \
-            os-build/buildroot/aetheros_defconfig || true
+            os-build/buildroot/kuttuos_defconfig || true
 else
     skip "defconfig drop guard (real .config)" \
         "no Buildroot output/.config on this host; the self-test above covers the logic, buildroot-build.yml runs the real check"
@@ -138,7 +138,7 @@ gate "safe-mode retry selftest" \
 # Host-gated suites: make the skip sentence visible (cargo hides it unless the
 # test fails). Same command as the ci.yml step of that name.
 host_gated() {
-    cargo test -p aether-sandbox --test landlock_enforce --test seccomp_enforce -- --nocapture 2>&1 | tee "$LOG_DIR/host-gated.log"
+    cargo test -p kuttu-sandbox --test landlock_enforce --test seccomp_enforce -- --nocapture 2>&1 | tee "$LOG_DIR/host-gated.log"
     grep -E "skipped" "$LOG_DIR/host-gated.log" || echo "no skips: every assertion in these suites ran on this kernel"
 }
 gate "host-gated suites announce their skips" host_gated || true
@@ -150,10 +150,10 @@ gate "host-gated suites announce their skips" host_gated || true
 # with a higher iteration count is what produces the evidence (counts + time).
 fuzz_campaign() {
     local iterations start end rc
-    iterations="${AETHER_FUZZ_ITERS:-10000}"
+    iterations="${KUTTU_FUZZ_ITERS:-10000}"
     start=$(date +%s)
-    AETHER_FUZZ_ITERS="$iterations" \
-        cargo test -p aether-update --test fuzz_parsers -- --nocapture 2>&1 \
+    KUTTU_FUZZ_ITERS="$iterations" \
+        cargo test -p kuttu-update --test fuzz_parsers -- --nocapture 2>&1 \
         | tee "$LOG_DIR/fuzz-update.log"
     rc=${PIPESTATUS[0]}
     end=$(date +%s)
@@ -183,18 +183,18 @@ regression_host_guards() {
     # The targets named in docs/REGRESSION.md section 2, plus the seat/focus
     # guard behind R03. R07/R10 are DEVICE rows until the shell session commits
     # their tests (shell/tests/control_center.rs, shell/src/app.rs run_power).
-    cargo test -q -p aether-shell --test pointer_click --test menubar_actions \
+    cargo test -q -p kuttu-shell --test pointer_click --test menubar_actions \
         --test interaction --test keyboard_wire
-    cargo test -q -p aether-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
+    cargo test -q -p kuttu-compositor --test p3_t12_seat_focus --test p3_t13_frames_pointer \
         --test chrome_layer_damage --test p3_t05_t06_effects_frames
 }
 gate "regression host guards (R02 R03 R05 R06 R08 R09 R11 R12)" regression_host_guards || true
 
-# The on-device half: aether-agent drives the live desktop. CI cannot, but the
+# The on-device half: kuttu-agent drives the live desktop. CI cannot, but the
 # runner itself is exercised end to end against a fake device (FIFO compositor,
 # fake journalctl, sysfs backlight and a real temp cgroup tree).
-gate "aether-agent self-check (fixture device)" \
-    bash os-build/scripts/aether-agent-selfcheck.sh || true
+gate "kuttu-agent self-check (fixture device)" \
+    bash os-build/scripts/kuttu-agent-selfcheck.sh || true
 
 ROOTFS="$ROOT_DIR/os-build/buildroot/buildroot/output/images/rootfs.squashfs"
 if [ -r "$ROOTFS" ] && command -v unsquashfs >/dev/null 2>&1; then
@@ -221,23 +221,23 @@ else
 # ---------------------------------------------------------------------------
 s4_harness() {
     python3 lifecycled/bench/gate-report.py --self-test
-    cargo run -q -p aether-taskmanager -- --energy-contract > /dev/null
-    cargo run -q -p aether-taskmanager -- --shortcut | grep -q open-activity-manager
-    cargo run -q -p aether-taskmanager -- --tab performance | grep -q "Performance (60 s window)"
-    cargo run -q -p aether-taskmanager -- --service-actions | grep -q admin.authorize
-    cargo run -q -p aether-taskmanager -- --service-action aether-powerd.service restart | grep -q SERVICE_ACTION_PLAN_OK
-    cargo run -q -p aether-taskmanager -- --service-action aether-powerd.service restart | grep -q "busctl call org.freedesktop.systemd1"
-    ! cargo run -q -p aether-taskmanager -- --service-action aether-lifecycled.service stop > /dev/null 2>&1
-    cargo run -q -p aether-taskmanager -- --polkit-policy \
-      | diff -u apps/taskmanager/polkit/org.aether.taskmanager.service-action.policy -
-    cargo run -q -p aether-taskmanager -- --pack-d-contract | grep -q "aether-net-accounting v1"
-    cargo run -q -p aether-taskmanager -- --pack-d-contract | grep -q "aether-lifecycled samples DRM fdinfo"
-    cargo run -q -p aether-sandbox --bin aether-sandbox -- doctor | grep -q '"seccomp"'
-    cargo run -q -p aether-sandbox --bin aether-sandbox -- seccomp | grep -q SECCOMP_PLAN_OK
-    cargo run -q -p aether-sandbox --bin aether-sandbox -- doctor | grep -q landlock_status
-    (cargo run -q -p aether-sandbox --bin aether-landlock -- --probe || true) | grep -qE "LANDLOCK_(ABI|UNAVAILABLE)"
-    (cargo run -q -p aether-sandbox --bin aether-landlock -- --probe --json || true) | grep -q '"seccomp"'
-    cargo run -q -p aether-update -- rauc-config | grep -q RAUC_CONFIG_OK
+    cargo run -q -p kuttu-taskmanager -- --energy-contract > /dev/null
+    cargo run -q -p kuttu-taskmanager -- --shortcut | grep -q open-activity-manager
+    cargo run -q -p kuttu-taskmanager -- --tab performance | grep -q "Performance (60 s window)"
+    cargo run -q -p kuttu-taskmanager -- --service-actions | grep -q admin.authorize
+    cargo run -q -p kuttu-taskmanager -- --service-action kuttu-powerd.service restart | grep -q SERVICE_ACTION_PLAN_OK
+    cargo run -q -p kuttu-taskmanager -- --service-action kuttu-powerd.service restart | grep -q "busctl call org.freedesktop.systemd1"
+    ! cargo run -q -p kuttu-taskmanager -- --service-action kuttu-lifecycled.service stop > /dev/null 2>&1
+    cargo run -q -p kuttu-taskmanager -- --polkit-policy \
+      | diff -u apps/taskmanager/polkit/org.kuttu.taskmanager.service-action.policy -
+    cargo run -q -p kuttu-taskmanager -- --pack-d-contract | grep -q "kuttu-net-accounting v1"
+    cargo run -q -p kuttu-taskmanager -- --pack-d-contract | grep -q "kuttu-lifecycled samples DRM fdinfo"
+    cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- doctor | grep -q '"seccomp"'
+    cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- seccomp | grep -q SECCOMP_PLAN_OK
+    cargo run -q -p kuttu-sandbox --bin kuttu-sandbox -- doctor | grep -q landlock_status
+    (cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe || true) | grep -qE "LANDLOCK_(ABI|UNAVAILABLE)"
+    (cargo run -q -p kuttu-sandbox --bin kuttu-landlock -- --probe --json || true) | grep -q '"seccomp"'
+    cargo run -q -p kuttu-update -- rauc-config | grep -q RAUC_CONFIG_OK
     bash -n os-build/scripts/make-live-usb.sh
     bash -n os-build/scripts/rauc-bundle.sh
     echo "S4 harness checks: PASS"
@@ -248,18 +248,18 @@ gate "S4 harness and contract checks" s4_harness || true
 # 7. Compositor smoke test — needs a Linux Wayland/EGL stack
 # ---------------------------------------------------------------------------
 compositor_smoke() {
-    cargo build -p aether-compositor
+    cargo build -p kuttu-compositor
     local runtime
     runtime="$(mktemp -d)"
-    XDG_RUNTIME_DIR="$runtime" ./target/debug/aether-compositor > "$LOG_DIR/comp.log" 2>&1 &
+    XDG_RUNTIME_DIR="$runtime" ./target/debug/kuttu-compositor > "$LOG_DIR/comp.log" 2>&1 &
     local comp_pid=$!
     local i
-    for i in $(seq 1 100); do grep -q AETHER_COMPOSITOR_SOCKET_READY "$LOG_DIR/comp.log" && break; sleep 0.2; done
-    grep -q AETHER_COMPOSITOR_SOCKET_READY "$LOG_DIR/comp.log" || { echo "FAIL: compositor did not start"; cat "$LOG_DIR/comp.log"; return 1; }
+    for i in $(seq 1 100); do grep -q KUTTU_COMPOSITOR_SOCKET_READY "$LOG_DIR/comp.log" && break; sleep 0.2; done
+    grep -q KUTTU_COMPOSITOR_SOCKET_READY "$LOG_DIR/comp.log" || { echo "FAIL: compositor did not start"; cat "$LOG_DIR/comp.log"; return 1; }
     ( cd spikes && cargo build --release -p spike-client )
     WAYLAND_DISPLAY=wayland-0 timeout 30 ./spikes/target/release/spike-client 2>&1 | tee "$LOG_DIR/client.log"
     grep -q CLIENT_WINDOW_MAPPED "$LOG_DIR/client.log" || { echo "FAIL: client did not map"; return 1; }
-    grep -q AETHER_COMPOSITOR_CLIENT_MAPPED "$LOG_DIR/comp.log" || { echo "FAIL: compositor did not detect mapped surface"; return 1; }
+    grep -q KUTTU_COMPOSITOR_CLIENT_MAPPED "$LOG_DIR/comp.log" || { echo "FAIL: compositor did not detect mapped surface"; return 1; }
     wait "$comp_pid" 2>/dev/null || true
     echo "Compositor smoke test: PASS"
 }

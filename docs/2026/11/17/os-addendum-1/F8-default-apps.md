@@ -9,7 +9,7 @@ Every common task works on the first boot without installing anything: writing p
 ## 2. Naming and Look Rules
 
 - Use functional names (for example, "Text", "Calculator", "Images"). Do not use Microsoft product names such as "Notepad", "Paint", or "Explorer".
-- The text app's working name is AetherPad (the OS is AetherOS); the generic label "Text" is used in the feature list until the code names are fixed (owner Q12).- Match functions and expected behavior from common Windows and macOS editors, but write the code, icons, and layouts from scratch.
+- The text app's working name is KuttuPad (the OS is Kuttu-OS); the generic label "Text" is used in the feature list until the code names are fixed (owner Q12).- Match functions and expected behavior from common Windows and macOS editors, but write the code, icons, and layouts from scratch.
 - Use the same glass, tokens, and motion as the shell (D1).
 - Each app is a single small binary plus its views. No embedded web engine (F6 LW-07).
 
@@ -19,7 +19,7 @@ Naming decision: owner question Q12.
 
 | ID | App | Functions | Priority | Phase |
 | --- | --- | --- | --- | --- |
-| DA-01 | AetherPad (text and code editor) | Open and save; UTF-8, UTF-16, and Windows-1252 encodings; CRLF and LF line endings; word wrap; find and replace; go to line; insert date and time; undo and redo; zoom; status bar with line and column; recent files; drag and drop; syntax colors for common languages (later) | MVP | P4-T10 |
+| DA-01 | KuttuPad (text and code editor) | Open and save; UTF-8, UTF-16, and Windows-1252 encodings; CRLF and LF line endings; word wrap; find and replace; go to line; insert date and time; undo and redo; zoom; status bar with line and column; recent files; drag and drop; syntax colors for common languages (later) | MVP | P4-T10 |
 | DA-02 | Calculator | Standard arithmetic; keyboard input; history of last 20 results; scientific mode (v1) | MVP | P4-T11 |
 | DA-03 | Images | JPEG, PNG, WebP, GIF, BMP, TIFF; zoom and pan; rotate and flip; crop; save as; slideshow (v1) | MVP | P4-T12 |
 | DA-04 | Documents (PDF and text viewer) | PDF view, search, page thumbnails, print (v1); annotations (Later) | MVP (view), v1 (print) | P4-T13 |
@@ -38,9 +38,9 @@ Naming decision: owner question Q12.
 
 Browser: included by default as a lightweight browser with high-quality media playback and streaming support (owner question Q16). The Software app (F9) still offers heavier recommended browsers.
 
-## 3.1 AetherPad plan (DA-01)
+## 3.1 KuttuPad plan (DA-01)
 
-- Working name: AetherPad (text app). Generic label "Text" remains in the feature list until code names are fixed.
+- Working name: KuttuPad (text app). Generic label "Text" remains in the feature list until code names are fixed.
 - Scope: plain text and code editor with the DA-01 functions. No embedded web engine (F6 LW-07). Shared Slint runtime.
 - Engine: Rust with a rope or gap buffer for large files; syntax highlighting as a later add-on.
 - Tasks: P4-T10 (core editor), P4-T10a (encoding and line-ending handling), P4-T10b (find/replace and go-to-line), P4-T10c (syntax colors, v1).
@@ -71,7 +71,7 @@ Do not ship these in the default image:
 The reference operating systems commonly ship these; decide scope before M3:
 
 - Mail (added above as v1).
-- Notes (added above as v1; may also be folded into AetherPad).
+- Notes (added above as v1; may also be folded into KuttuPad).
 - Maps (network-dependent; optional).
 - Accessibility depth (screen reader, keyboard navigation) (added above as v1).
 - Printer support and print dialogs.

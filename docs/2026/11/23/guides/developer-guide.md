@@ -1,4 +1,4 @@
-# AetherOS — Developer Guide (draft, 2026-11-23)
+# Kuttu-OS — Developer Guide (draft, 2026-11-23)
 
 ## 1. Repository map
 
@@ -12,7 +12,7 @@
 | `apps/taskmanager/` | Activity Manager core (P5-T07) |
 | `apps/pkg`, `apps/sandbox`, `apps/runner`, `apps/store` | App platform (P6) |
 | `apps/storage-analyzer/` | Pack G storage analyzer |
-| `config/` | Layered config, theme, keybindings, hooks, feature packs, `aetherctl` (P7) |
+| `config/` | Layered config, theme, keybindings, hooks, feature packs, `kuttuctl` (P7) |
 | `installer/` | Installer detection/planner/pre-checks/uninstall (P8) |
 | `os-build/` | Kernel fragment, Buildroot defconfig, CI scripts, budgets, metrics |
 
@@ -21,9 +21,9 @@
 ```bash
 cargo build --workspace
 cargo test --workspace
-cargo test -p aether-lifecycled -p aether-powerd -p aether-taskmanager
-cargo test -p aether-pkg -p aether-sandbox -p aether-runner -p aether-store
-cargo test -p aether-config -p aether-installer -p aether-storage-analyzer
+cargo test -p kuttu-lifecycled -p kuttu-powerd -p kuttu-taskmanager
+cargo test -p kuttu-pkg -p kuttu-sandbox -p kuttu-runner -p kuttu-store
+cargo test -p kuttu-config -p kuttu-installer -p kuttu-storage-analyzer
 ```
 
 Local Linux type-check (macOS host): `os-build/scripts/type-check.sh`.
@@ -46,7 +46,7 @@ code. If a gate cannot be measured on the current host, record "not measured".
 
 1. Add a `KeySpec` to `config/src/schema.rs` (key, file, TOML key, kind,
    default, description, range).
-2. `cargo test -p aether-config` — the schema tests check defaults, file
+2. `cargo test -p kuttu-config` — the schema tests check defaults, file
    mapping and settings-screen coverage.
 3. Consume it with `ConfigStore::get_*`; the settings UI maps one screen row to
    one key.
@@ -84,7 +84,7 @@ session's files without coordination.
 ## 9. Release checks
 
 - Checksums: `os-build/scripts/image-checksum.sh create|verify IMAGE`.
-- Firewall: `os-build/security/aether-firewall.nft` (`nft -c -f`).
-- Feature packs: `aetherctl features list` and idle-budget check.
+- Firewall: `os-build/security/kuttu-firewall.nft` (`nft -c -f`).
+- Feature packs: `kuttuctl features list` and idle-budget check.
 - Pending: live image (P8-T01), Secure Boot (P8-T05), fuzzing/security review
   (P9-T06), 30-day dogfood (P10-T04), public release (P10-T05).

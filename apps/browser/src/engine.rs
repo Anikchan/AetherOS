@@ -1,4 +1,4 @@
-//! Rendering engine adapter for the AetherOS browser (P4-T18 / T18a).
+//! Rendering engine adapter for the Kuttu-OS browser (P4-T18 / T18a).
 //!
 //! ## Engine decision (P4-T18)
 //!
@@ -17,7 +17,7 @@
 //! stays off unless the owner enables it.
 //!
 //! Two adapters exist now:
-//! * [`ExternalEngine`] launches a helper renderer process (`AETHER_BROWSER_ENGINE`
+//! * [`ExternalEngine`] launches a helper renderer process (`KUTTU_BROWSER_ENGINE`
 //!   or `xdg-open`), which is enough to hand a URL to a system browser while the
 //!   embedded surface is being built.
 //! * [`NullEngine`] records loads for tests and headless screenshots.
@@ -94,10 +94,10 @@ pub struct ExternalEngine {
 }
 
 impl ExternalEngine {
-    /// `AETHER_BROWSER_ENGINE` if set, otherwise `xdg-open` on Linux and `open`
+    /// `KUTTU_BROWSER_ENGINE` if set, otherwise `xdg-open` on Linux and `open`
     /// on macOS so the dev host works too.
     pub fn from_environment() -> ExternalEngine {
-        let program = std::env::var("AETHER_BROWSER_ENGINE").unwrap_or_else(|_| {
+        let program = std::env::var("KUTTU_BROWSER_ENGINE").unwrap_or_else(|_| {
             if cfg!(target_os = "macos") {
                 "open".to_string()
             } else {
@@ -175,7 +175,7 @@ mod tests {
 
     #[test]
     fn external_engine_reports_a_missing_program() {
-        let mut engine = ExternalEngine::with_program("aether-no-such-engine-binary");
+        let mut engine = ExternalEngine::with_program("kuttu-no-such-engine-binary");
         let error = engine.load("https://a.example/").unwrap_err();
         assert!(matches!(error, EngineError::Spawn(_)));
         assert!(matches!(

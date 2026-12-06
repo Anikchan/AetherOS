@@ -296,7 +296,7 @@ impl RecentFiles {
         }
     }
 
-    /// `$XDG_CONFIG_HOME/aether/documents/recent.txt` (or `~/.config/...`).
+    /// `$XDG_CONFIG_HOME/kuttu/documents/recent.txt` (or `~/.config/...`).
     pub fn at_config_dir() -> RecentFiles {
         let root = match std::env::var("XDG_CONFIG_HOME") {
             Ok(value) if !value.is_empty() => PathBuf::from(value),
@@ -306,7 +306,7 @@ impl RecentFiles {
             }
         };
         RecentFiles::new(
-            root.join("aether")
+            root.join("kuttu")
                 .join("documents")
                 .join("recent.txt"),
         )
@@ -394,7 +394,7 @@ mod tests {
 
     fn temp_recent(tag: &str) -> RecentFiles {
         let base = std::env::temp_dir().join(format!(
-            "aether-documents-{tag}-{}-{}",
+            "kuttu-documents-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

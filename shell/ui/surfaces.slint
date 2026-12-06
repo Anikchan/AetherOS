@@ -1,4 +1,4 @@
-// AetherOS desktop shell surfaces (P4, S3).
+// Kuttu-OS desktop shell surfaces (P4, S3).
 //
 // One file keeps the surface layout in a single reviewable place: the menu bar,
 // dock, launcher, control center, notification center, lock screen, overview,
@@ -11,8 +11,8 @@
 // bar, 64 px dock, 340 px control center, 360 px notifications, 640 px launcher).
 
 import {
-    Tokens, Icon, IconKind, GlassTier, GlassPanel, AetherButton, IconButton,
-    ToggleSwitch, AetherSlider, SegmentedControl, SearchField, ListRow, Badge,
+    Tokens, Icon, IconKind, GlassTier, GlassPanel, KuttuButton, IconButton,
+    ToggleSwitch, KuttuSlider, SegmentedControl, SearchField, ListRow, Badge,
     Pill, Divider, SectionLabel, MenuItem,
 } from "../../ui/design.slint";
 
@@ -206,7 +206,7 @@ export component WindowFrame inherits Rectangle {
 // ---------------------------------------------------------------- menu bar ---
 
 export component Menubar inherits Rectangle {
-    in property <string> app-name: "AetherOS";
+    in property <string> app-name: "Kuttu-OS";
     in property <[MenuGroup]> menus: [];
     in property <string> clock: "09:41";
     in property <bool> wifi: true;
@@ -264,7 +264,7 @@ export component Menubar inherits Rectangle {
             border-width: root.focus-visible && root.focus-index == 0 ? Tokens.focus-ring : 0px;
             border-color: Tokens.focus-ring-color;
             accessible-role: button;
-            accessible-label: "AetherOS menu";
+            accessible-label: "Kuttu-OS menu";
             logo-ta := TouchArea {
                 clicked => { root.logo-clicked(); }
             }
@@ -279,7 +279,7 @@ export component Menubar inherits Rectangle {
         }
 
         // The app name opens the same menu as the logo (2026-12-01 owner
-        // report: "Clicking on Aetheros name in menu bar does not provide the
+        // report: "Clicking on Kuttuos name in menu bar does not provide the
         // options like macos"). One code path: `logo-clicked`.
         Rectangle {
             width: app-name-text.preferred-width + 12px;
@@ -287,7 +287,7 @@ export component Menubar inherits Rectangle {
             border-radius: 5px;
             background: app-name-ta.has-hover ? Tokens.hover : transparent;
             accessible-role: button;
-            accessible-label: "AetherOS app name";
+            accessible-label: "Kuttu-OS app name";
             app-name-text := Text {
                 width: parent.width;
                 text: root.app-name;
@@ -430,7 +430,7 @@ export component Menubar inherits Rectangle {
 
 // ------------------------------------------------------- menu dropdown ---
 
-// The open menu. It lives in its own layer surface (`aether-shell-menu`): the
+// The open menu. It lives in its own layer surface (`kuttu-shell-menu`): the
 // menu bar surface is only 28 px tall, so a panel drawn inside it would be
 // clipped away, which is exactly what the owner saw on the device
 // (2026-12-01). The surface covers the strip below the bar; the panel sits
@@ -631,7 +631,7 @@ export component Launcher inherits Rectangle {
                     alignment: center;
                     spacing: Tokens.space(2);
                     Text {
-                        text: root.query == "" ? "Type to search AetherOS" : "No results for “" + root.query + "”";
+                        text: root.query == "" ? "Type to search Kuttu-OS" : "No results for “" + root.query + "”";
                         color: Tokens.text-muted;
                         font-size: Tokens.font-body;
                         horizontal-alignment: center;
@@ -888,11 +888,11 @@ component NetworkSection inherits Rectangle {
             HorizontalLayout {
                 spacing: 6px;
                 Rectangle { horizontal-stretch: 1; background: transparent; }
-                AetherButton {
+                KuttuButton {
                     text: "Cancel";
                     clicked => { root.chosen(""); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Connect";
                     icon: IconKind.check;
                     show-icon: true;
@@ -1010,7 +1010,7 @@ export component ControlCenter inherits Rectangle {
             width: 100%;
             spacing: Tokens.space(2);
             Icon { kind: IconKind.volume; size: 16px; tint: Tokens.text-muted; }
-            AetherSlider {
+            KuttuSlider {
                 horizontal-stretch: 1;
                 value: root.volume;
                 label: "Volume";
@@ -1022,7 +1022,7 @@ export component ControlCenter inherits Rectangle {
             width: 100%;
             spacing: Tokens.space(2);
             Icon { kind: IconKind.brightness; size: 16px; tint: root.brightness-available ? Tokens.text-muted : Tokens.text-faint; }
-            AetherSlider {
+            KuttuSlider {
                 horizontal-stretch: 1;
                 value: root.brightness;
                 label: "Brightness";
@@ -1063,8 +1063,8 @@ export component ControlCenter inherits Rectangle {
                 }
             }
 
-            // Effect tier (P4-T04 ↔ P3-T05): persisted through aether-config and
-            // published to the compositor as AETHER_COMPOSITOR_EFFECT_TIER.
+            // Effect tier (P4-T04 ↔ P3-T05): persisted through kuttu-config and
+            // published to the compositor as KUTTU_COMPOSITOR_EFFECT_TIER.
             HorizontalLayout {
                 width: 100%;
                 spacing: Tokens.space(2);
@@ -1114,13 +1114,13 @@ export component ControlCenter inherits Rectangle {
         HorizontalLayout {
             width: 100%;
             spacing: Tokens.space(2);
-            AetherButton {
+            KuttuButton {
                 text: "Settings"; icon: IconKind.gear; show-icon: true;
                 focus-ring: root.focus-visible && root.focus-index == 8;
                 clicked => { root.open-settings(); }
             }
             Rectangle { horizontal-stretch: 1; background: transparent; }
-            AetherButton {
+            KuttuButton {
                 text: "Lock"; icon: IconKind.lock; show-icon: true;
                 focus-ring: root.focus-visible && root.focus-index == 9;
                 clicked => { root.lock(); }
@@ -1159,7 +1159,7 @@ export component NotificationCenter inherits Rectangle {
         HorizontalLayout {
             Text { text: "Notifications"; color: Tokens.text; font-size: Tokens.font-title; font-weight: 700; }
             Rectangle { horizontal-stretch: 1; background: transparent; }
-            AetherButton {
+            KuttuButton {
                 text: "Clear all";
                 focus-ring: root.focus-visible && root.focus-index == 0;
                 clicked => { root.cleared-all(); }
@@ -1250,7 +1250,7 @@ export component NotificationCenter inherits Rectangle {
         Divider {}
         HorizontalLayout {
             alignment: center;
-            AetherButton {
+            KuttuButton {
                 text: "Focus settings";
                 focus-ring: root.focus-visible && root.focus-index == root.items.length + 1;
                 clicked => { root.open-settings(); }
@@ -1265,7 +1265,7 @@ export component NotificationCenter inherits Rectangle {
 export component LockScreen inherits Rectangle {
     in property <string> clock: "09:41";
     in property <string> date-label: "Monday, 23 November";
-    in property <string> user: "Aether";
+    in property <string> user: "Kuttu";
     in property <string> error: "";
     in property <bool> unlocking: false;
     in-out property <string> password: "";
@@ -1593,12 +1593,12 @@ export component SettingsApp inherits Rectangle {
                                     label: pack.name;
                                     toggled(value) => { root.feature-enabled(pack.id, value); }
                                 }
-                                if !pack.installed : AetherButton {
+                                if !pack.installed : KuttuButton {
                                     text: "Install";
                                     primary: true;
                                     clicked => { root.feature-install(pack.id); }
                                 }
-                                if pack.installed : AetherButton {
+                                if pack.installed : KuttuButton {
                                     text: "Remove";
                                     clicked => { root.feature-remove(pack.id); }
                                 }
@@ -1707,15 +1707,15 @@ export component NotRespondingDialog inherits Rectangle {
         HorizontalLayout {
             alignment: end;
             spacing: Tokens.space(2);
-            AetherButton { text: "Wait"; clicked => { root.wait(); } }
-            AetherButton { text: "Force Quit"; primary: true; clicked => { root.force-quit(); } }
+            KuttuButton { text: "Wait"; clicked => { root.wait(); } }
+            KuttuButton { text: "Force Quit"; primary: true; clicked => { root.force-quit(); } }
         }
     }
 }
 
 // Shell restart flow (G-NH2): after three failed starts (or three compositor
 // shell-watchdog timeouts) the shell runs the reduced session until the user
-// resets it. `aether-shell --start-begin` owns the counting.
+// resets it. `kuttu-shell --start-begin` owns the counting.
 export component SafeModeBanner inherits Rectangle {
     in property <string> message: "Safe mode";
 
@@ -1741,18 +1741,18 @@ export component SafeModeBanner inherits Rectangle {
             horizontal-stretch: 1;
             wrap: word-wrap;
         }
-        AetherButton { text: "Reset"; clicked => { root.reset(); } }
+        KuttuButton { text: "Reset"; clicked => { root.reset(); } }
     }
 }
 
 export component ShellRoot inherits Window {
-    title: "AetherOS";
+    title: "Kuttu-OS";
     // Transparent in layer-host mode so unpainted pixels stay clear and the
     // compositor shows the desktop through the gaps between panels.
     background: root.layer-host ? transparent : Tokens.background;
 
     // Shell state (pushed from Rust).
-    in-out property <string> active-app: "AetherOS";
+    in-out property <string> active-app: "Kuttu-OS";
     in-out property <string> clock: "09:41";
     in-out property <string> date-label: "Monday, 23 November";
     in-out property <[MenuGroup]> menus: [];
@@ -1790,7 +1790,7 @@ export component ShellRoot inherits Window {
     in-out property <int> workspace: 0;
     in-out property <GlassTier> tier: GlassTier.full;
     in-out property <bool> dock-auto-hide: false;
-    in-out property <string> desk-note: "Welcome to AetherOS";
+    in-out property <string> desk-note: "Welcome to Kuttu-OS";
     // Accessibility (F1 SHL-18, design D1 sections 8 and 9). The controller
     // clamps text-scale to 1.0–2.0; `tokens` below feeds every widget.
     in-out property <float> text-scale: 1.0;
@@ -1836,7 +1836,7 @@ export component ShellRoot inherits Window {
 
     callback launch-app(string);
     callback menu-chosen(int, int);
-    // The AetherOS logo: the start menu (the launcher), not a dropdown.
+    // The Kuttu-OS logo: the start menu (the launcher), not a dropdown.
     callback start-menu-requested();
     // A menu title (or -1 for "close") was clicked in the bar.
     callback menu-toggled(int);
@@ -1877,7 +1877,7 @@ export component ShellRoot inherits Window {
     // `ShellController::sync` (`ui.global::<Tokens>()`); every surface and
     // shared widget reads them.
 
-    // The desktop itself. A click on the wallpaper (the `aether-shell-background`
+    // The desktop itself. A click on the wallpaper (the `kuttu-shell-background`
     // layer surface on the device, the scrim-free area in the composed scene)
     // closes any open overlay, the start menu or a dropdown, exactly like Esc.
     // Declared first so every panel, the menu bar and the dock win the hit test.
@@ -1897,7 +1897,7 @@ export component ShellRoot inherits Window {
     if !root.layer-host : WindowFrame {
         x: 120px; y: 92px;
         width: 760px; height: 500px;
-        title: "Notes.md — AetherPad";
+        title: "Notes.md — KuttuPad";
         icon: IconKind.document;
         active: true;
         tier: root.tier;
@@ -1981,7 +1981,7 @@ export component ShellRoot inherits Window {
         focus-index: root.focus-surface == 0 ? root.focus-index : -1;
         focus-visible: root.focus-visible && root.focus-surface == 0;
         // One-way: the open menu is shell state (Rust), the bar only reports
-        // clicks. The AetherOS logo is the start menu, not a dropdown.
+        // clicks. The Kuttu-OS logo is the start menu, not a dropdown.
         open-menu: root.menu-open;
         logo-clicked => { root.start-menu-requested(); }
         menu-requested(idx) => { root.menu-toggled(idx); }
@@ -1990,7 +1990,7 @@ export component ShellRoot inherits Window {
     }
 
     // The dropdown is a surface of its own: it is drawn where the compositor
-    // places `aether-shell-menu` (left edge, under the 28 px bar) and the panel
+    // places `kuttu-shell-menu` (left edge, under the 28 px bar) and the panel
     // inside it follows the clicked title.
     if root.menu-open >= 0 && root.menu-open < root.menus.length : MenuSurface {
         x: 0;
@@ -2168,17 +2168,17 @@ export component ShellRoot inherits Window {
 // ------------------------------------------------------------------ login ---
 //
 // Standalone greetd greeter surface (P4-T06). It is not part of the composited
-// `ShellRoot`: the greeter runs before any session exists, so `aether-greeter`
+// `ShellRoot`: the greeter runs before any session exists, so `kuttu-greeter`
 // instantiates `GreeterRoot` on its own. Authentication and the session command
 // live in Rust (`shell/src/greetd.rs`, `shell/src/greeter.rs`).
 
 export component LoginScreen inherits Rectangle {
-    in-out property <string> username: "aether";
+    in-out property <string> username: "kuttu";
     in-out property <string> password: "";
     in property <string> message: "";
     in property <bool> busy: false;
     in property <bool> failed: false;
-    in property <string> host-label: "AetherOS";
+    in property <string> host-label: "Kuttu-OS";
     in property <string> hint: "Press Enter to sign in";
 
     callback submitted(string, string);
@@ -2296,7 +2296,7 @@ export component LoginScreen inherits Rectangle {
                 visible: root.message != "";
             }
 
-            AetherButton {
+            KuttuButton {
                 text: root.busy ? "Signing in…" : "Sign in";
                 primary: true;
                 enabled: !root.busy;
@@ -2315,17 +2315,17 @@ export component LoginScreen inherits Rectangle {
 }
 
 export component GreeterRoot inherits Window {
-    title: "AetherOS Login";
+    title: "Kuttu-OS Login";
     width: 1440px;
     height: 900px;
     background: Tokens.background;
 
-    in-out property <string> username: "aether";
+    in-out property <string> username: "kuttu";
     in-out property <string> password: "";
     in property <string> message: "";
     in property <bool> busy: false;
     in property <bool> failed: false;
-    in property <string> host-label: "AetherOS";
+    in property <string> host-label: "Kuttu-OS";
     in property <string> hint: "Press Enter to sign in";
 
     callback submitted(string, string);

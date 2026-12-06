@@ -10,7 +10,7 @@
 # the cycle baseline. MemAvailable is sampled before and after every cycle so
 # the gate report can prove the baseline return instead of assuming it.
 #
-# Reporting (P5-T08): every cycle keeps its own `aether-bench --json` file under
+# Reporting (P5-T08): every cycle keeps its own `kuttu-bench --json` file under
 # `$OUT_DIR/p5-t08-soak-cycles/`, the merged file is
 # `$OUT_DIR/p5-t08-soak.json`, and the samples TSV records the cycle exit code
 # so `gate-report.py` can fail G-PM5 when any cycle errored instead of only
@@ -49,7 +49,7 @@ mem_available_kb() {
   fi
 }
 
-echo "aether soak: apps=$APPS hours=$SOAK_HOURS cycles=$CYCLES cycle_seconds=$CYCLE_SECONDS"
+echo "kuttu soak: apps=$APPS hours=$SOAK_HOURS cycles=$CYCLES cycle_seconds=$CYCLE_SECONDS"
 : > "$SAMPLES"
 rm -f "$CYCLE_JSON_DIR"/cycle-*.json
 START=$(date +%s)
@@ -60,7 +60,7 @@ for ((cycle = 1; cycle <= CYCLES; cycle++)); do
   # A failing cycle must not abort the soak: the gate report records the
   # failure and returns a non-zero exit at the end.
   set +e
-  aether-bench \
+  kuttu-bench \
     --apps "$APPS" \
     --cycles 1 \
     --json "$cycle_json" \

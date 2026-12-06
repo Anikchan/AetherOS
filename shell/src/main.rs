@@ -1,4 +1,4 @@
-//! AetherOS desktop shell entry point (P4, S3).
+//! Kuttu-OS desktop shell entry point (P4, S3).
 //!
 //! Today the shell runs headlessly: it composes every surface, applies the
 //! presentation logic, can render each surface to a PNG, and can verify the
@@ -9,66 +9,66 @@
 //! the shell:
 //!
 //! ```text
-//! aether-shell --render docs/2026/11/23/results/screenshots
-//! aether-shell --status
-//! aether-shell --interactive --journal /var/log/aether-compositor.log
-//! aether-shell --host-check /var/log/aether-compositor.log
-//! aether-shell --effects-tier
-//! eval "$(aether-shell --effects-env)"
-//! aether-shell --effects-check /var/log/aether-compositor.log
-//! aether-shell --nohang-check /var/log/aether-compositor.log
-//! aether-shell --start-begin
+//! kuttu-shell --render docs/2026/11/23/results/screenshots
+//! kuttu-shell --status
+//! kuttu-shell --interactive --journal /var/log/kuttu-compositor.log
+//! kuttu-shell --host-check /var/log/kuttu-compositor.log
+//! kuttu-shell --effects-tier
+//! eval "$(kuttu-shell --effects-env)"
+//! kuttu-shell --effects-check /var/log/kuttu-compositor.log
+//! kuttu-shell --nohang-check /var/log/kuttu-compositor.log
+//! kuttu-shell --start-begin
 //! ```
 
 use std::path::PathBuf;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::effects::{self, EffectSettings};
-use aether_shell::nohang::{self, StartLedger};
-use aether_shell::render;
-use aether_shell::runtime::{FileJournal, HostConfig, ShellHost, DEFAULT_JOURNAL};
-use aether_shell::services::CommandServices;
-use aether_shell::{Overlay, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::effects::{self, EffectSettings};
+use kuttu_shell::nohang::{self, StartLedger};
+use kuttu_shell::render;
+use kuttu_shell::runtime::{FileJournal, HostConfig, ShellHost, DEFAULT_JOURNAL};
+use kuttu_shell::services::CommandServices;
+use kuttu_shell::{Overlay, ShellController, ShellRoot};
 
 fn usage() {
     println!(
-        "aether-shell — AetherOS desktop shell (P4)\n\
+        "kuttu-shell — Kuttu-OS desktop shell (P4)\n\
          \n\
          Usage:\n\
-         \x20 aether-shell --render <dir>          render every surface to PNG\n\
-         \x20 aether-shell --render-a11y <dir>     render the 150 %/200 % and focus-ring evidence\n\
-         \x20 aether-shell --status                print shell state as JSON-ish text\n\
-         \x20 aether-shell --interactive [--journal <log>] [--frames <n>] [--frames-out <dir>]\n\
+         \x20 kuttu-shell --render <dir>          render every surface to PNG\n\
+         \x20 kuttu-shell --render-a11y <dir>     render the 150 %/200 % and focus-ring evidence\n\
+         \x20 kuttu-shell --status                print shell state as JSON-ish text\n\
+         \x20 kuttu-shell --interactive [--journal <log>] [--frames <n>] [--frames-out <dir>]\n\
          \x20                            [--act wait|force-quit]\n\
          \x20                                    run the shell host (journal in, surfaces out)\n\
-         \x20 aether-shell --host-check <log|->    verify the layer-shell host contract\n\
-         \x20 aether-shell --host-plan             print the layer-surface request plan\n\
-         \x20 aether-shell --connect [--hold-ms <ms>] [--frames-out <dir>] [--act <panel>]\n\
+         \x20 kuttu-shell --host-check <log|->    verify the layer-shell host contract\n\
+         \x20 kuttu-shell --host-plan             print the layer-surface request plan\n\
+         \x20 kuttu-shell --connect [--hold-ms <ms>] [--frames-out <dir>] [--act <panel>]\n\
          \x20                            [--journal <compositor.log>]\n\
          \x20                                    paint the layer surfaces on $WAYLAND_DISPLAY\n\
          \x20                                    (reconnects with bounded backoff, keeps an\n\
          \x20                                    idle desktop committing for the watchdog;\n\
          \x20                                    --journal feeds the right-click markers)\n\
-         \x20 aether-shell --keymap <layout> [variant]\n\
+         \x20 kuttu-shell --keymap <layout> [variant]\n\
          \x20                                    run the shell with this XKB layout instead of\n\
-         \x20                                    AETHER_SHELL_KEYMAP / /etc/default/keyboard\n\
-         \x20 aether-shell --keymap-check         print the resolved layout and every owned key\n\
-         \x20 aether-shell --launch <id>          start a launcher app through the registry argv\n\
-         \x20 aether-shell --effects-tier          print the effective glass tier\n\
-         \x20 aether-shell --effects-env           print the compositor tier export\n\
-         \x20 aether-shell --effects-check <log|-> verify the compositor's effect/frame markers\n\
-         \x20 aether-shell --a11y-status           printing accessibility + keyboard plan\n\
-         \x20 aether-shell --a11y-env              print the app accessibility exports\n\
-         \x20 aether-shell --nohang-check <log|->  verify the no-hang markers and the G-NH2 bound\n\
-         \x20 aether-shell --start-begin [log]     count a start (safe mode after 3 failed)\n\
-         \x20 aether-shell --start-confirm         record that the session is ready\n\
-         \x20 aether-shell --safe-mode-reset       leave safe mode\n\
-         \x20 aether-shell --help                  this message"
+         \x20                                    KUTTU_SHELL_KEYMAP / /etc/default/keyboard\n\
+         \x20 kuttu-shell --keymap-check         print the resolved layout and every owned key\n\
+         \x20 kuttu-shell --launch <id>          start a launcher app through the registry argv\n\
+         \x20 kuttu-shell --effects-tier          print the effective glass tier\n\
+         \x20 kuttu-shell --effects-env           print the compositor tier export\n\
+         \x20 kuttu-shell --effects-check <log|-> verify the compositor's effect/frame markers\n\
+         \x20 kuttu-shell --a11y-status           printing accessibility + keyboard plan\n\
+         \x20 kuttu-shell --a11y-env              print the app accessibility exports\n\
+         \x20 kuttu-shell --nohang-check <log|->  verify the no-hang markers and the G-NH2 bound\n\
+         \x20 kuttu-shell --start-begin [log]     count a start (safe mode after 3 failed)\n\
+         \x20 kuttu-shell --start-confirm         record that the session is ready\n\
+         \x20 kuttu-shell --safe-mode-reset       leave safe mode\n\
+         \x20 kuttu-shell --help                  this message"
     );
 }
 
 /// How long `--connect` holds the surfaces when `--hold-ms` is not given: one
-/// day, the same value `aether-shell-host` passes.
+/// day, the same value `kuttu-shell-host` passes.
 const DEFAULT_HOLD_MS: u64 = 86_400_000;
 
 /// Print the host failure marker on a panic, so the journal / failsafe log
@@ -77,7 +77,7 @@ const DEFAULT_HOLD_MS: u64 = 86_400_000;
 fn install_host_error_hook() {
     let previous = std::panic::take_hook();
     std::panic::set_hook(Box::new(move |info| {
-        eprintln!("{}", aether_shell::supervise::panic_line(&info.to_string()));
+        eprintln!("{}", kuttu_shell::supervise::panic_line(&info.to_string()));
         previous(info);
     }));
 }
@@ -95,21 +95,21 @@ fn flag(args: &[String], name: &str) -> Option<String> {
 }
 
 /// The compositor journal the `--connect` host follows for right-click markers
-/// (`--journal`, then `AETHER_COMPOSITOR_LOG`, then the image's `LogsDirectory`
+/// (`--journal`, then `KUTTU_COMPOSITOR_LOG`, then the image's `LogsDirectory`
 /// path and the historical one).
 fn context_journal_path(args: &[String]) -> PathBuf {
     if let Some(path) = flag(args, "--journal") {
         return PathBuf::from(path);
     }
-    if let Some(path) = std::env::var_os("AETHER_COMPOSITOR_LOG") {
+    if let Some(path) = std::env::var_os("KUTTU_COMPOSITOR_LOG") {
         return PathBuf::from(path);
     }
-    for candidate in ["/var/log/aether/compositor.log", DEFAULT_JOURNAL] {
+    for candidate in ["/var/log/kuttu/compositor.log", DEFAULT_JOURNAL] {
         if PathBuf::from(candidate).exists() {
             return PathBuf::from(candidate);
         }
     }
-    PathBuf::from("/var/log/aether/compositor.log")
+    PathBuf::from("/var/log/kuttu/compositor.log")
 }
 
 /// Read a log path, or stdin for `-`.
@@ -126,7 +126,7 @@ fn read_source(source: &str) -> Result<String, Box<dyn std::error::Error>> {
 }
 
 /// Effective tier from the user's settings, for the session launcher:
-/// `AETHER_COMPOSITOR_EFFECT_TIER=$(aether-shell --effects-tier) aether-compositor`.
+/// `KUTTU_COMPOSITOR_EFFECT_TIER=$(kuttu-shell --effects-tier) kuttu-compositor`.
 fn effects_tier() -> EffectSettings {
     EffectSettings::load(&SettingsStore::at_default_location())
 }
@@ -153,7 +153,7 @@ fn apply_keymap_flag(args: &mut Vec<String>) {
         String::new()
     };
     args.drain(index..index + if has_variant { 3 } else { 2 });
-    aether_shell::keys::override_keymap(&layout, &variant);
+    kuttu_shell::keys::override_keymap(&layout, &variant);
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -168,9 +168,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("screenshots"));
             for (name, path) in render::render_all(&dir)? {
-                println!("AETHER_SHELL_RENDERED {name} -> {path}");
+                println!("KUTTU_SHELL_RENDERED {name} -> {path}");
             }
-            println!("AETHER_SHELL_RENDER_DONE");
+            println!("KUTTU_SHELL_RENDER_DONE");
         }
         Some("--render-a11y") => {
             // F1 SHL-18 evidence: 150 % text and the focus ring.
@@ -179,16 +179,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("screenshots"));
             for (name, path) in render::render_a11y(&dir)? {
-                println!("AETHER_SHELL_RENDERED {name} -> {path}");
+                println!("KUTTU_SHELL_RENDERED {name} -> {path}");
             }
-            println!("AETHER_SHELL_RENDER_A11Y_DONE");
+            println!("KUTTU_SHELL_RENDER_A11Y_DONE");
         }
         Some("--interactive") => {
             // G-NH2 / P4: the real shell host. The compositor journal is the
             // only input, so the same loop runs on the image and in the harness
             // (point it at a fixture journal with `--frames`).
             let journal_path = flag(&args, "--journal")
-                .or_else(|| std::env::var("AETHER_COMPOSITOR_LOG").ok())
+                .or_else(|| std::env::var("KUTTU_COMPOSITOR_LOG").ok())
                 .unwrap_or_else(|| DEFAULT_JOURNAL.to_string());
             let frames: u64 = flag(&args, "--frames")
                 .map(|value| value.parse())
@@ -203,9 +203,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let frames_out = flag(&args, "--frames-out").map(PathBuf::from);
             let act = match flag(&args, "--act").as_deref() {
                 None => None,
-                Some("wait") => Some(aether_shell::DialogAction::Wait),
+                Some("wait") => Some(kuttu_shell::DialogAction::Wait),
                 Some("force-quit") | Some("force_quit") => {
-                    Some(aether_shell::DialogAction::ForceQuit)
+                    Some(kuttu_shell::DialogAction::ForceQuit)
                 }
                 Some(other) => {
                     eprintln!("--act needs wait or force-quit, not {other}");
@@ -213,11 +213,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
 
-            // Resolve the keyboard layout now, so `AETHER_SHELL_KEYMAP` is the
+            // Resolve the keyboard layout now, so `KUTTU_SHELL_KEYMAP` is the
             // first marker in the journal rather than a side effect of the
             // first key press.
-            aether_shell::keys::init_keymap();
-            aether_ui::render::init()?;
+            kuttu_shell::keys::init_keymap();
+            kuttu_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
                 ui,
@@ -237,7 +237,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
             host.set_auto_action(act);
             println!(
-                "AETHER_SHELL_HOST_JOURNAL: path={journal_path} step_ms={step_ms} frames={}",
+                "KUTTU_SHELL_HOST_JOURNAL: path={journal_path} step_ms={step_ms} frames={}",
                 if frames == 0 {
                     "until-stopped".to_string()
                 } else {
@@ -255,7 +255,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 // The intents were published above; the service manager /
                 // compositor consumes them from the journal.
                 println!(
-                    "AETHER_SHELL_HOST_TERMINATIONS_PUBLISHED: count={}",
+                    "KUTTU_SHELL_HOST_TERMINATIONS_PUBLISHED: count={}",
                     terminations.len()
                 );
             }
@@ -271,14 +271,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // of repainting the whole desktop from a systemd restart; an idle
             // desktop keeps committing so the compositor's shell watchdog never
             // reports it as stalled; and a failure that cannot be retried
-            // leaves an `AETHER_SHELL_HOST_ERROR` marker before the non-zero
+            // leaves an `KUTTU_SHELL_HOST_ERROR` marker before the non-zero
             // exit.
-            use aether_shell::supervise::{self, HostLoss, Reconnect, ReconnectPolicy};
-            use aether_shell::wayland::LayerHost;
+            use kuttu_shell::supervise::{self, HostLoss, Reconnect, ReconnectPolicy};
+            use kuttu_shell::wayland::LayerHost;
 
             install_host_error_hook();
 
-            // The wrapper (`aether-shell-host`) passes 24 h; the same default
+            // The wrapper (`kuttu-shell-host`) passes 24 h; the same default
             // applies when the host is started by hand.
             let hold_ms: u64 = flag(&args, "--hold-ms")
                 .map(|value| value.parse())
@@ -305,14 +305,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 }
             };
             // Which layout the session is about to translate keys with, logged
-            // once before the first `AETHER_SHELL_KEY` can appear.
-            aether_shell::keys::init_keymap();
+            // once before the first `KUTTU_SHELL_KEY` can appear.
+            kuttu_shell::keys::init_keymap();
             // Right clicks on app windows never arrive on the shell's own
             // `wl_pointer` (the compositor forwards them to the app), so the
-            // compositor publishes `AETHER_COMPOSITOR_CONTEXT` in its journal
+            // compositor publishes `KUTTU_COMPOSITOR_CONTEXT` in its journal
             // and the host follows it, exactly like the interactive host.
             let context_journal = context_journal_path(&args);
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
                 ui,
@@ -391,33 +391,33 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some("--launch") => {
             // P4 launch path: a file manager, the session launcher or the
-            // acceptance harness starts an app with `aether-shell --launch
+            // acceptance harness starts an app with `kuttu-shell --launch
             // <id>`. The registry owns the argv, so the shell never guesses.
-            use aether_shell::Spawner;
+            use kuttu_shell::Spawner;
             let Some(id) = args.get(1) else {
-                eprintln!("--launch needs an app id (for example aether-files)");
+                eprintln!("--launch needs an app id (for example kuttu-files)");
                 std::process::exit(2);
             };
-            if aether_shell::desktop::SHELL_OWNED_IDS.contains(&id.as_str()) {
+            if kuttu_shell::desktop::SHELL_OWNED_IDS.contains(&id.as_str()) {
                 // Settings and friends are shell surfaces, not processes.
-                println!("AETHER_SHELL_LAUNCH: id={id} handled=shell");
+                println!("KUTTU_SHELL_LAUNCH: id={id} handled=shell");
                 return Ok(());
             }
-            let Some(argv) = aether_launcher_registry::launch_argv(id) else {
+            let Some(argv) = kuttu_launcher_registry::launch_argv(id) else {
                 eprintln!(
-                    "aether-shell: unknown app id '{id}'; it is not in the launcher registry \
+                    "kuttu-shell: unknown app id '{id}'; it is not in the launcher registry \
                      (see apps/launcher-registry)"
                 );
                 std::process::exit(2);
             };
-            match aether_shell::ProcessSpawner.spawn(&argv) {
+            match kuttu_shell::ProcessSpawner.spawn(&argv) {
                 Ok(()) => println!(
-                    "AETHER_SHELL_LAUNCH: id={id} source=registry exec={} argv={}",
+                    "KUTTU_SHELL_LAUNCH: id={id} source=registry exec={} argv={}",
                     argv[0],
                     argv[1..].join(" ")
                 ),
                 Err(error) => {
-                    eprintln!("aether-shell: {error}");
+                    eprintln!("kuttu-shell: {error}");
                     std::process::exit(1);
                 }
             }
@@ -430,14 +430,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 std::process::exit(2);
             };
             let text = read_source(source)?;
-            let report = aether_shell::BindingReport::scan(&text);
+            let report = kuttu_shell::BindingReport::scan(&text);
             print!("{}", report.summary());
             if !report.is_complete() {
                 std::process::exit(1);
             }
         }
         Some("--host-plan") => {
-            for request in aether_shell::layer_plan() {
+            for request in kuttu_shell::layer_plan() {
                 println!(
                     "LAYER_REQUEST name={} namespace={} layer={} anchors={} size={}x{} exclusive_zone={} keyboard={}",
                     request.name,
@@ -450,7 +450,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     request.keyboard_interactivity
                 );
             }
-            println!("AETHER_SHELL_LAYER_PLAN_OK");
+            println!("KUTTU_SHELL_LAYER_PLAN_OK");
         }
         Some("--effects-tier") => {
             println!("{}", effects_tier().effective().as_str());
@@ -521,7 +521,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let mut ledger = StartLedger::load(&path);
             ledger.confirm_start();
             ledger.save(&path)?;
-            println!("AETHER_SHELL_START_CONFIRMED: attempts={}", ledger.attempts);
+            println!("KUTTU_SHELL_START_CONFIRMED: attempts={}", ledger.attempts);
         }
         Some("--safe-mode-reset") => {
             let store = SettingsStore::at_default_location();
@@ -530,14 +530,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ledger.reset();
             ledger.save(&path)?;
             println!(
-                "AETHER_SHELL_SAFE_MODE_RESET: attempts={} safe_mode=false",
+                "KUTTU_SHELL_SAFE_MODE_RESET: attempts={} safe_mode=false",
                 ledger.attempts
             );
         }
         Some("--a11y-status") => {
             // F1 SHL-18: resolved accessibility switches, the focus indicator
             // contract and the keyboard plan for every shell surface.
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
                 ui,
@@ -548,7 +548,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         Some("--a11y-env") => {
             // Sourced by the session launcher so apps follow the shell.
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let controller = ShellController::new(
                 ui,
@@ -569,11 +569,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             // The acceptance harness's view of the keymap without a compositor:
             // the resolved layout marker plus one row per key the shell owns,
             // printed from the same table `dispatch` uses.
-            let keymap = aether_shell::keys::init_keymap();
+            let keymap = kuttu_shell::keys::init_keymap();
             print!("{}", keymap.rows());
         }
         Some("--status") => {
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = ShellRoot::new()?;
             let store = SettingsStore::at_default_location();
             let controller = ShellController::with_demo_content(
@@ -610,7 +610,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .unwrap_or_else(|| "idle".to_string());
             println!("nohang: {nohang}");
             println!("settings-root: {}", controller.store().root().display());
-            println!("AETHER_SHELL_STATUS_OK");
+            println!("KUTTU_SHELL_STATUS_OK");
         }
         Some("--help") | None => usage(),
         Some(other) => {

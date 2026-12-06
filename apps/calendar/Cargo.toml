@@ -1,12 +1,12 @@
 [package]
-name = "aether-calendar"
-description = "AetherOS Calendar default app (P4)."
+name = "kuttu-calendar"
+description = "Kuttu-OS Calendar default app (P4)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 
 [[bin]]
-name = "aether-calendar"
+name = "kuttu-calendar"
 path = "src/main.rs"
 
 [build-dependencies]
@@ -14,8 +14,8 @@ slint-build.workspace = true
 
 [dependencies]
 slint = { workspace = true, features = ["backend-winit", "backend-winit-wayland"] }
-aether-ui.workspace = true
-aether-launcher-registry = { path = "../launcher-registry" }
+kuttu-ui.workspace = true
+kuttu-launcher-registry = { path = "../launcher-registry" }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1"
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }

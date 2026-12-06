@@ -21,13 +21,13 @@ use std::path::PathBuf;
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 
-use aether_shell::config::SettingsStore;
-use aether_shell::host::plan;
-use aether_shell::model::Overlay;
-use aether_shell::paint::LayerPainter;
-use aether_shell::pointer::{PointerEvent, PointerKind, PointerRouter};
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::host::plan;
+use kuttu_shell::model::Overlay;
+use kuttu_shell::paint::LayerPainter;
+use kuttu_shell::pointer::{PointerEvent, PointerKind, PointerRouter};
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -61,7 +61,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-damage-{}-{}",
+        "kuttu-damage-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -103,7 +103,7 @@ fn damaged_area(painter: &LayerPainter) -> i64 {
 
 #[test]
 fn a_key_edit_and_a_tile_hover_damage_only_their_own_surface() {
-    aether_ui::render::init().expect("software renderer platform");
+    kuttu_ui::render::init().expect("software renderer platform");
     let root = temp_config_root();
     let ui = ShellRoot::new().expect("ShellRoot");
     let controller = ShellController::new(
@@ -142,7 +142,7 @@ fn a_key_edit_and_a_tile_hover_damage_only_their_own_surface() {
         );
     }
     let area = damaged_area(&painter);
-    println!("AETHER_SHELL_TEST_DAMAGE: launcher-typing px={area}");
+    println!("KUTTU_SHELL_TEST_DAMAGE: launcher-typing px={area}");
     assert!(
         area < 400_000,
         "a launcher edit is panel-sized, not the 2,073,600-px canvas (got {area})"
@@ -168,7 +168,7 @@ fn a_key_edit_and_a_tile_hover_damage_only_their_own_surface() {
     router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-control-center",
+            surface: "kuttu-shell-control-center",
             local,
             placement,
             kind: PointerKind::Enter,
@@ -177,7 +177,7 @@ fn a_key_edit_and_a_tile_hover_damage_only_their_own_surface() {
     router.route(
         controller.ui(),
         PointerEvent {
-            surface: "aether-shell-control-center",
+            surface: "kuttu-shell-control-center",
             local: (local.0 + 4.0, local.1 + 2.0),
             placement,
             kind: PointerKind::Motion,
@@ -189,7 +189,7 @@ fn a_key_edit_and_a_tile_hover_damage_only_their_own_surface() {
         "the hovered tile is inside the control centre"
     );
     let area = damaged_area(&painter);
-    println!("AETHER_SHELL_TEST_DAMAGE: control-center-hover px={area}");
+    println!("KUTTU_SHELL_TEST_DAMAGE: control-center-hover px={area}");
     assert_eq!(
         painter.dirty_rects().len(),
         1,

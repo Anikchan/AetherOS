@@ -1,15 +1,15 @@
 [package]
-name = "aether-taskmanager"
+name = "kuttu-taskmanager"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS Activity Manager: process/system metrics, sensors, efficiency mode, export (P5-T07, F13)"
+description = "Kuttu-OS Activity Manager: process/system metrics, sensors, efficiency mode, export (P5-T07, F13)"
 
 [dependencies]
-aether-lifecycled = { path = "../../lifecycled" }
-aether-powerd = { path = "../../powerd" }
-aether-ui.workspace = true
-aether-launcher-registry = { path = "../launcher-registry" }
+kuttu-lifecycled = { path = "../../lifecycled" }
+kuttu-powerd = { path = "../../powerd" }
+kuttu-ui.workspace = true
+kuttu-launcher-registry = { path = "../launcher-registry" }
 libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

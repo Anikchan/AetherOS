@@ -248,7 +248,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-checksum-{tag}-{}-{}",
+            "kuttu-checksum-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -329,18 +329,18 @@ mod tests {
     fn rendered_sums_parse_back() {
         let entries = vec![ChecksumEntry {
             digest: "BA7816BF8F01CFEA414140DE5DAE2223B00361A396177A9CB410FF61F20015AD".into(),
-            filename: "aetheros.img".into(),
+            filename: "kuttuos.img".into(),
         }];
         let text = render_sums(&entries).unwrap();
         assert_eq!(
             text,
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  aetheros.img\n"
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad  kuttuos.img\n"
         );
         assert_eq!(
             parse_sums(&text).unwrap(),
             vec![ChecksumEntry {
                 digest: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad".into(),
-                filename: "aetheros.img".into(),
+                filename: "kuttuos.img".into(),
             }]
         );
     }
@@ -348,15 +348,15 @@ mod tests {
     #[test]
     fn sidecar_path_appends_the_suffix() {
         assert_eq!(
-            sidecar_path(Path::new("/tmp/aetheros.img")),
-            PathBuf::from("/tmp/aetheros.img.sha256")
+            sidecar_path(Path::new("/tmp/kuttuos.img")),
+            PathBuf::from("/tmp/kuttuos.img.sha256")
         );
     }
 
     #[test]
     fn verification_passes_and_reports_the_source() {
         let dir = temp_dir("pass");
-        let image = dir.join("aetheros.img");
+        let image = dir.join("kuttuos.img");
         fs::write(&image, b"image bytes").unwrap();
         let digest = sha256_file(&image).unwrap();
         let sums = sidecar_path(&image);
@@ -364,7 +364,7 @@ mod tests {
             &sums,
             render_sums(&[ChecksumEntry {
                 digest: digest.clone(),
-                filename: "aetheros.img".into(),
+                filename: "kuttuos.img".into(),
             }])
             .unwrap(),
         )
@@ -379,13 +379,13 @@ mod tests {
     #[test]
     fn a_tampered_image_is_a_mismatch() {
         let dir = temp_dir("tamper");
-        let image = dir.join("aetheros.img");
+        let image = dir.join("kuttuos.img");
         fs::write(&image, b"image bytes").unwrap();
         let digest = sha256_file(&image).unwrap();
         fs::write(&image, b"image bytez").unwrap();
         let error = verify_sums_text(
             &image,
-            &format!("{digest}  aetheros.img\n"),
+            &format!("{digest}  kuttuos.img\n"),
             "fixture",
         )
         .unwrap_err();
@@ -396,7 +396,7 @@ mod tests {
     #[test]
     fn an_image_missing_from_the_sums_file_fails_closed() {
         let dir = temp_dir("missing");
-        let image = dir.join("aetheros.img");
+        let image = dir.join("kuttuos.img");
         fs::write(&image, b"image bytes").unwrap();
         let error = verify_sums_text(
             &image,
@@ -411,11 +411,11 @@ mod tests {
     #[test]
     fn an_empty_image_is_rejected() {
         let dir = temp_dir("empty");
-        let image = dir.join("aetheros.img");
+        let image = dir.join("kuttuos.img");
         fs::write(&image, b"").unwrap();
         let error = verify_sums_text(
             &image,
-            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  aetheros.img\n",
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  kuttuos.img\n",
             "fixture",
         )
         .unwrap_err();
@@ -426,16 +426,16 @@ mod tests {
     #[test]
     fn a_path_qualified_entry_matches_the_basename() {
         let dir = temp_dir("path");
-        let image = dir.join("aetheros.img");
+        let image = dir.join("kuttuos.img");
         fs::write(&image, b"image bytes").unwrap();
         let digest = sha256_file(&image).unwrap();
         let verification = verify_sums_text(
             &image,
-            &format!("{digest}  dist/aetheros.img\n"),
+            &format!("{digest}  dist/kuttuos.img\n"),
             "fixture",
         )
         .unwrap();
-        assert_eq!(verification.filename, "aetheros.img");
+        assert_eq!(verification.filename, "kuttuos.img");
         let _ = fs::remove_dir_all(dir);
     }
 }

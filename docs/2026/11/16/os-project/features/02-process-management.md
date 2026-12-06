@@ -1,6 +1,6 @@
 # F2 — Process Management (iOS-Style)
 
-Owner component: `aether-lifecycled`. Detailed design: D3.
+Owner component: `kuttu-lifecycled`. Detailed design: D3.
 
 ## 1. Goal
 
@@ -36,7 +36,7 @@ State rules are in D3 section 3.
 | PRM-09 | Per-app limits | v1 | User can set CPU weight and memory ceiling for an app. |
 | PRM-10 | Activity monitor (now Activity Manager, addendum 2 F13) | MVP (basic), v1 (full) | Lists apps, state, memory, CPU, and reason for any exception. Allows manual suspend, hibernate, and quit. |
 | PRM-11 | State restoration | v1 | Apps that support it restore their window and document state after termination. |
-| PRM-12 | Power-aware behavior | v1 | On battery, the grace period is shorter and hibernation starts sooner. Set by `aether-powerd` (F7 PWR-05, D5). |
+| PRM-12 | Power-aware behavior | v1 | On battery, the grace period is shorter and hibernation starts sooner. Set by `kuttu-powerd` (F7 PWR-05, D5). |
 | PRM-13 | Pinned apps | MVP | Apps the user pins are never terminated by the pressure killer (they can still be hibernated). |
 
 ## 4. Rules

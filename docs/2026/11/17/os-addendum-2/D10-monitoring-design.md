@@ -27,7 +27,7 @@ Contracts first (section 5), then sources, sampling, storage, and overhead rules
 | Disk (process) | `/proc/<pid>/io` | Low | Bytes read and written |
 | Disk health and SMART temperature | Kernel NVMe and SATA interfaces (hwmon) | Low | Read every 60 s |
 | Network (interfaces) | `/proc/net/dev` | Very low | Core |
-| Network (per app) | Kernel socket accounting through an eBPF program attached to app cgroups | Low to medium | Pack D only; the loader dumps its map to `/run/aether/pack-d/net-accounting` (see 5.2) |
+| Network (per app) | Kernel socket accounting through an eBPF program attached to app cgroups | Low to medium | Pack D only; the loader dumps its map to `/run/kuttu/pack-d/net-accounting` (see 5.2) |
 | GPU engine use (system) | Driver statistics: `gpu_busy_percent` (AMD); performance counters (Intel) | Low | Where available |
 | GPU per process | DRM usage fields in `/proc/<pid>/fdinfo/<fd>` (engine time and memory keys) | Low to medium | Pack D for detail; basic per-app value in core when cheap |
 | Temperatures | hwmon `temp*_input`; thermal zones in `/sys/class/thermal/` | Very low | Labels from hwmon `temp*_label` |
@@ -104,7 +104,7 @@ Notes:
 ### 5.1 Energy-impact column binding (P5-T15, 2026-11-26)
 
 `apps/taskmanager` is the single owner of the column contract; the Slint window
-reads it through `aether-taskmanager --energy-contract` instead of hard-coding
+reads it through `kuttu-taskmanager --energy-contract` instead of hard-coding
 labels or thresholds:
 
 | Field | Value |
@@ -131,15 +131,15 @@ The window binding lives in `apps/taskmanager/src/window.rs`
 - `apply_energy_impact_with` takes an explicit contract, so raising a threshold
   in the contract reclassifies rows in the daemon, the CLI, the export and the
   window together.
-- `aether-taskmanager --render DIR` draws the window headlessly
-  (`activity-manager.png`) through the shared `aether-ui` renderer. The binding
+- `kuttu-taskmanager --render DIR` draws the window headlessly
+  (`activity-manager.png`) through the shared `kuttu-ui` renderer. The binding
   is covered by `apps/taskmanager/tests/ui.rs`, which asserts that a changed
   contract changes the rendered header, labels and order.
 
 ### 5.2 Pack D column contracts (P7-PK-T01, TM-09/TM-12/TM-15; 2026-11-27)
 
 `apps/taskmanager/src/pack_d.rs` owns the Pack D data model and
-`aether-taskmanager --pack-d-contract` publishes it:
+`kuttu-taskmanager --pack-d-contract` publishes it:
 
 | Field | Value |
 | --- | --- |
@@ -148,7 +148,7 @@ The window binding lives in `apps/taskmanager/src/window.rs`
 | overhead target | ≤ 0.5% of one core (section 3) |
 | history | 8 days of hourly buckets (7-day App history window plus one hour) |
 | network source | kernel socket accounting attached to app cgroups |
-| network snapshot | `/run/aether/pack-d/net-accounting`, header `aether-net-accounting v1`, lines `<app> <rx_bytes> <tx_bytes>` |
+| network snapshot | `/run/kuttu/pack-d/net-accounting`, header `kuttu-net-accounting v1`, lines `<app> <rx_bytes> <tx_bytes>` |
 | network null label | `Not reported` |
 | GPU source | `drm-engine-*`, `drm-memory-*`, `drm-pdev` in `/proc/<pid>/fdinfo/<fd>` |
 | GPU engines | `render`, `compute`, `video`, `video-enhance`, `copy`, `gfx` |
@@ -156,13 +156,13 @@ The window binding lives in `apps/taskmanager/src/window.rs`
 
 Rules the implementation enforces:
 
-- **The recorders live in the daemons (2026-11-27).** `aether-powerd` samples
+- **The recorders live in the daemons (2026-11-27).** `kuttu-powerd` samples
   the accounting snapshot on every tick (`NetworkRecorder`, 15 s) and
-  `aether-lifecycled` samples DRM fdinfo every 30 s (`GpuRecorder`), so the
+  `kuttu-lifecycled` samples DRM fdinfo every 30 s (`GpuRecorder`), so the
   hourly buckets fill whether or not the Activity Manager is open. Each recorder
   writes its buckets next to the daemon state (`pack-d-network.json`,
   `pack-d-gpu.json`, 8-day retention) and reloads them on start;
-  `aether-taskmanager --pack-d-history <file>` reads the network file into the
+  `kuttu-taskmanager --pack-d-history <file>` reads the network file into the
   App history window. `apps/taskmanager/src/pack_d.rs` now re-exports the
   daemon contracts, owns only the CPU-time integrator and the row mapping, and
   publishes the `recorders` wiring in the Pack D contract.
@@ -176,12 +176,12 @@ Rules the implementation enforces:
 - **Windowed totals are hourly buckets.** `AppNetworkHistory::totals_for` and
   `AppCpuTime::total_seconds_for` sum buckets since a timestamp, pruned after
   eight days. CPU seconds are `cpu_percent / 100 × elapsed` for rows that carry
-  an `aether-app-*` scope; system processes are not Pack D data.
+  an `kuttu-app-*` scope; system processes are not Pack D data.
 - **GPU values are deltas too.** Engine busy share is
   `Δns / Δwall × 100` clamped to 0..100, and a process's row value is its
   highest engine share. Memory regions are merged across a process's DRM fds by
   maximum so the same client is not counted twice. Only processes whose
-  `/proc/<pid>/cgroup` names an `aether-app-*` scope are attributed; everything
+  `/proc/<pid>/cgroup` names an `kuttu-app-*` scope are attributed; everything
   else is system work and is skipped, not counted as zero.
 - **D10 section 7 holds.** No Pack D sampler runs when the pack is not
   installed; the window shows `Not reported` and the contract's
@@ -198,17 +198,17 @@ Impact, Share.
 
 The Services tab never runs `systemctl` directly. `ServiceActionContract`
 (`apps/taskmanager/src/service_actions.rs`, printed by
-`aether-taskmanager --service-actions`) defines:
+`kuttu-taskmanager --service-actions`) defines:
 
 | Field | Value |
 | --- | --- |
 | key / header | `service-action` / `Services` |
 | permission | `admin.authorize` |
-| polkit action | `org.aether.taskmanager.service-action` |
-| polkit policy | `/usr/share/polkit-1/actions/org.aether.taskmanager.service-action.policy` (source: `apps/taskmanager/polkit/`) |
+| polkit action | `org.kuttu.taskmanager.service-action` |
+| polkit policy | `/usr/share/polkit-1/actions/org.kuttu.taskmanager.service-action.policy` (source: `apps/taskmanager/polkit/`) |
 | actions | `start`, `stop`, `restart` with label, confirm label, tone and message |
 | cancel label | `Cancel` |
-| protected units | `aether-lifecycled.service` (stopping it suspends or kills every managed app) |
+| protected units | `kuttu-lifecycled.service` (stopping it suspends or kills every managed app) |
 | command | `systemctl <verb> <unit>` (what the prompt shows) |
 | D-Bus call | `busctl call org.freedesktop.systemd1 /org/freedesktop/systemd1 org.freedesktop.systemd1.Manager StartUnit|StopUnit|RestartUnit ss <unit> replace` |
 | remembered answers | none — every action prompts again |
@@ -223,16 +223,16 @@ once; `cancel()`, a second confirm or a stray button press returns
 
 Executor: `SystemdDbusExecutor` builds the `busctl` argument vector from the
 plan and has two forms — `dry_run()` records the vector, `system()` starts the
-process. Only `aether-taskmanager --service-action UNIT start|stop|restart
+process. Only `kuttu-taskmanager --service-action UNIT start|stop|restart
 --yes` uses `system()`; without `--yes` the CLI prints the plan and
 `SERVICE_ACTION_PLAN_OK`. The policy file is generated by
 `polkit_policy_xml(&contract)` and is compiled into the binary with
 `include_str!`, so a test fails if the shipped file and the contract drift
-apart (`aether-taskmanager --polkit-policy` prints it). Every default is
+apart (`kuttu-taskmanager --polkit-policy` prints it). Every default is
 `auth_admin` with no retention.
 
 Hardware-gated: the real invocation needs systemd, polkit and `busctl` on
-AetherOS; on this host the confirmed path reports
+Kuttu-OS; on this host the confirmed path reports
 `cannot run busctl: No such file or directory` and `SERVICE_ACTION_FAILED`. The
 app-level action is what the prompt names; systemd authorizes the D-Bus call
 itself with its `org.freedesktop.systemd1.manage-units` right, which the OS
@@ -285,8 +285,8 @@ Rollup: a background job runs once per hour, at low priority, and converts old m
 | Pack D snapshot parser | Unit | Strict header/counter/duplicate checks; missing snapshot is `NotInstalled`, never zero |
 | Pack D aggregation | Unit | First sample primes, deltas become rates, counter resets report nothing, hourly totals expire after 8 days |
 | GPU fdinfo | Unit | Intel (`render`/`video`/`copy`) and AMD (`gfx`/`compute`) keys parse; busy share is `Δns / Δwall`; rows without DRM fds stay unreported |
-| Pack D recorder loops | Unit | `aether-powerd` fills the network buckets on `tick` and persists them; `aether-lifecycled` fills the GPU buckets on `sample_pack_d` and persists them; a restarted recorder keeps its buckets and primes again |
-| Pack D GPU attribution | Unit | Processes with an `aether-app-*` cgroup are bucketed per app; a system process with a DRM fd is skipped, not counted |
+| Pack D recorder loops | Unit | `kuttu-powerd` fills the network buckets on `tick` and persists them; `kuttu-lifecycled` fills the GPU buckets on `sample_pack_d` and persists them; a restarted recorder keeps its buckets and primes again |
+| Pack D GPU attribution | Unit | Processes with an `kuttu-app-*` cgroup are bucketed per app; a system process with a DRM fd is skipped, not counted |
 | Pack D history file | Unit | `--pack-d-history` bucket file renders the App history network cell; an unknown version is refused |
 | Service plan and prompt | Unit | No plan runs without a confirm; cancel drops it; a confirmed plan reaches the executor once; protected units and non-`.service` names are refused |
 | Service executor | Unit | The confirmed plan becomes `busctl call … StartUnit/StopUnit/RestartUnit ss <unit> replace`; nothing is spawned before the confirm |

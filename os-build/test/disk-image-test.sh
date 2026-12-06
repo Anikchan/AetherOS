@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# disk-image-test.sh — boot a built AetherOS disk image in QEMU and check that
+# disk-image-test.sh — boot a built Kuttu-OS disk image in QEMU and check that
 # it reaches a login prompt (or a caller-supplied marker).
 #
 # Usage: disk-image-test.sh <image> <bios|uefi> [timeout-seconds] [marker]
 #
-# <image> is a raw disk image produced by the build (aetheros-efi.img or
-# aetheros-bios.img). The image is booted as a raw drive; firmware mode must
+# <image> is a raw disk image produced by the build (kuttuos-efi.img or
+# kuttuos-bios.img). The image is booted as a raw drive; firmware mode must
 # match the image's boot chain (uefi for ESP/UKI, bios for MBR/GRUB).
 #
 # Environment:

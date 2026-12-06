@@ -9,11 +9,11 @@ use std::path::PathBuf;
 
 use slint::ComponentHandle;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::keys::{self, KeyInput};
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::keys::{self, KeyInput};
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -47,7 +47,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-keymap-{}-{}",
+        "kuttu-shell-keymap-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

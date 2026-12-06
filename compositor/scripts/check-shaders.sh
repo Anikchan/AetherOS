@@ -37,7 +37,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
   tmp="$(mktemp -d)"
   trap 'rm -rf "$tmp"' EXIT
   cat > "$tmp/main.c" <<'EOF'
-/* Desktop-GLSL compile/link check for the AetherOS glass fragment shaders. */
+/* Desktop-GLSL compile/link check for the Kuttu-OS glass fragment shaders. */
 #include <OpenGL/gl.h>
 #include <OpenGL/OpenGL.h>
 #include <stdio.h>

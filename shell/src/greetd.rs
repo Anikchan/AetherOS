@@ -1,4 +1,4 @@
-//! greetd IPC client for the AetherOS greeter (P4-T06, SHL-AC-08).
+//! greetd IPC client for the Kuttu-OS greeter (P4-T06, SHL-AC-08).
 //!
 //! greetd runs as root and owns authentication (it calls PAM itself); the
 //! greeter only speaks the documented IPC protocol over a UNIX socket whose
@@ -282,13 +282,13 @@ mod tests {
         assert_eq!(json, r#"{"type":"post_auth_message_response","response":null}"#);
 
         let json = serde_json::to_string(&Request::StartSession {
-            cmd: vec!["aether-shell".into()],
+            cmd: vec!["kuttu-shell".into()],
             env: vec![],
         })
         .unwrap();
         assert_eq!(
             json,
-            r#"{"type":"start_session","cmd":["aether-shell"],"env":[]}"#
+            r#"{"type":"start_session","cmd":["kuttu-shell"],"env":[]}"#
         );
 
         let json = serde_json::to_string(&Request::CancelSession).unwrap();
@@ -377,7 +377,7 @@ mod tests {
 
         let response = connection
             .request(&Request::CreateSession {
-                username: "aether".into(),
+                username: "kuttu".into(),
             })
             .unwrap();
         assert!(matches!(
@@ -402,7 +402,7 @@ mod tests {
             sent,
             vec![
                 Request::CreateSession {
-                    username: "aether".into()
+                    username: "kuttu".into()
                 },
                 Request::PostAuthMessageResponse {
                     response: Some("hunter2".into())
@@ -413,7 +413,7 @@ mod tests {
 
     #[test]
     fn a_missing_socket_is_not_available_rather_than_a_panic() {
-        let missing = std::env::temp_dir().join("-aether-no-greetd-socket-");
+        let missing = std::env::temp_dir().join("-kuttu-no-greetd-socket-");
         let _ = std::fs::remove_file(&missing);
         #[cfg(unix)]
         {
@@ -431,7 +431,7 @@ mod tests {
         use std::os::unix::net::UnixListener;
 
         let path = std::env::temp_dir().join(format!(
-            "aether-greetd-{}-{}.sock",
+            "kuttu-greetd-{}-{}.sock",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -450,7 +450,7 @@ mod tests {
             assert_eq!(
                 request,
                 Request::CreateSession {
-                    username: "aether".into()
+                    username: "kuttu".into()
                 }
             );
             let mut writer = stream;
@@ -463,7 +463,7 @@ mod tests {
         assert_eq!(
             connection
                 .request(&Request::CreateSession {
-                    username: "aether".into()
+                    username: "kuttu".into()
                 })
                 .unwrap(),
             Response::Success

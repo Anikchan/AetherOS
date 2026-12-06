@@ -1,4 +1,4 @@
-//! AetherOS desktop shell (P4, S3).
+//! Kuttu-OS desktop shell (P4, S3).
 //!
 //! * `ui/surfaces.slint` — menu bar, dock, launcher, control centre,
 //!   notification centre, lock screen, overview, settings app, the greeter login
@@ -24,7 +24,7 @@
 //! * [`auth`] — lock-screen authenticators: PAM (Linux, feature `pam`) or the
 //!   local credential prototype (P4-T06).
 //! * [`greeter_app`] — `GreeterController` for the standalone login surface.
-//! * [`features`] — Settings → Features page over `aether-config`'s optional
+//! * [`features`] — Settings → Features page over `kuttu-config`'s optional
 //!   feature manager (P7-T07).
 //! * [`host`] — layer-shell host contract: request plan, size negotiation and
 //!   the `--host-check` verification of the compositor's markers (P3-T02).

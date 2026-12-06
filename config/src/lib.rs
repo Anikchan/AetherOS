@@ -1,8 +1,8 @@
-//! AetherOS layered configuration, theme tokens, keybindings, Lua hooks and
+//! Kuttu-OS layered configuration, theme tokens, keybindings, Lua hooks and
 //! optional feature packs (P7-T01..T07, F4/F15).
 //!
 //! Files first: every setting is a TOML key registered in [`schema::SCHEMA`],
-//! layered defaults → `/etc/aether` → `~/.config/aether`. Validation rejects
+//! layered defaults → `/etc/kuttu` → `~/.config/kuttu`. Validation rejects
 //! invalid values and keeps the last valid configuration active.
 
 pub mod error;

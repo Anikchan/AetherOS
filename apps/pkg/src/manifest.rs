@@ -1,6 +1,6 @@
 //! Package manifest and bundle format (P6-T01, D8 section 2).
 //!
-//! A native bundle is a directory containing `aether-manifest.toml` plus its
+//! A native bundle is a directory containing `kuttu-manifest.toml` plus its
 //! files. The manifest is the contract: identity, kind, permissions, entry
 //! point, per-file SHA-256 checksums and the optional signature.
 
@@ -12,9 +12,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use thiserror::Error;
 
-pub use aether_lifecycled::identity::{AppId, IdentityError};
+pub use kuttu_lifecycled::identity::{AppId, IdentityError};
 
-pub const MANIFEST_NAME: &str = "aether-manifest.toml";
+pub const MANIFEST_NAME: &str = "kuttu-manifest.toml";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -331,7 +331,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-pkg-manifest-{tag}-{}-{}-{}",
+            "kuttu-pkg-manifest-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

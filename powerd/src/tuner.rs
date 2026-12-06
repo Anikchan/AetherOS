@@ -33,7 +33,7 @@ impl TunerRule {
     }
 }
 
-/// The standard safe list (paths exist on a typical AetherOS laptop).
+/// The standard safe list (paths exist on a typical Kuttu-OS laptop).
 pub fn default_rules() -> Vec<TunerRule> {
     vec![
         TunerRule::new(
@@ -292,7 +292,7 @@ impl Tuner {
         }
     }
 
-    /// Load exclusions from a TOML file (`~/.config/aether/power/exclusions.toml`).
+    /// Load exclusions from a TOML file (`~/.config/kuttu/power/exclusions.toml`).
     pub fn load_exclusions(path: &Path) -> io::Result<Vec<String>> {
         let text = fs::read_to_string(path)?;
         let parsed: ExclusionsFile = toml::from_str(&text)
@@ -495,7 +495,7 @@ mod tests {
         let mut tuner = Tuner::new(backend, vec![rules()[0].clone()], Vec::new());
         tuner.set_enabled(true);
         tuner.on_device_error("pcie", Instant::now());
-        let dir = std::env::temp_dir().join(format!("aether-tuner-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-tuner-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("exclusions.toml");
         tuner.save_exclusions(&path).unwrap();

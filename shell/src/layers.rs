@@ -8,7 +8,7 @@
 //! that creates them and the Slint render sizes cannot drift apart.
 //!
 //! [`crate::host`] turns these descriptors into the exact protocol requests and
-//! verifies the compositor's configure markers (`aether-shell --host-check`);
+//! verifies the compositor's configure markers (`kuttu-shell --host-check`);
 //! this module stays data-only so both sides read the same table.
 //!
 //! The host itself (a Wayland client over the software renderer, proven by
@@ -119,7 +119,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         // `keyboard: None` means it never takes input.
         LayerSurfaceSpec {
             name: "background",
-            namespace: "aether-shell-background",
+            namespace: "kuttu-shell-background",
             layer: Layer::Background,
             anchor_top: true,
             anchor_bottom: true,
@@ -134,7 +134,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "menubar",
-            namespace: "aether-shell-menubar",
+            namespace: "kuttu-shell-menubar",
             layer: Layer::Top,
             anchor_top: true,
             anchor_bottom: false,
@@ -154,7 +154,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         // menus highlighted but opened nothing).
         LayerSurfaceSpec {
             name: "menu",
-            namespace: "aether-shell-menu",
+            namespace: "kuttu-shell-menu",
             layer: Layer::Top,
             anchor_top: true,
             anchor_bottom: false,
@@ -174,7 +174,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "dock",
-            namespace: "aether-shell-dock",
+            namespace: "kuttu-shell-dock",
             layer: Layer::Top,
             anchor_top: false,
             anchor_bottom: true,
@@ -189,7 +189,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "launcher",
-            namespace: "aether-shell-launcher",
+            namespace: "kuttu-shell-launcher",
             layer: Layer::Overlay,
             anchor_top: false,
             anchor_bottom: false,
@@ -205,7 +205,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "notifications",
-            namespace: "aether-shell-notifications",
+            namespace: "kuttu-shell-notifications",
             layer: Layer::Top,
             anchor_top: true,
             // A 0 size along an axis is only legal when the surface is anchored
@@ -224,7 +224,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "control-center",
-            namespace: "aether-shell-control-center",
+            namespace: "kuttu-shell-control-center",
             layer: Layer::Top,
             anchor_top: true,
             anchor_bottom: true,
@@ -244,7 +244,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         // journal only has the six chrome surfaces.
         LayerSurfaceSpec {
             name: "settings",
-            namespace: "aether-shell-settings",
+            namespace: "kuttu-shell-settings",
             layer: Layer::Overlay,
             anchor_top: true,
             anchor_bottom: true,
@@ -259,7 +259,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "overview",
-            namespace: "aether-shell-overview",
+            namespace: "kuttu-shell-overview",
             layer: Layer::Overlay,
             anchor_top: true,
             anchor_bottom: true,
@@ -274,7 +274,7 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
         },
         LayerSurfaceSpec {
             name: "lock",
-            namespace: "aether-shell-lock",
+            namespace: "kuttu-shell-lock",
             layer: Layer::Overlay,
             anchor_top: true,
             anchor_bottom: true,
@@ -293,16 +293,16 @@ pub fn specs_at(text_scale: f32) -> Vec<LayerSurfaceSpec> {
 /// The shell surfaces the acceptance harness must see bound and configured.
 pub fn required_namespaces() -> &'static [&'static str] {
     &[
-        "aether-shell-background",
-        "aether-shell-menubar",
-        "aether-shell-menu",
-        "aether-shell-dock",
-        "aether-shell-launcher",
-        "aether-shell-notifications",
-        "aether-shell-control-center",
-        "aether-shell-settings",
-        "aether-shell-overview",
-        "aether-shell-lock",
+        "kuttu-shell-background",
+        "kuttu-shell-menubar",
+        "kuttu-shell-menu",
+        "kuttu-shell-dock",
+        "kuttu-shell-launcher",
+        "kuttu-shell-notifications",
+        "kuttu-shell-control-center",
+        "kuttu-shell-settings",
+        "kuttu-shell-overview",
+        "kuttu-shell-lock",
     ]
 }
 
@@ -326,7 +326,7 @@ mod tests {
     fn the_background_covers_the_output_on_the_background_layer() {
         let specs = specs();
         let background = specs.iter().find(|spec| spec.name == "background").unwrap();
-        assert_eq!(background.namespace, "aether-shell-background");
+        assert_eq!(background.namespace, "kuttu-shell-background");
         assert_eq!(background.layer, Layer::Background);
         assert!(
             background.anchor_top
@@ -351,16 +351,16 @@ mod tests {
             "the background is created first so it sits under the chrome"
         );
         // It is part of the surface contract the harness checks.
-        assert!(required_namespaces().contains(&"aether-shell-background"));
+        assert!(required_namespaces().contains(&"kuttu-shell-background"));
     }
 
     #[test]
     fn the_full_screen_overlays_cover_the_output_and_are_lazy() {
         let specs = specs();
         for (name, namespace) in [
-            ("settings", "aether-shell-settings"),
-            ("overview", "aether-shell-overview"),
-            ("lock", "aether-shell-lock"),
+            ("settings", "kuttu-shell-settings"),
+            ("overview", "kuttu-shell-overview"),
+            ("lock", "kuttu-shell-lock"),
         ] {
             let spec = specs.iter().find(|spec| spec.name == name).unwrap();
             assert_eq!(spec.namespace, namespace);
@@ -431,7 +431,7 @@ mod tests {
     fn the_menu_dropdown_has_its_own_surface_below_the_bar() {
         let specs = specs();
         let menu = specs.iter().find(|spec| spec.name == "menu").unwrap();
-        assert_eq!(menu.namespace, "aether-shell-menu");
+        assert_eq!(menu.namespace, "kuttu-shell-menu");
         assert_eq!(menu.layer, Layer::Top, "above the chrome, below full overlays");
         assert!(
             menu.anchor_top && menu.anchor_left && !menu.anchor_right,

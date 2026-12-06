@@ -1,4 +1,4 @@
-# os-build/buildroot — Buildroot tree and AetherOS defconfig (P1-T01)
+# os-build/buildroot — Buildroot tree and Kuttu-OS defconfig (P1-T01)
 
 Buildroot cannot run on macOS. Two supported ways to build:
 
@@ -9,11 +9,11 @@ Clone Buildroot (pinned release) into a subdirectory of this folder, then:
 ```
 git clone --depth 1 --branch 2025.11 https://gitlab.com/buildroot.org/buildroot.git buildroot
 cd buildroot
-make BR2_DEFCONFIG=../aetheros_defconfig defconfig
+make BR2_DEFCONFIG=../kuttuos_defconfig defconfig
 make -j"$(nproc)"
 ```
 
-The kernel fragment `../../kernel/aether.fragment` is merged automatically
+The kernel fragment `../../kernel/kuttu.fragment` is merged automatically
 (path recorded in the defconfig; same layout as the CI job).
 
 ## 2. GitHub Actions (Linux runners)

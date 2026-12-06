@@ -1,15 +1,15 @@
-//! `aether-freezer` CLI and daemon.
+//! `kuttu-freezer` CLI and daemon.
 //!
 //! ```text
-//! aether-freezer daemon                     run the policy loop (systemd unit)
-//! aether-freezer adopt <id> <pid>           shell: this child is app <id>
-//! aether-freezer active <id>                shell: the user returned to <id>
-//! aether-freezer status [--json]            Activity Manager view
-//! aether-freezer freeze <id> | thaw <id>    manual control
+//! kuttu-freezer daemon                     run the policy loop (systemd unit)
+//! kuttu-freezer adopt <id> <pid>           shell: this child is app <id>
+//! kuttu-freezer active <id>                shell: the user returned to <id>
+//! kuttu-freezer status [--json]            Activity Manager view
+//! kuttu-freezer freeze <id> | thaw <id>    manual control
 //! ```
 //!
 //! The shell and the CLI speak a newline protocol over a Unix socket
-//! (`AETHER_FREEZER_SOCKET`, default `/run/aether-freezer/freezer.sock`), so
+//! (`KUTTU_FREEZER_SOCKET`, default `/run/kuttu-freezer/freezer.sock`), so
 //! the shell never duplicates cgroup logic. The daemon is the only writer; the
 //! CLI falls back to reading the cgroup tree directly when the daemon is down,
 //! which keeps `status` useful on a broken boot.
@@ -20,7 +20,7 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use aether_freezer::{
+use kuttu_freezer::{
     error_marker, is_protected, is_valid_id, marker_clears_app_focus, render_json, render_text,
     scan_root, set_frozen, Config, Freezer, Reason, DEFAULT_IDLE_SECS, DEFAULT_JOURNAL,
     DEFAULT_ROOT, DEFAULT_SOCKET, LOG_PREFIX,
@@ -123,7 +123,7 @@ fn main() {
     match run(&args) {
         Ok(code) => std::process::exit(code),
         Err(error) => {
-            eprintln!("aether-freezer: {error}");
+            eprintln!("kuttu-freezer: {error}");
             std::process::exit(1);
         }
     }
@@ -185,7 +185,7 @@ fn status(config: &Config, json: bool) -> Result<i32, String> {
                 print!("{}", render_text(&apps, config, None));
             }
             eprintln!(
-                "aether-freezer: daemon not running; state read from {}",
+                "kuttu-freezer: daemon not running; state read from {}",
                 config.root.display()
             );
             Ok(0)
@@ -211,7 +211,7 @@ fn manual(config: &Config, id: Option<&String>, freeze: bool) -> Result<i32, Str
             // refuse a focused app here (the daemon does).
             let line = set_frozen(&config.root, id, freeze).map_err(|error| error.to_string())?;
             eprintln!(
-                "aether-freezer: daemon not running; wrote {} directly (focus protection is daemon-only)",
+                "kuttu-freezer: daemon not running; wrote {} directly (focus protection is daemon-only)",
                 config.root.join(id).display()
             );
             println!("{line}");
@@ -222,22 +222,22 @@ fn manual(config: &Config, id: Option<&String>, freeze: bool) -> Result<i32, Str
 
 fn print_help() {
     println!(
-        "aether-freezer — iOS-style app freezing on cgroup v2\n\
+        "kuttu-freezer — iOS-style app freezing on cgroup v2\n\
          \n\
          usage:\n\
-         \x20 aether-freezer daemon             run the idle-freeze policy (aether-freezer.service)\n\
-         \x20 aether-freezer adopt <id> <pid>   place a shell-spawned child in its cgroup\n\
-         \x20 aether-freezer active <id>        the user returned to <id> (thaw + focus)\n\
-         \x20 aether-freezer status [--json]    Activity Manager view\n\
-         \x20 aether-freezer freeze <id>        freeze now (refused for the focused app)\n\
-         \x20 aether-freezer thaw <id>          thaw now\n\
+         \x20 kuttu-freezer daemon             run the idle-freeze policy (kuttu-freezer.service)\n\
+         \x20 kuttu-freezer adopt <id> <pid>   place a shell-spawned child in its cgroup\n\
+         \x20 kuttu-freezer active <id>        the user returned to <id> (thaw + focus)\n\
+         \x20 kuttu-freezer status [--json]    Activity Manager view\n\
+         \x20 kuttu-freezer freeze <id>        freeze now (refused for the focused app)\n\
+         \x20 kuttu-freezer thaw <id>          thaw now\n\
          \n\
-         env: AETHER_FREEZER_CGROUP_ROOT (default {DEFAULT_ROOT})\n\
-         \x20    AETHER_FREEZER_IDLE_SECS (default {DEFAULT_IDLE_SECS})\n\
-         \x20    AETHER_FREEZER_SOCKET (default {DEFAULT_SOCKET})\n\
-         \x20    AETHER_FREEZER_JOURNAL (default {DEFAULT_JOURNAL})\n\
-         \x20    AETHER_FREEZER_TICK_MS\n\
-         \x20    AETHER_FREEZER_DISABLE=1 (shell opt-out: never adopt)\n\
+         env: KUTTU_FREEZER_CGROUP_ROOT (default {DEFAULT_ROOT})\n\
+         \x20    KUTTU_FREEZER_IDLE_SECS (default {DEFAULT_IDLE_SECS})\n\
+         \x20    KUTTU_FREEZER_SOCKET (default {DEFAULT_SOCKET})\n\
+         \x20    KUTTU_FREEZER_JOURNAL (default {DEFAULT_JOURNAL})\n\
+         \x20    KUTTU_FREEZER_TICK_MS\n\
+         \x20    KUTTU_FREEZER_DISABLE=1 (shell opt-out: never adopt)\n\
          \n\
          markers: {LOG_PREFIX}: app=<id> pid=<n> state=frozen|thawed reason=idle|focus|manual"
     );
@@ -258,14 +258,14 @@ fn run_daemon(config: &Config) -> Result<(), String> {
 
     match std::fs::create_dir_all(&config.root) {
         Ok(()) => println!(
-            "AETHER_FREEZER_DAEMON: ready root={} idle_secs={} socket={} journal={}",
+            "KUTTU_FREEZER_DAEMON: ready root={} idle_secs={} socket={} journal={}",
             config.root.display(),
             config.idle_secs,
             config.socket.display(),
             config.journal.display()
         ),
         Err(error) => println!(
-            "AETHER_FREEZER_DAEMON: warning root-unwritable root={} error={}",
+            "KUTTU_FREEZER_DAEMON: warning root-unwritable root={} error={}",
             config.root.display(),
             error
         ),
@@ -286,7 +286,7 @@ fn run_daemon(config: &Config) -> Result<(), String> {
                 }
                 Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
                 Err(error) => {
-                    println!("AETHER_FREEZER_DAEMON: warning accept-failed error={error}");
+                    println!("KUTTU_FREEZER_DAEMON: warning accept-failed error={error}");
                     break;
                 }
             }
@@ -295,14 +295,14 @@ fn run_daemon(config: &Config) -> Result<(), String> {
         // keyboard means no app window is on screen any more.
         for line in tail.poll() {
             if marker_clears_app_focus(&line) && freezer.clear_focus() {
-                println!("AETHER_FREEZER_FOCUS: state=none source=compositor");
+                println!("KUTTU_FREEZER_FOCUS: state=none source=compositor");
             }
         }
         for line in freezer.tick(now) {
             println!("{line}");
         }
         if shutdown {
-            println!("AETHER_FREEZER_DAEMON: stopped");
+            println!("KUTTU_FREEZER_DAEMON: stopped");
             return Ok(());
         }
         std::thread::sleep(config.tick);
@@ -403,14 +403,14 @@ mod tests {
 
     fn temp_config(tag: &str) -> Config {
         let root =
-            std::env::temp_dir().join(format!("aether-freezer-cli-{tag}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("kuttu-freezer-cli-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         Config {
             root,
             idle_secs: 120,
-            socket: PathBuf::from("/nonexistent/aether-freezer.sock"),
-            journal: PathBuf::from("/nonexistent/aether-compositor.log"),
+            socket: PathBuf::from("/nonexistent/kuttu-freezer.sock"),
+            journal: PathBuf::from("/nonexistent/kuttu-compositor.log"),
             tick: Duration::from_millis(10),
         }
     }
@@ -418,15 +418,15 @@ mod tests {
     #[test]
     fn protocol_lines_parse_or_fail_loudly() {
         assert_eq!(
-            parse_command("adopt aether-files 123").unwrap(),
+            parse_command("adopt kuttu-files 123").unwrap(),
             Command::Adopt {
-                id: "aether-files".to_string(),
+                id: "kuttu-files".to_string(),
                 pid: 123
             }
         );
         assert_eq!(
-            parse_command("active aether-text").unwrap(),
-            Command::Active("aether-text".to_string())
+            parse_command("active kuttu-text").unwrap(),
+            Command::Active("kuttu-text".to_string())
         );
         assert_eq!(
             parse_command("status --json").unwrap(),
@@ -438,13 +438,13 @@ mod tests {
         );
         assert_eq!(parse_command("ping").unwrap(), Command::Ping);
         assert_eq!(parse_command("shutdown").unwrap(), Command::Shutdown);
-        assert!(parse_command("adopt aether-files").is_err());
-        assert!(parse_command("adopt aether-files abc").is_err());
+        assert!(parse_command("adopt kuttu-files").is_err());
+        assert!(parse_command("adopt kuttu-files abc").is_err());
         assert!(parse_command("freeze").is_err());
         assert!(parse_command("reboot now").is_err());
         assert!(parse_command("").is_err());
-        assert!(request_is_sane("freeze aether-files"));
-        assert!(!request_is_sane("freeze aether-files\nshutdown"));
+        assert!(request_is_sane("freeze kuttu-files"));
+        assert!(!request_is_sane("freeze kuttu-files\nshutdown"));
     }
 
     #[test]
@@ -453,7 +453,7 @@ mod tests {
         let mut freezer = Freezer::new(config.clone());
         let (reply, stop) = execute(
             Command::Adopt {
-                id: "aether-files".to_string(),
+                id: "kuttu-files".to_string(),
                 pid: 77,
             },
             &mut freezer,
@@ -462,22 +462,22 @@ mod tests {
         assert!(!stop);
         assert_eq!(
             reply,
-            "AETHER_FREEZER: app=aether-files pid=77 state=adopted reason=spawn"
+            "KUTTU_FREEZER: app=kuttu-files pid=77 state=adopted reason=spawn"
         );
         // Launching is also the focus signal.
-        execute(Command::Active("aether-files".to_string()), &mut freezer, 0);
+        execute(Command::Active("kuttu-files".to_string()), &mut freezer, 0);
         // Freezing the focused app is refused.
-        let (reply, _) = execute(Command::Freeze("aether-files".to_string()), &mut freezer, 0);
+        let (reply, _) = execute(Command::Freeze("kuttu-files".to_string()), &mut freezer, 0);
         assert!(reply.starts_with("error:"), "{reply}");
         assert!(reply.contains("focus"));
         // Moving focus away lets the idle policy freeze it, then status sees it.
-        execute(Command::Active("aether-text".to_string()), &mut freezer, 0);
+        execute(Command::Active("kuttu-text".to_string()), &mut freezer, 0);
         freezer.tick(200);
         let (reply, _) = execute(Command::Status { json: true }, &mut freezer, 200);
         let parsed: serde_json::Value = serde_json::from_str(&reply).unwrap();
-        assert_eq!(parsed["apps"][0]["id"], "aether-files");
+        assert_eq!(parsed["apps"][0]["id"], "kuttu-files");
         assert_eq!(parsed["apps"][0]["state"], "frozen");
-        let (reply, _) = execute(Command::Thaw("aether-files".to_string()), &mut freezer, 201);
+        let (reply, _) = execute(Command::Thaw("kuttu-files".to_string()), &mut freezer, 201);
         assert!(reply.contains("state=thawed reason=manual"), "{reply}");
         let (reply, stop) = execute(Command::Shutdown, &mut freezer, 201);
         assert_eq!(reply, "ok shutdown");
@@ -489,7 +489,7 @@ mod tests {
     fn protected_apps_are_refused_and_ids_are_validated_by_the_protocol() {
         let config = temp_config("protected");
         let mut freezer = Freezer::new(config.clone());
-        for id in ["aether-shell", "aether-compositor", "aether-greeter"] {
+        for id in ["kuttu-shell", "kuttu-compositor", "kuttu-greeter"] {
             let (reply, _) = execute(
                 Command::Adopt {
                     id: id.to_string(),
@@ -512,8 +512,8 @@ mod tests {
             0,
         );
         assert!(reply.contains("state=error"), "{reply}");
-        assert!(valid_id("aether-files"));
-        assert!(!valid_id("aether-shell"));
+        assert!(valid_id("kuttu-files"));
+        assert!(!valid_id("kuttu-shell"));
         assert!(!valid_id("../etc"));
         let _ = std::fs::remove_dir_all(&config.root);
     }
@@ -521,27 +521,27 @@ mod tests {
     #[test]
     fn the_journal_tail_hands_out_whole_new_lines_only() {
         let dir =
-            std::env::temp_dir().join(format!("aether-freezer-journal-{}", std::process::id()));
+            std::env::temp_dir().join(format!("kuttu-freezer-journal-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("compositor.log");
         let mut tail = JournalTail::new(path.clone());
         assert!(tail.poll().is_empty(), "a missing journal is not an error");
 
-        std::fs::write(&path, "AETHER_COMPOSITOR_SEAT_FOCUS: surface=yes\nPART").unwrap();
+        std::fs::write(&path, "KUTTU_COMPOSITOR_SEAT_FOCUS: surface=yes\nPART").unwrap();
         assert_eq!(
             tail.poll(),
-            vec!["AETHER_COMPOSITOR_SEAT_FOCUS: surface=yes".to_string()]
+            vec!["KUTTU_COMPOSITOR_SEAT_FOCUS: surface=yes".to_string()]
         );
         // The partial line is still buffered, then completed.
-        std::fs::write(&path, "AETHER_COMPOSITOR_SEAT_FOCUS: surface=yes\nPART\n").unwrap();
+        std::fs::write(&path, "KUTTU_COMPOSITOR_SEAT_FOCUS: surface=yes\nPART\n").unwrap();
         assert_eq!(tail.poll(), vec!["PART".to_string()]);
         assert!(tail.poll().is_empty(), "nothing new");
         // Truncation (rotation) restarts from the beginning.
-        std::fs::write(&path, "AETHER_COMPOSITOR_SEAT_FOCUS: surface=none\n").unwrap();
+        std::fs::write(&path, "KUTTU_COMPOSITOR_SEAT_FOCUS: surface=none\n").unwrap();
         assert_eq!(
             tail.poll(),
-            vec!["AETHER_COMPOSITOR_SEAT_FOCUS: surface=none".to_string()]
+            vec!["KUTTU_COMPOSITOR_SEAT_FOCUS: surface=none".to_string()]
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -550,21 +550,21 @@ mod tests {
     fn the_offline_cli_fallback_reads_and_writes_the_cgroup_tree() {
         let config = temp_config("offline");
         // No daemon: a manual freeze creates nothing for an unknown app.
-        let error = set_frozen(&config.root, "aether-files", true).unwrap_err();
+        let error = set_frozen(&config.root, "kuttu-files", true).unwrap_err();
         assert!(error.to_string().contains("unknown app"), "{error}");
-        std::fs::create_dir_all(config.root.join("aether-files")).unwrap();
-        std::fs::write(config.root.join("aether-files/cgroup.procs"), "91\n").unwrap();
-        let line = set_frozen(&config.root, "aether-files", true).unwrap();
+        std::fs::create_dir_all(config.root.join("kuttu-files")).unwrap();
+        std::fs::write(config.root.join("kuttu-files/cgroup.procs"), "91\n").unwrap();
+        let line = set_frozen(&config.root, "kuttu-files", true).unwrap();
         assert_eq!(
             line,
-            "AETHER_FREEZER: app=aether-files pid=91 state=frozen reason=manual"
+            "KUTTU_FREEZER: app=kuttu-files pid=91 state=frozen reason=manual"
         );
         let apps = scan_root(&config.root);
         assert_eq!(apps[0].state, "frozen");
-        let line = set_frozen(&config.root, "aether-files", false).unwrap();
+        let line = set_frozen(&config.root, "kuttu-files", false).unwrap();
         assert!(line.contains("state=thawed"));
         // Protected ids are refused even offline.
-        assert!(set_frozen(&config.root, "aether-shell", true).is_err());
+        assert!(set_frozen(&config.root, "kuttu-shell", true).is_err());
         let _ = std::fs::remove_dir_all(&config.root);
     }
 }

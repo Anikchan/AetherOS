@@ -1,4 +1,4 @@
-//! AetherOS Activity Manager core (P5-T07, F13).
+//! Kuttu-OS Activity Manager core (P5-T07, F13).
 //!
 //! The Slint window (S3 design system) binds to these rows and actions; all
 //! metric collection, process actions, history merge and export are here and
@@ -43,11 +43,11 @@ pub use model::{
     SensorReading, ServiceRow, StartupItem, StartupScope, SystemSample, Tab, UserSession,
 };
 pub use pack_d::{apply_gpu_detail, apply_network_totals, AppCpuTime, PackDContract, PackDStatus};
-pub use aether_powerd::pack_d::{
+pub use kuttu_powerd::pack_d::{
     parse_network_snapshot, AccountingIssue, AppNetworkCounters, AppNetworkHistory,
     AppNetworkRate, NetworkAccounting, NETWORK_SNAPSHOT_HEADER, NETWORK_SNAPSHOT_PATH,
 };
-pub use aether_lifecycled::pack_d::{
+pub use kuttu_lifecycled::pack_d::{
     parse_fdinfo, FdinfoDrm, GpuDetailSampler, GpuEngineUsage, GpuProcessDetail,
 };
 pub use service_actions::{

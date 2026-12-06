@@ -9,13 +9,13 @@ use std::path::{Path, PathBuf};
 
 use slint::{ComponentHandle, Model};
 
-use aether_documents::document::RecentFiles;
-use aether_documents::pdf::{PdfAdapter, PdfError};
-use aether_documents::{DocumentsApp, DocumentsController};
+use kuttu_documents::document::RecentFiles;
+use kuttu_documents::pdf::{PdfAdapter, PdfError};
+use kuttu_documents::{DocumentsApp, DocumentsController};
 
 fn temp_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-documents-pdf-{tag}-{}-{}",
+        "kuttu-documents-pdf-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

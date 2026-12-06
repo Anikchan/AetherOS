@@ -1,10 +1,10 @@
-//! Layer-shell host acceptance through the real `aether-shell` binary (P3-T02).
+//! Layer-shell host acceptance through the real `kuttu-shell` binary (P3-T02).
 //!
 //! The shell plane and the compositor plane meet at the protocol. This test
 //! drives the shipped `--host-check` / `--host-plan` commands against
 //! compositor logs written in the compositor's own marker format
-//! (`AETHER_COMPOSITOR_OUTPUT`, `AETHER_COMPOSITOR_LAYER_SURFACE`,
-//! `AETHER_COMPOSITOR_LAYER_CONFIGURE`), so the on-device acceptance harness
+//! (`KUTTU_COMPOSITOR_OUTPUT`, `KUTTU_COMPOSITOR_LAYER_SURFACE`,
+//! `KUTTU_COMPOSITOR_LAYER_CONFIGURE`), so the on-device acceptance harness
 //! runs exactly the code path verified here.
 //!
 //! The log fixtures are the contract; the compositor's own P3-T02 test proves
@@ -13,14 +13,14 @@
 use std::path::PathBuf;
 use std::process::Command;
 
-use aether_shell::host::{plan, BindingReport, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP};
-use aether_shell::layers::required_namespaces;
+use kuttu_shell::host::{plan, BindingReport, ANCHOR_LEFT, ANCHOR_RIGHT, ANCHOR_TOP};
+use kuttu_shell::layers::required_namespaces;
 
-const OUTPUT: &str = "AETHER_COMPOSITOR_OUTPUT: name=aether-headless-0 mode=1920x1080 scale=1 logical=1920x1080 position=0,0";
+const OUTPUT: &str = "KUTTU_COMPOSITOR_OUTPUT: name=kuttu-headless-0 mode=1920x1080 scale=1 logical=1920x1080 position=0,0";
 
 fn temp_log(tag: &str, text: &str) -> PathBuf {
     let path = std::env::temp_dir().join(format!(
-        "aether-layer-host-{tag}-{}-{}.log",
+        "kuttu-layer-host-{tag}-{}-{}.log",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -37,23 +37,23 @@ fn complete_log(output: (i32, i32)) -> String {
     for request in plan() {
         let size = request.negotiate(output);
         log.push_str(&format!(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=aether-headless-0 scale=1\n",
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=kuttu-headless-0 scale=1\n",
             request.namespace, request.layer_name
         ));
         log.push_str(&format!(
-            "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
+            "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
             request.namespace, size.0, size.1
         ));
     }
-    log.push_str("AETHER_COMPOSITOR_CLIENT_MAPPED\nAETHER_COMPOSITOR_DONE\n");
+    log.push_str("KUTTU_COMPOSITOR_CLIENT_MAPPED\nKUTTU_COMPOSITOR_DONE\n");
     log
 }
 
 fn shell(args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args(args)
         .output()
-        .expect("run aether-shell")
+        .expect("run kuttu-shell")
 }
 
 #[test]
@@ -65,7 +65,7 @@ fn host_plan_covers_every_required_surface() {
             .find(|request| request.namespace == *namespace)
             .unwrap_or_else(|| panic!("{namespace} is missing from the host plan"));
         assert!(
-            request.namespace.starts_with("aether-shell-"),
+            request.namespace.starts_with("kuttu-shell-"),
             "namespaces are stable for the compositor log: {}",
             request.namespace
         );
@@ -85,7 +85,7 @@ fn host_plan_covers_every_required_surface() {
             "--host-plan must list {namespace}:\n{text}"
         );
     }
-    assert!(text.ends_with("AETHER_SHELL_LAYER_PLAN_OK\n"));
+    assert!(text.ends_with("KUTTU_SHELL_LAYER_PLAN_OK\n"));
 }
 
 #[test]
@@ -94,11 +94,11 @@ fn host_check_passes_a_complete_compositor_log() {
     let output = shell(&["--host-check", path.to_str().unwrap()]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{text}");
-    assert!(text.contains("LAYER_HOST output=aether-headless-0 logical=1920x1080"));
-    assert!(text.contains("LAYER_SURFACE name=menubar namespace=aether-shell-menubar bound=true"));
+    assert!(text.contains("LAYER_HOST output=kuttu-headless-0 logical=1920x1080"));
+    assert!(text.contains("LAYER_SURFACE name=menubar namespace=kuttu-shell-menubar bound=true"));
     assert!(text.contains("configured=1920x28 expected=1920x28 ok=true"));
     assert!(text.contains("configured=720x64 expected=720x64 ok=true"));
-    assert!(text.ends_with("AETHER_SHELL_LAYER_HOST_OK\n"), "{text}");
+    assert!(text.ends_with("KUTTU_SHELL_LAYER_HOST_OK\n"), "{text}");
     std::fs::remove_file(path).ok();
 }
 
@@ -109,18 +109,18 @@ fn host_check_fails_and_names_the_problem() {
     let mut log = complete_log((1920, 1080));
     log = log
         .lines()
-        .filter(|line| !line.contains("namespace=aether-shell-notifications"))
+        .filter(|line| !line.contains("namespace=kuttu-shell-notifications"))
         .collect::<Vec<_>>()
         .join("\n");
     log = log.replace(
-        "namespace=aether-shell-dock size=720x64",
-        "namespace=aether-shell-dock size=720x40",
+        "namespace=kuttu-shell-dock size=720x64",
+        "namespace=kuttu-shell-dock size=720x40",
     );
     let path = temp_log("bad", &log);
     let output = shell(&["--host-check", path.to_str().unwrap()]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert_eq!(output.status.code(), Some(1), "stdout:\n{text}");
-    assert!(text.contains("AETHER_SHELL_LAYER_HOST_FAILED"), "{text}");
+    assert!(text.contains("KUTTU_SHELL_LAYER_HOST_FAILED"), "{text}");
     assert!(
         text.contains("notifications was never created"),
         "the missing surface is named:\n{text}"
@@ -134,11 +134,11 @@ fn host_check_fails_and_names_the_problem() {
     let empty = temp_log("empty", "hello\n");
     let output = shell(&["--host-check", empty.to_str().unwrap()]);
     assert_eq!(output.status.code(), Some(1));
-    assert!(String::from_utf8_lossy(&output.stdout).contains("no AETHER_COMPOSITOR_OUTPUT marker"));
+    assert!(String::from_utf8_lossy(&output.stdout).contains("no KUTTU_COMPOSITOR_OUTPUT marker"));
 
     // A missing file is an error, not a panic.
     let mut missing = path.clone();
-    missing.set_file_name("aether-layer-host-does-not-exist.log");
+    missing.set_file_name("kuttu-layer-host-does-not-exist.log");
     let output = shell(&["--host-check", missing.to_str().unwrap()]);
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("cannot read compositor log"));
@@ -155,26 +155,26 @@ fn host_check_reads_stdin_and_scales_for_hidpi() {
     // 2880x1800 at 1.5x → 1920x1200 logical: the panel is still 28 tall and
     // stretches to the logical width, which is what the shell draws.
     let mut log = format!(
-        "AETHER_COMPOSITOR_OUTPUT: name=eDP-1 mode=2880x1800 scale=1.5 logical=1920x1200 position=0,0\n"
+        "KUTTU_COMPOSITOR_OUTPUT: name=eDP-1 mode=2880x1800 scale=1.5 logical=1920x1200 position=0,0\n"
     );
     for request in plan() {
         let size = request.negotiate((1920, 1200));
         log.push_str(&format!(
-            "AETHER_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=eDP-1 scale=1.5\n",
+            "KUTTU_COMPOSITOR_LAYER_SURFACE: namespace={} layer={} output=eDP-1 scale=1.5\n",
             request.namespace, request.layer_name
         ));
         log.push_str(&format!(
-            "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
+            "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace={} size={}x{}\n",
             request.namespace, size.0, size.1
         ));
     }
 
-    let mut child = Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args(["--host-check", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .expect("spawn aether-shell");
+        .expect("spawn kuttu-shell");
     child
         .stdin
         .take()
@@ -186,9 +186,9 @@ fn host_check_reads_stdin_and_scales_for_hidpi() {
     assert!(output.status.success(), "stdout:\n{text}");
     assert!(text.contains("LAYER_HOST output=eDP-1 logical=1920x1200"));
     assert!(text.contains(
-        "name=menubar namespace=aether-shell-menubar bound=true lazy=false configured=1920x28"
+        "name=menubar namespace=kuttu-shell-menubar bound=true lazy=false configured=1920x28"
     ));
-    assert!(text.ends_with("AETHER_SHELL_LAYER_HOST_OK\n"));
+    assert!(text.ends_with("KUTTU_SHELL_LAYER_HOST_OK\n"));
 }
 
 #[test]
@@ -197,25 +197,25 @@ fn host_check_accepts_a_journal_with_effect_and_frame_markers() {
     // markers with the layer-shell ones. `--host-check` owns only the layer
     // contract, so the extra markers must neither break nor leak into it.
     let effect_lines = "\
-AETHER_COMPOSITOR_EFFECT_TIER: full
-AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=full blur=dual-kawase
-AETHER_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=2 damage_px=4096 windows=2 tier=full est_ms=2.440
-AETHER_COMPOSITOR_FRAME_CALLBACKS: n=4 time_ms=16
-AETHER_COMPOSITOR_IDLE: idle_ms=640 idle_pct=94.2 frames=6
-AETHER_COMPOSITOR_FRAME_STATS: frames=6 idle_skips=30 idle_ms=640 idle_pct=94.2 presented_px=24576 avg_gap_ms=16.00 last_gap_ms=16.00 target_fps=60
-AETHER_COMPOSITOR_EFFECT_SUMMARY: tier=full tier_switches=0 frame_callbacks=4
+KUTTU_COMPOSITOR_EFFECT_TIER: full
+KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier=full blur=dual-kawase
+KUTTU_COMPOSITOR_FRAME: n=1 time_ms=16 damage_rects=2 damage_px=4096 windows=2 tier=full est_ms=2.440
+KUTTU_COMPOSITOR_FRAME_CALLBACKS: n=4 time_ms=16
+KUTTU_COMPOSITOR_IDLE: idle_ms=640 idle_pct=94.2 frames=6
+KUTTU_COMPOSITOR_FRAME_STATS: frames=6 idle_skips=30 idle_ms=640 idle_pct=94.2 presented_px=24576 avg_gap_ms=16.00 last_gap_ms=16.00 target_fps=60
+KUTTU_COMPOSITOR_EFFECT_SUMMARY: tier=full tier_switches=0 frame_callbacks=4
 ";
     let log = complete_log((1920, 1080)).replace(
-        "AETHER_COMPOSITOR_DONE\n",
-        &format!("{effect_lines}AETHER_COMPOSITOR_DONE\n"),
+        "KUTTU_COMPOSITOR_DONE\n",
+        &format!("{effect_lines}KUTTU_COMPOSITOR_DONE\n"),
     );
     let path = temp_log("journal", &log);
 
     let output = shell(&["--host-check", path.to_str().unwrap()]);
     let text = String::from_utf8_lossy(&output.stdout);
     assert!(output.status.success(), "stdout:\n{text}");
-    assert!(text.contains("LAYER_HOST output=aether-headless-0 logical=1920x1080"));
-    assert!(text.ends_with("AETHER_SHELL_LAYER_HOST_OK\n"), "{text}");
+    assert!(text.contains("LAYER_HOST output=kuttu-headless-0 logical=1920x1080"));
+    assert!(text.ends_with("KUTTU_SHELL_LAYER_HOST_OK\n"), "{text}");
     assert!(
         !text.contains("EFFECT_"),
         "host-check reports only the layer contract:\n{text}"
@@ -231,7 +231,7 @@ fn report_scan_flags_a_surface_configured_before_it_bound() {
     let mut log = String::from(OUTPUT);
     log.push('\n');
     log.push_str(
-        "AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=aether-shell-menubar size=1920x28\n",
+        "KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace=kuttu-shell-menubar size=1920x28\n",
     );
     let report = BindingReport::scan(&log);
     let menubar = report

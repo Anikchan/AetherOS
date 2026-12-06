@@ -1,4 +1,4 @@
-//! Accessibility CLI contract (F1 SHL-18) through the real `aether-shell` binary.
+//! Accessibility CLI contract (F1 SHL-18) through the real `kuttu-shell` binary.
 //!
 //! `--a11y-status` is what the on-device harness calls: it prints the resolved
 //! reduce-motion / reduce-transparency / text-scale values, the 2 px focus
@@ -10,7 +10,7 @@ use std::process::Command;
 
 fn temp_dir(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-a11y-cli-{tag}-{}-{}",
+        "kuttu-a11y-cli-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -21,18 +21,18 @@ fn temp_dir(tag: &str) -> PathBuf {
 
 fn config_home(tag: &str, tokens: &str) -> PathBuf {
     let home = temp_dir(tag);
-    let theme = home.join("aether").join("theme");
+    let theme = home.join("kuttu").join("theme");
     std::fs::create_dir_all(&theme).unwrap();
     std::fs::write(theme.join("tokens.toml"), tokens).unwrap();
     home
 }
 
 fn shell(config_home: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_aether-shell"))
+    Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
         .args(args)
         .env("XDG_CONFIG_HOME", config_home)
         .output()
-        .expect("run aether-shell")
+        .expect("run kuttu-shell")
 }
 
 #[test]
@@ -55,8 +55,8 @@ fn a_fresh_profile_reports_accessibility_off_and_full_text() {
             "missing {surface}: {text}"
         );
     }
-    assert!(text.contains("AETHER_SHELL_FOCUS: surface=menubar"), "{text}");
-    assert!(text.trim_end().ends_with("AETHER_SHELL_A11Y_OK"), "{text}");
+    assert!(text.contains("KUTTU_SHELL_FOCUS: surface=menubar"), "{text}");
+    assert!(text.trim_end().ends_with("KUTTU_SHELL_A11Y_OK"), "{text}");
 
     let _ = std::fs::remove_dir_all(home);
 }
@@ -82,11 +82,11 @@ fn the_persisted_settings_drive_the_status_and_the_env_contract() {
     let output = shell(&home, &["--a11y-env"]);
     assert!(output.status.success(), "{output:?}");
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.contains("export AETHER_SHELL_REDUCE_MOTION=1"), "{text}");
-    assert!(text.contains("export AETHER_SHELL_REDUCE_TRANSPARENCY=1"), "{text}");
-    assert!(text.contains("export AETHER_SHELL_TEXT_SCALE=1.50"), "{text}");
-    assert!(text.contains("export AETHER_SHELL_MOTION_MS=120"), "{text}");
-    assert!(text.contains("export AETHER_SHELL_FOCUS_RING_PX=2"), "{text}");
+    assert!(text.contains("export KUTTU_SHELL_REDUCE_MOTION=1"), "{text}");
+    assert!(text.contains("export KUTTU_SHELL_REDUCE_TRANSPARENCY=1"), "{text}");
+    assert!(text.contains("export KUTTU_SHELL_TEXT_SCALE=1.50"), "{text}");
+    assert!(text.contains("export KUTTU_SHELL_MOTION_MS=120"), "{text}");
+    assert!(text.contains("export KUTTU_SHELL_FOCUS_RING_PX=2"), "{text}");
     assert!(text.contains("reduce-motion=true text-scale=150%"), "{text}");
 
     let _ = std::fs::remove_dir_all(home);

@@ -1,6 +1,6 @@
 [package]
-name = "aether-launcher-registry"
-description = "Desktop-entry registry for the AetherOS default apps (P4 launch path)."
+name = "kuttu-launcher-registry"
+description = "Desktop-entry registry for the Kuttu-OS default apps (P4 launch path)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

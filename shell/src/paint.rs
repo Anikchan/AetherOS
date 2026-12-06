@@ -15,7 +15,7 @@
 use slint::platform::software_renderer::PremultipliedRgbaColor;
 use slint::ComponentHandle;
 
-use aether_ui::render;
+use kuttu_ui::render;
 
 use crate::host::HostRequest;
 use crate::ShellRoot;
@@ -39,7 +39,7 @@ pub struct LayerPainter {
 impl LayerPainter {
     /// Prepare the shell window for the layer host and paint the first frame.
     ///
-    /// The Slint platform must already be installed (`aether_ui::render::init`,
+    /// The Slint platform must already be installed (`kuttu_ui::render::init`,
     /// which `--connect` calls). `scale` is the buffer scale of the output the
     /// surfaces land on; the canvas is logical, so a scaled output upscales when
     /// the pixels are copied into the surface buffer.
@@ -284,12 +284,12 @@ impl LayerPainter {
     }
 }
 
-/// `AETHER_SHELL_DAMAGE: surface=<name> rects=<n> px=<area>` — the region one
+/// `KUTTU_SHELL_DAMAGE: surface=<name> rects=<n> px=<area>` — the region one
 /// surface commit repainted, for the device journal. The host emits it at most
 /// once per second per surface (a 60 Hz hover would otherwise flood the log)
 /// and always on the first paint.
 pub fn damage_line(name: &str, rects: u32, px: i64) -> String {
-    format!("AETHER_SHELL_DAMAGE: surface={name} rects={rects} px={px}")
+    format!("KUTTU_SHELL_DAMAGE: surface={name} rects={rects} px={px}")
 }
 
 /// One wallpaper pixel (RGB) at `(x, y)` of a `width × height` frame.
@@ -405,11 +405,11 @@ mod tests {
     fn the_damage_marker_is_the_journal_contract() {
         assert_eq!(
             damage_line("control-center", 1, 9600),
-            "AETHER_SHELL_DAMAGE: surface=control-center rects=1 px=9600"
+            "KUTTU_SHELL_DAMAGE: surface=control-center rects=1 px=9600"
         );
         assert_eq!(
             damage_line("launcher", 2, 32776),
-            "AETHER_SHELL_DAMAGE: surface=launcher rects=2 px=32776"
+            "KUTTU_SHELL_DAMAGE: surface=launcher rects=2 px=32776"
         );
     }
 

@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title description">
-  <title id="title">AetherOS launcher concept</title>
+  <title id="title">Kuttu-OS launcher concept</title>
   <desc id="description">A centered search-first launcher with keyboard-selected results and a small grid of apps over a dimmed desktop.</desc>
   <defs>
     <linearGradient id="wall" x2="1" y2="1"><stop stop-color="#1b3251"/><stop offset=".55" stop-color="#6387a0"/><stop offset="1" stop-color="#d48b75"/></linearGradient>

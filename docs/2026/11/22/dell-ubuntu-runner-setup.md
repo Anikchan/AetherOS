@@ -2,7 +2,7 @@
 
 - Date: 2026-11-22
 - Owner: Anik
-- Purpose: Run AetherOS CI on the spare Dell (Linux) for free, triggered automatically by
+- Purpose: Run Kuttu-OS CI on the spare Dell (Linux) for free, triggered automatically by
   `git push` from the Mac dev host. This document captures the setup we performed and the
   day-to-day operations (monitoring, troubleshooting).
 
@@ -61,8 +61,8 @@ With this, the runner starts automatically on every reboot. You do **not** need 
 - **Mac:** edit, commit, push. Fast local checks: `cargo build/test`, `os-build/scripts/ci-local.sh`,
   `os-build/scripts/type-check.sh`, `os-build/scripts/kernel-config-check.sh`.
 - **Trigger from Mac without pushing:** `gh workflow run buildroot-build.yml` (or other workflow).
-- **Local run on the Dell over SSH:** `ssh dell "cd ~/AetherOS && git pull && bash os-build/scripts/ci-local.sh"`.
-- **Bare-metal AetherOS test (P2 milestones):** boot Dell from USB stick with the AetherOS
+- **Local run on the Dell over SSH:** `ssh dell "cd ~/Kuttu-OS && git pull && bash os-build/scripts/ci-local.sh"`.
+- **Bare-metal Kuttu-OS test (P2 milestones):** boot Dell from USB stick with the Kuttu-OS
   live image (F12 boot menu), run hardware checklist + `coverage-report.sh`, then reboot to Ubuntu.
 
 ## 4. Monitoring / tracking jobs
@@ -89,7 +89,7 @@ gh run view <RUN_ID>
 gh run view <RUN_ID> --log-failed
 
 # per-job step status
-gh api repos/Anikchan/AetherOS/actions/runs/<RUN_ID>/jobs \
+gh api repos/Anikchan/Kuttu-OS/actions/runs/<RUN_ID>/jobs \
   --jq '.jobs[0].steps[] | "\(.name): \(.status) \(.conclusion // "")"'
 ```
 
@@ -124,10 +124,10 @@ The token used in `config.sh` is short-lived (1 hour). Get it via:
   `--token ...` from the displayed command.
 - **CLI (from Mac):**
   ```bash
-  gh api repos/Anikchan/AetherOS/actions/runners/registration-token --method POST --jq '.token'
+  gh api repos/Anikchan/Kuttu-OS/actions/runners/registration-token --method POST --jq '.token'
   ```
 - **REST API with a PAT:** POST to
-  `https://api.github.com/repos/Anikchan/AetherOS/actions/runners/registration-token`
+  `https://api.github.com/repos/Anikchan/Kuttu-OS/actions/runners/registration-token`
   with `Authorization: token <PAT>`; read `.token` from the JSON response.
 
 Generate it immediately before running `config.sh`. After registration the runner uses its
@@ -143,7 +143,7 @@ own long-lived credentials internally.
 - **Runner not auto-starting after reboot:** `sudo systemctl enable actions.runner.*`.
 
 ## 8. Notes
-- The runner and bare-metal AetherOS tests are mutually exclusive on one machine; schedule
+- The runner and bare-metal Kuttu-OS tests are mutually exclusive on one machine; schedule
   bare-metal tests off-hours.
 - For a public repo, fork-PR workflows can run arbitrary code on the runner — keep the
   repo private or disable fork workflow runs on self-hosted runners.

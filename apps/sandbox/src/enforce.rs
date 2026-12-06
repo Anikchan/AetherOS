@@ -103,7 +103,7 @@ impl Enforcer {
     /// Fail-closed Landlock launch (P6-T04 follow-up).
     ///
     /// The namespace sandbox stays, and the entry point runs through the
-    /// `aether-landlock` shim, which applies the Landlock ruleset and only then
+    /// `kuttu-landlock` shim, which applies the Landlock ruleset and only then
     /// `exec`s the app. When the kernel or an ABI-masked rule cannot be
     /// enforced, this returns an error and **nothing is started**; it never
     /// falls back to a namespace-only launch.
@@ -356,7 +356,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-sbx-{tag}-{}-{}-{}",
+            "kuttu-sbx-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -501,7 +501,7 @@ mod tests {
             enforcer.command_with_landlock(
                 &profile(false, &app),
                 &entry,
-                Path::new("/usr/libexec/aether-landlock")
+                Path::new("/usr/libexec/kuttu-landlock")
             ),
             Err(SandboxError::LandlockUnavailable(_)) | Err(SandboxError::LandlockFailed(_))
         ));

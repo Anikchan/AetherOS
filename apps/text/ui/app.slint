@@ -1,4 +1,4 @@
-// AetherOS AetherPad — text editor surface (P4-T10, DA-AC-01/02).
+// Kuttu-OS KuttuPad — text editor surface (P4-T10, DA-AC-01/02).
 //
 // The window is a view: every count, find result, save state and recent file
 // comes from `apps/text/src/document.rs` through `TextController`.
@@ -7,7 +7,7 @@ import {
     Tokens,
     Icon,
     IconKind,
-    AetherButton,
+    KuttuButton,
     IconButton,
     Divider,
     Pill,
@@ -66,7 +66,7 @@ component FindField inherits Rectangle {
 }
 
 export component TextApp inherits Window {
-    title: "AetherPad";
+    title: "KuttuPad";
     width: 1200px;
     height: 800px;
     background: Tokens.background;
@@ -127,7 +127,7 @@ export component TextApp inherits Window {
                     tint: Tokens.accent;
                 }
                 Text {
-                    text: "AetherPad";
+                    text: "KuttuPad";
                     color: Tokens.text;
                     font-size: Tokens.font-title;
                     font-weight: 700;
@@ -163,25 +163,25 @@ export component TextApp inherits Window {
                     horizontal-stretch: 1;
                     background: transparent;
                 }
-                AetherButton {
+                KuttuButton {
                     text: "New";
                     icon: IconKind.plus;
                     show-icon: true;
                     clicked => { root.new-document(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Open";
                     icon: IconKind.folder;
                     show-icon: true;
                     clicked => { root.open-selected(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Save";
                     icon: IconKind.download;
                     show-icon: true;
                     clicked => { root.save-document(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Find";
                     icon: IconKind.search;
                     show-icon: true;
@@ -355,7 +355,7 @@ export component TextApp inherits Window {
                                 horizontal-stretch: 1;
                                 background: transparent;
                             }
-                            AetherButton {
+                            KuttuButton {
                                 text: "Next";
                                 clicked => { root.find-next(); }
                             }
@@ -378,7 +378,7 @@ export component TextApp inherits Window {
                                 edited(text) => { root.replace-edited(text); }
                                 accepted => { root.replace-all(); }
                             }
-                            AetherButton {
+                            KuttuButton {
                                 text: "Replace all";
                                 primary: false;
                                 clicked => { root.replace-all(); }

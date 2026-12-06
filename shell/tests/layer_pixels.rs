@@ -15,11 +15,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Instant;
 
-use aether_shell::config::SettingsStore;
-use aether_shell::host::plan;
-use aether_shell::paint::LayerPainter;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::host::plan;
+use kuttu_shell::paint::LayerPainter;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -53,7 +53,7 @@ impl Services for QuietServices {
 
 fn temp_config_root(tag: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-layer-pixels-{tag}-{}-{}",
+        "kuttu-layer-pixels-{tag}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -82,7 +82,7 @@ fn dirty(controller: &ShellController, tick: u32) {
 
 #[test]
 fn frames_repaint_on_change_and_respect_the_motion_settings() {
-    aether_ui::render::init().expect("software renderer platform");
+    kuttu_ui::render::init().expect("software renderer platform");
 
     // --- 1920x1080: the first frame, then a settings change ---------------
     let (controller, root) = shell("main");
@@ -173,7 +173,7 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     );
     assert_eq!(
         controller.ui().get_tier(),
-        aether_shell::GlassTier::Reduced,
+        kuttu_shell::GlassTier::Reduced,
         "the tier reaches the rendered components"
     );
     let _ = painter.paint(controller.ui()).expect("paint");
@@ -237,19 +237,19 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     frames.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let median = frames[frames.len() / 2];
     println!(
-        "AETHER_SHELL_PAINT_TIMING: size=1920x1080 canvas_ms={median:.3} max_ms={:.3} frames={}",
+        "KUTTU_SHELL_PAINT_TIMING: size=1920x1080 canvas_ms={median:.3} max_ms={:.3} frames={}",
         frames[frames.len() - 1],
         painter.frames()
     );
     for (name, ms) in &surface_ms {
-        println!("AETHER_SHELL_PAINT_SURFACE: size=1920x1080 surface={name} ms={ms:.3}");
+        println!("KUTTU_SHELL_PAINT_SURFACE: size=1920x1080 surface={name} ms={ms:.3}");
     }
 
     // Reduce motion: the host ticks slower (animations are collapsed), which is
     // the only cadence change the settings ask for.
     controller.toggle_setting("theme.reduce-motion", true);
     assert!(controller.a11y().reduce_motion);
-    let motion = aether_shell::wayland::frame_interval(&controller);
+    let motion = kuttu_shell::wayland::frame_interval(&controller);
     assert_eq!(
         motion.as_millis(),
         100,
@@ -257,7 +257,7 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     );
     controller.toggle_setting("theme.reduce-motion", false);
     assert_eq!(
-        aether_shell::wayland::frame_interval(&controller).as_millis(),
+        kuttu_shell::wayland::frame_interval(&controller).as_millis(),
         16
     );
     let _ = std::fs::remove_dir_all(root);
@@ -275,7 +275,7 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     frames.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let median = frames[frames.len() / 2];
     println!(
-        "AETHER_SHELL_PAINT_TIMING: size=1280x800 canvas_ms={median:.3} max_ms={:.3} frames={}",
+        "KUTTU_SHELL_PAINT_TIMING: size=1280x800 canvas_ms={median:.3} max_ms={:.3} frames={}",
         frames[frames.len() - 1],
         painter.frames()
     );
@@ -283,7 +283,7 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
     let started = Instant::now();
     let _ = painter.write_wallpaper(1, &mut scratch);
     println!(
-        "AETHER_SHELL_PAINT_SURFACE: size=1280x800 surface=background ms={:.3}",
+        "KUTTU_SHELL_PAINT_SURFACE: size=1280x800 surface=background ms={:.3}",
         started.elapsed().as_secs_f64() * 1000.0
     );
     for request in plan() {
@@ -295,7 +295,7 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
             .write_surface(&request, 1, &mut scratch)
             .expect("surface pixels");
         println!(
-            "AETHER_SHELL_PAINT_SURFACE: size=1280x800 surface={} ms={:.3}",
+            "KUTTU_SHELL_PAINT_SURFACE: size=1280x800 surface={} ms={:.3}",
             request.name,
             started.elapsed().as_secs_f64() * 1000.0
         );

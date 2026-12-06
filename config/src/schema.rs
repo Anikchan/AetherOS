@@ -156,15 +156,15 @@ const FOCUS_MODES: &[&str] = &["off", "work", "personal", "sleep"];
 /// keys here first (CUS-12).
 pub const SCHEMA: &[KeySpec] = &[
     // Global
-    KeySpec { key: "locale", file: "aether.toml", toml_key: "locale", kind: ValueKind::String, default: "\"en-US\"", description: "Language and regional format", min: None, max: None },
-    KeySpec { key: "timezone", file: "aether.toml", toml_key: "timezone", kind: ValueKind::String, default: "\"Asia/Kolkata\"", description: "System time zone", min: None, max: None },
-    KeySpec { key: "effects.tier", file: "aether.toml", toml_key: "tier", kind: ValueKind::Enum(TIERS), default: "\"auto\"", description: "Effects quality tier (F6)", min: None, max: None },
+    KeySpec { key: "locale", file: "kuttu.toml", toml_key: "locale", kind: ValueKind::String, default: "\"en-US\"", description: "Language and regional format", min: None, max: None },
+    KeySpec { key: "timezone", file: "kuttu.toml", toml_key: "timezone", kind: ValueKind::String, default: "\"Asia/Kolkata\"", description: "System time zone", min: None, max: None },
+    KeySpec { key: "effects.tier", file: "kuttu.toml", toml_key: "tier", kind: ValueKind::Enum(TIERS), default: "\"auto\"", description: "Effects quality tier (F6)", min: None, max: None },
     // Dock
     KeySpec { key: "dock.position", file: "shell/dock.toml", toml_key: "position", kind: ValueKind::Enum(POSITIONS), default: "\"bottom\"", description: "Dock edge", min: None, max: None },
     KeySpec { key: "dock.icon_size", file: "shell/dock.toml", toml_key: "icon_size", kind: ValueKind::Integer, default: "56", description: "Base icon size in pixels", min: Some(24.0), max: Some(128.0) },
     KeySpec { key: "dock.magnification", file: "shell/dock.toml", toml_key: "magnification", kind: ValueKind::Float, default: "1.4", description: "Magnification factor (1.0 disables)", min: Some(1.0), max: Some(2.5) },
     KeySpec { key: "dock.auto_hide", file: "shell/dock.toml", toml_key: "auto_hide", kind: ValueKind::Bool, default: "true", description: "Hide the dock when a window overlaps", min: None, max: None },
-    KeySpec { key: "dock.pinned", file: "shell/dock.toml", toml_key: "pinned", kind: ValueKind::StringList, default: "[\"org.aether.terminal\", \"org.aether.text\"]", description: "Pinned app IDs", min: None, max: None },
+    KeySpec { key: "dock.pinned", file: "shell/dock.toml", toml_key: "pinned", kind: ValueKind::StringList, default: "[\"org.kuttu.terminal\", \"org.kuttu.text\"]", description: "Pinned app IDs", min: None, max: None },
     // Menu bar
     KeySpec { key: "menubar.position", file: "shell/menubar.toml", toml_key: "position", kind: ValueKind::Enum(MENUBAR_POSITIONS), default: "\"top\"", description: "Menu bar edge", min: None, max: None },
     KeySpec { key: "menubar.show_clock", file: "shell/menubar.toml", toml_key: "show_clock", kind: ValueKind::Bool, default: "true", description: "Show the clock", min: None, max: None },
@@ -230,7 +230,7 @@ mod tests {
                 "{} key/toml mismatch",
                 spec.key
             );
-            if spec.file != "aether.toml" {
+            if spec.file != "kuttu.toml" {
                 assert_eq!(parts.len(), 2, "{} must be section.key", spec.key);
             }
         }
@@ -244,7 +244,7 @@ mod tests {
         assert_eq!(keys.len(), SCHEMA.len(), "duplicate key in schema");
         let files = schema_files();
         for expected in [
-            "aether.toml",
+            "kuttu.toml",
             "shell/dock.toml",
             "shell/menubar.toml",
             "shell/launcher.toml",

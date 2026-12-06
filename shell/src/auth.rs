@@ -6,7 +6,7 @@
 //! * **Login (greeter):** greetd runs as root, calls PAM itself and drives the
 //!   conversation over IPC ([`crate::greeter`]).
 //! * **Lock screen (inside a session):** there is no greetd to ask, so a Linux
-//!   build links `libpam` and authenticates against the `aether-lock` service
+//!   build links `libpam` and authenticates against the `kuttu-lock` service
 //!   ([`pam::PamAuthenticator`]). The FFI is behind the `pam` feature because
 //!   the macOS development host has no `libpam`; `cargo check --features pam`
 //!   type-checks it.
@@ -62,7 +62,7 @@ pub struct LocalCredentials {
 impl Default for LocalCredentials {
     fn default() -> Self {
         LocalCredentials {
-            credential: Credential::new("aether-demo", "aether"),
+            credential: Credential::new("kuttu-demo", "kuttu"),
             user: None,
         }
     }
@@ -169,7 +169,7 @@ pub fn session_user() -> String {
         .or_else(|_| std::env::var("LOGNAME"))
         .ok()
         .filter(|user| !user.is_empty())
-        .unwrap_or_else(|| "aether".to_string())
+        .unwrap_or_else(|| "kuttu".to_string())
 }
 
 // ------------------------------------------------------------------- PAM ---
@@ -306,7 +306,7 @@ impl fmt::Display for PamStatus {
 
 /// Answers PAM conversation messages without touching the terminal.
 ///
-/// The applied sequence `aether-lock` asks exactly two questions (password and
+/// The applied sequence `kuttu-lock` asks exactly two questions (password and
 /// optionally the account name); text and error messages are recorded for the
 /// UI instead of printed.
 #[derive(Debug, Clone)]
@@ -369,8 +369,8 @@ pub mod pam {
 
     use super::{AuthOutcome, Authenticator, PamConversation, PamMessageStyle, PamStatus};
 
-    /// PAM service file installed by the AetherOS image.
-    pub const LOCK_SERVICE: &str = "aether-lock";
+    /// PAM service file installed by the Kuttu-OS image.
+    pub const LOCK_SERVICE: &str = "kuttu-lock";
     const PAM_SUCCESS: c_int = 0;
     const PAM_CONV_ERR: c_int = 19;
     const PAM_BUF_ERR: c_int = 5;
@@ -574,25 +574,25 @@ mod tests {
     #[test]
     fn local_credentials_accept_the_demo_account_only() {
         let authenticator = LocalCredentials::default();
-        assert!(authenticator.authenticate("aether", "aether").is_allowed());
-        let denied = authenticator.authenticate("aether", "wrong");
+        assert!(authenticator.authenticate("kuttu", "kuttu").is_allowed());
+        let denied = authenticator.authenticate("kuttu", "wrong");
         assert!(matches!(denied, AuthOutcome::Denied(_)));
         assert!(denied.message().contains("Incorrect"));
         assert_eq!(authenticator.name(), "local credential (prototype)");
 
-        let bound = LocalCredentials::default().for_user("aether");
-        assert!(!bound.authenticate("root", "aether").is_allowed());
-        assert!(bound.authenticate("aether", "aether").is_allowed());
+        let bound = LocalCredentials::default().for_user("kuttu");
+        assert!(!bound.authenticate("root", "kuttu").is_allowed());
+        assert!(bound.authenticate("kuttu", "kuttu").is_allowed());
     }
 
     #[test]
     fn mock_backend_can_report_unavailable() {
-        let mock = MockAuthenticator::new("aether", "secret");
-        assert!(mock.authenticate("aether", "secret").is_allowed());
-        assert!(!mock.authenticate("aether", "nope").is_allowed());
+        let mock = MockAuthenticator::new("kuttu", "secret");
+        assert!(mock.authenticate("kuttu", "secret").is_allowed());
+        assert!(!mock.authenticate("kuttu", "nope").is_allowed());
 
         let missing = MockAuthenticator::unavailable();
-        let outcome = missing.authenticate("aether", "secret");
+        let outcome = missing.authenticate("kuttu", "secret");
         assert!(matches!(outcome, AuthOutcome::Unavailable(_)));
         assert!(outcome.message().contains("unavailable"));
     }
@@ -654,14 +654,14 @@ mod tests {
 
     #[test]
     fn pam_conversation_answers_prompts_and_records_notices() {
-        let mut conversation = PamConversation::new("aether", "hunter2");
+        let mut conversation = PamConversation::new("kuttu", "hunter2");
         assert_eq!(
             conversation.response(PamMessageStyle::PromptEchoOff, "Password: "),
             Some("hunter2".to_string())
         );
         assert_eq!(
             conversation.response(PamMessageStyle::PromptEchoOn, "login: "),
-            Some("aether".to_string())
+            Some("kuttu".to_string())
         );
         assert_eq!(
             conversation.response(PamMessageStyle::TextInfo, "Welcome"),

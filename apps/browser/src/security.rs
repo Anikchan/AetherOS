@@ -6,7 +6,7 @@
 //! without the image:
 //!
 //! * the **channel contract** — `stable` or `beta`, persisted in
-//!   `~/.config/aether/browser/security.toml` and reported together with the
+//!   `~/.config/kuttu/browser/security.toml` and reported together with the
 //!   update source, so a support run can tell which image stream the engine
 //!   came from;
 //! * the **security floor** — the minimum WebKitGTK version that carries the
@@ -16,7 +16,7 @@
 //!   cookies blocked. These are not preferences: [`SecurityPolicy::problems`]
 //!   treats a disabled baseline as a failure.
 //!
-//! `aether-browser --security-status` prints the posture and
+//! `kuttu-browser --security-status` prints the posture and
 //! `--security-check` adds the requirement that the engine is actually
 //! installed (the development host has only the adapter, the image has the
 //! engine).
@@ -83,10 +83,10 @@ impl WebEngine {
         }
     }
 
-    /// Detect the engine: `AETHER_WEBKITGTK_VERSION` first (the image and the
+    /// Detect the engine: `KUTTU_WEBKITGTK_VERSION` first (the image and the
     /// acceptance harness set it), then `pkg-config`. Never panics.
     pub fn detect() -> WebEngine {
-        if let Ok(version) = std::env::var("AETHER_WEBKITGTK_VERSION") {
+        if let Ok(version) = std::env::var("KUTTU_WEBKITGTK_VERSION") {
             if !version.trim().is_empty() {
                 return WebEngine::from_version(version.trim());
             }
@@ -171,7 +171,7 @@ fn default_root() -> PathBuf {
         .unwrap_or_else(|| {
             PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| ".".into())).join(".config")
         });
-    config.join("aether").join("browser")
+    config.join("kuttu").join("browser")
 }
 
 impl SecurityPolicy {
@@ -216,7 +216,7 @@ impl SecurityPolicy {
         Ok(policy)
     }
 
-    /// The profile root the browser reads (`$XDG_CONFIG_HOME/aether/browser`).
+    /// The profile root the browser reads (`$XDG_CONFIG_HOME/kuttu/browser`).
     pub fn default_root() -> PathBuf {
         default_root()
     }
@@ -254,7 +254,7 @@ impl SecurityPolicy {
         let mut problems = self.problems(engine);
         if engine.version.is_none() {
             problems.push(format!(
-                "WebKitGTK is not installed: only the engine adapter is present (set AETHER_WEBKITGTK_VERSION or install webkit2gtk)"
+                "WebKitGTK is not installed: only the engine adapter is present (set KUTTU_WEBKITGTK_VERSION or install webkit2gtk)"
             ));
         }
         problems
@@ -301,7 +301,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "aether-browser-security-{tag}-{}-{}",
+            "kuttu-browser-security-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

@@ -1,4 +1,4 @@
-# AetherOS image capabilities — the tool contract the acceptance harness codes
+# Kuttu-OS image capabilities — the tool contract the acceptance harness codes
 # against.  Checked by `os-build/test/capabilities.sh --check` in CI (the
 # buildroot job, against the unpacked squashfs) and self-tested on every push.
 #
@@ -7,7 +7,7 @@
 #                    a different mechanism; if it ever appears, CI notes it.
 #
 # Provenance: 2026-11-27 P2 run 3 on the Dell
-# (docs/2026/11/27/results/logs/p2-run3-aether-test.log), plus every command
+# (docs/2026/11/27/results/logs/p2-run3-kuttu-test.log), plus every command
 # /root/test.sh executes in a successful run.  Do not add a 'present' line
 # without evidence: the point of this file is that it is true.
 #

@@ -66,7 +66,7 @@ pub struct StoreData {
 
 const HISTORY_CAP: usize = 500;
 
-/// User-profile store rooted at `~/.config/aether/browser`.
+/// User-profile store rooted at `~/.config/kuttu/browser`.
 #[derive(Debug, Clone)]
 pub struct BrowserStore {
     root: PathBuf,
@@ -92,7 +92,7 @@ impl BrowserStore {
         let base = std::env::var("XDG_CONFIG_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|_| Path::new(&home).join(".config"));
-        BrowserStore::open(base.join("aether").join("browser"))
+        BrowserStore::open(base.join("kuttu").join("browser"))
     }
 
     pub fn root(&self) -> &Path {
@@ -282,7 +282,7 @@ mod tests {
 
     fn temp_root(tag: &str) -> PathBuf {
         std::env::temp_dir().join(format!(
-            "aether-browser-{tag}-{}-{}",
+            "kuttu-browser-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

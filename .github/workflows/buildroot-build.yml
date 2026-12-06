@@ -42,7 +42,7 @@ jobs:
       - name: Configure (defconfig only)
         run: |
           cd os-build/buildroot/buildroot
-          make BR2_DEFCONFIG=../aetheros_defconfig defconfig
+          make BR2_DEFCONFIG=../kuttuos_defconfig defconfig
       - name: Defconfig drop guard — every requested symbol must survive
         # WirePlumber teaches the lesson: BR2_PACKAGE_WIREPLUMBER=y needs a Lua
         # >= 5.3 provider, and with none kconfig deletes the symbol outright —
@@ -52,7 +52,7 @@ jobs:
         run: |
           bash os-build/scripts/check-defconfig-drop.sh \
             os-build/buildroot/buildroot/.config \
-            os-build/buildroot/aetheros_defconfig
+            os-build/buildroot/kuttuos_defconfig
       - name: UI wiring guard against the generated config
         run: |
           bash os-build/scripts/check-ui-image.sh --config os-build/buildroot/buildroot/.config
@@ -62,7 +62,7 @@ jobs:
       - name: Publish the resolved config
         uses: actions/upload-artifact@v4
         with:
-          name: aetheros-config
+          name: kuttuos-config
           path: os-build/buildroot/buildroot/.config
           retention-days: 7
 
@@ -96,8 +96,8 @@ jobs:
             # after the config disables it (a stale libLLVM from the hardware-GL
             # attempt sat in a softpipe-only image at 207 MB, 2026-12-02).
             echo "cache-v3"
-            sha256sum os-build/buildroot/aetheros_defconfig \
-                      os-build/kernel/aether.fragment \
+            sha256sum os-build/buildroot/kuttuos_defconfig \
+                      os-build/kernel/kuttu.fragment \
                       os-build/post-build.sh 2>/dev/null
             find os-build/board -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null
           } | sha256sum | cut -c1-16 | sed 's/^/key=buildroot-output-/' >> "$GITHUB_OUTPUT"
@@ -123,8 +123,8 @@ jobs:
           # in output/target when the new config disables it — that is how a
           # stale libLLVM ended up in a softpipe-only image (207 MB, over the
           # 150 MB budget, 2026-12-02). Wipe the tree when the config moved.
-          sha=$(sha256sum ../aetheros_defconfig | cut -c1-16)
-          stamp=output/.aetheros-config-sha
+          sha=$(sha256sum ../kuttuos_defconfig | cut -c1-16)
+          stamp=output/.kuttuos-config-sha
           if [ -d output/target ] && [ ! -f "$stamp" ]; then
             echo "restored tree has no config stamp: make clean"
             make clean
@@ -132,7 +132,7 @@ jobs:
             echo "defconfig changed since the cached tree ($(cat "$stamp") -> $sha): make clean"
             make clean
           fi
-          make BR2_DEFCONFIG=../aetheros_defconfig defconfig
+          make BR2_DEFCONFIG=../kuttuos_defconfig defconfig
           echo "$sha" > "$stamp"
           # Sanity check: required kernel options resolve.
           make linux-menuconfig >/dev/null 2>&1 || true
@@ -146,7 +146,7 @@ jobs:
           # absence.
           bash os-build/scripts/check-defconfig-drop.sh \
             os-build/buildroot/buildroot/.config \
-            os-build/buildroot/aetheros_defconfig
+            os-build/buildroot/kuttuos_defconfig
       - name: Build
         id: build
         timeout-minutes: 300
@@ -172,7 +172,7 @@ jobs:
         # os-build/test/capabilities.expected. The full probe is published so the
         # manifest can be corrected from evidence, not memory.
         run: |
-          ROOT=/tmp/aether-rootfs
+          ROOT=/tmp/kuttu-rootfs
           rm -rf "$ROOT"
           unsquashfs -no-progress -d "$ROOT" \
             os-build/buildroot/buildroot/output/images/rootfs.squashfs > /dev/null
@@ -182,7 +182,7 @@ jobs:
           bash os-build/test/capabilities.sh --root "$ROOT" --json > capabilities-actual.json
           bash os-build/test/capabilities.sh --root "$ROOT" --applets > capabilities-applets.txt
           {
-            echo "## AetherOS image capabilities"
+            echo "## Kuttu-OS image capabilities"
             echo '```'
             cat capabilities-actual.txt
             echo '```'
@@ -221,17 +221,17 @@ jobs:
       - name: BIOS boot test — GRUB2 MBR (P1-T07)
         timeout-minutes: 20
         run: |
-          chmod +x os-build/board/aetheros/make-bios-image.sh
-          sudo os-build/board/aetheros/make-bios-image.sh \
-            os-build/buildroot/buildroot/output/images os-build/board/aetheros
-          export DISK=os-build/buildroot/buildroot/output/images/aetheros-bios.img
+          chmod +x os-build/board/kuttuos/make-bios-image.sh
+          sudo os-build/board/kuttuos/make-bios-image.sh \
+            os-build/buildroot/buildroot/output/images os-build/board/kuttuos
+          export DISK=os-build/buildroot/buildroot/output/images/kuttuos-bios.img
           export TRANSCRIPT=$(mktemp)
           expect os-build/test/ci-boot-bios.exp | tee boot-bios.log
           grep -q 'S_BIOS_BOOT_OK' boot-bios.log || { echo "FAIL: BIOS boot chain failed"; exit 1; }
       - name: UEFI boot test — GRUB2 (x86_64-efi) (P1-T05)
         timeout-minutes: 15
         run: |
-          export DISK=os-build/buildroot/buildroot/output/images/aetheros-efi.img
+          export DISK=os-build/buildroot/buildroot/output/images/kuttuos-efi.img
           test -f "$DISK" || { echo "FAIL: UEFI disk image missing"; exit 1; }
           # Debug: list ESP contents
           echo "=== ESP contents ==="
@@ -249,7 +249,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: aetheros-images
+          name: kuttuos-images
           path: |
             os-build/buildroot/buildroot/output/images/
             boot-test.log

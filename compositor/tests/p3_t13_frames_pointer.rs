@@ -1,8 +1,8 @@
 //! P3-T13: frame callbacks, buffer release (double buffering) and pointer
 //! forwarding, driven over the real protocol.
 //!
-//! Boots the shipped `aether-compositor` (headless backend) with
-//! `AETHER_COMPOSITOR_INJECT_KEYS` and `AETHER_COMPOSITOR_INJECT_POINTER`, maps
+//! Boots the shipped `kuttu-compositor` (headless backend) with
+//! `KUTTU_COMPOSITOR_INJECT_KEYS` and `KUTTU_COMPOSITOR_INJECT_POINTER`, maps
 //! a bottom-anchored dock layer surface, and asserts:
 //!
 //! 1. the client's `wl_surface.frame` callback is answered even when nothing is
@@ -11,7 +11,7 @@
 //!    `wl_buffer.release`, which is what makes double buffering possible;
 //! 3. the injected pointer click reaches the *dock* with surface-local
 //!    coordinates and arrives as `wl_pointer.enter` + motion + button, and the
-//!    compositor logs `AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock …`;
+//!    compositor logs `KUTTU_COMPOSITOR_POINTER: surface=kuttu-shell-dock …`;
 //! 4. clicking a dock whose `keyboard_interactivity` is `none` does not take
 //!    the keyboard (the injected key still reports `focus=none`).
 //!
@@ -290,7 +290,7 @@ fn frame_callbacks_buffers_and_pointer_reach_the_dock() {
         &surface,
         None,
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-shell-dock".to_string(),
+        "kuttu-shell-dock".to_string(),
         &qh,
         (),
     );
@@ -375,25 +375,25 @@ fn frame_callbacks_buffers_and_pointer_reach_the_dock() {
     // Let the compositor stop on its own so the exit summaries are printed, then
     // grade the whole log (the FRAME_STATS counters only exist at shutdown).
     let log = compositor.finish();
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
     assert!(
-        log.contains("AETHER_COMPOSITOR_POINTER_INJECTION: backend=headless x=600 y=1050 button=1"),
+        log.contains("KUTTU_COMPOSITOR_POINTER_INJECTION: backend=headless x=600 y=1050 button=1"),
         "the pointer hook must announce its action:\n{log}"
     );
     assert!(
         log.contains(
-            "AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock x=0 y=34 event=enter"
+            "KUTTU_COMPOSITOR_POINTER: surface=kuttu-shell-dock x=0 y=34 event=enter"
         ),
         "the dock must be hit with surface-local coordinates:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_POINTER: surface=aether-shell-dock x=0 y=34 event=button"),
+        log.contains("KUTTU_COMPOSITOR_POINTER: surface=kuttu-shell-dock x=0 y=34 event=button"),
         "the dock click must be logged:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_BUFFER_RELEASED: surface="),
+        log.contains("KUTTU_COMPOSITOR_BUFFER_RELEASED: surface="),
         "buffer release must be logged:\n{log}"
     );
     assert!(
@@ -401,7 +401,7 @@ fn frame_callbacks_buffers_and_pointer_reach_the_dock() {
         "the frame summary must count the released buffer:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_KEY_INJECTED: evdev=15 focus=none"),
+        log.contains("KUTTU_COMPOSITOR_KEY_INJECTED: evdev=15 focus=none"),
         "a keyboard-none dock must not take the keyboard:\n{log}"
     );
     assert!(
@@ -421,7 +421,7 @@ struct CompositorProcess {
 impl CompositorProcess {
     fn start(keys: &str, pointer: &str) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p3-t13-{}-{}",
+            "kuttu-p3-t13-{}-{}",
             std::process::id(),
             keys.replace(',', "-")
         ));
@@ -433,19 +433,19 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_INJECT_KEYS", keys)
-            .env("AETHER_COMPOSITOR_INJECT_POINTER", pointer)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_INJECT_KEYS", keys)
+            .env("KUTTU_COMPOSITOR_INJECT_POINTER", pointer)
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             // Stop by itself a few seconds in, so the test can read the exit
             // markers (`FRAME_STATS … buffers_released=`).
-            .env("AETHER_COMPOSITOR_RUN_SECS", "3")
+            .env("KUTTU_COMPOSITOR_RUN_SECS", "3")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

@@ -1,9 +1,9 @@
 [package]
-name = "aether-config"
+name = "kuttu-config"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS layered configuration, theme tokens, keybindings, Lua hooks and feature packs (P7)"
+description = "Kuttu-OS layered configuration, theme tokens, keybindings, Lua hooks and feature packs (P7)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

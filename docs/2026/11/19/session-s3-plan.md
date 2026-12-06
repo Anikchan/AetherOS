@@ -1,4 +1,4 @@
-# Session S3 Plan — Documentation & Design (AetherOS)
+# Session S3 Plan — Documentation & Design (Kuttu-OS)
 
 - Date: 2026-11-20
 - Owner: Anik
@@ -41,7 +41,7 @@ Own all design docs, feature docs, D6 results logs, and README; keep status curr
    - `ui-design.md` (Slint findings from spike S1)
 3. **Feature docs:** Update `features/` based on spike findings.
 4. **README:** Keep status line current.
-5. **Opportunistic docs pass:** Fix `nexa-` → `aether-` mentions in docs.
+5. **Opportunistic docs pass:** Fix `nexa-` → `kuttu-` mentions in docs.
 
 ## Files this session touches
 
@@ -55,7 +55,7 @@ Own all design docs, feature docs, D6 results logs, and README; keep status curr
 ## Status (2026-11-20, S3 autonomous run complete)
 
 Completed by autonomous session (S3 territory). Delivered:
-- Design doc review + updates: internal-architecture.md (nexa→aether rename pass,
+- Design doc review + updates: internal-architecture.md (nexa→kuttu rename pass,
   ADR statuses current), power-management-design.md, process-manager-design.md,
   ui-design.md (spike S1 findings already integrated), image-build-design.md.
 - Feature docs updated (desktop shell, process management, app compatibility,
@@ -63,7 +63,7 @@ Completed by autonomous session (S3 territory). Delivered:
 - README status line refreshed.
 - D6 p1-boot-speed.md annotated with billing block (numbers stay pending).
 - Out-of-scope: P1-T06/T08 numbers still pending CI (billing block); opportunistic
-  nexa→aether pass applied where touched.
+  nexa→kuttu pass applied where touched.
 
 D6 P1-T06/T08 log still waits on CI numbers (billing block). Tracker updates are S1's.
 

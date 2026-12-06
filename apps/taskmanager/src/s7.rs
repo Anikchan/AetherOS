@@ -45,7 +45,7 @@ pub struct SpikeS7Report {
     pub notes: Vec<String>,
 }
 
-/// Run the probe against a sysfs root (`/sys` on AetherOS).
+/// Run the probe against a sysfs root (`/sys` on Kuttu-OS).
 pub fn run(sys_root: impl AsRef<Path>) -> SpikeS7Report {
     let sys_root = sys_root.as_ref();
     let mut notes = Vec::new();
@@ -252,7 +252,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-s7-{tag}-{}-{}-{}",
+            "kuttu-s7-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

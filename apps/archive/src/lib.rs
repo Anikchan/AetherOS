@@ -1,4 +1,4 @@
-//! AetherOS Archive (P4-T17, DA-AC-08).
+//! Kuttu-OS Archive (P4-T17, DA-AC-08).
 //!
 //! [`archive`] owns format detection, listing, extraction with traversal
 //! protection, tar.gz creation and rebuild-based deletion. This module maps
@@ -303,12 +303,12 @@ impl ArchiveController {
     /// Build a real archive in a temporary folder, open it and extract it so
     /// the rendered frame shows genuine entries and a finished progress bar.
     pub fn demo() -> Result<Self, String> {
-        let root = std::env::temp_dir().join("aether-archive-demo");
+        let root = std::env::temp_dir().join("kuttu-archive-demo");
         let _ = std::fs::remove_dir_all(&root);
         build_demo_tree(&root).map_err(|error| error.to_string())?;
         let controller = Self::new()?;
-        let source = root.join("aether-kit");
-        let archive_path = root.join("aether-kit.tar.gz");
+        let source = root.join("kuttu-kit");
+        let archive_path = root.join("kuttu-kit.tar.gz");
         archive::create_tar_gz(&archive_path, &[source.clone(), root.join("release-notes.md")], &mut |_, _| {})
             .map_err(|error| error.to_string())?;
         controller.open(&archive_path.display().to_string());
@@ -323,13 +323,13 @@ impl ArchiveController {
             let first = state
                 .entries
                 .iter()
-                .find(|entry| entry.path == "aether-kit/aether.slint")
+                .find(|entry| entry.path == "kuttu-kit/kuttu.slint")
                 .map(|entry| entry.path.clone());
             if let Some(path) = first {
                 state.selection.push(path);
             }
             state.status = format!(
-                "{} · extracted into aether-kit-extracted",
+                "{} · extracted into kuttu-kit-extracted",
                 state.summary()
             );
         }
@@ -426,13 +426,13 @@ impl ArchiveController {
 fn build_demo_tree(root: &Path) -> Result<(), std::io::Error> {
     use std::fs;
 
-    let kit = root.join("aether-kit");
+    let kit = root.join("kuttu-kit");
     fs::create_dir_all(kit.join("icons"))?;
     fs::create_dir_all(kit.join("scripts"))?;
-    fs::write(kit.join("aether.slint"), "// AetherOS widget kit\n".repeat(40))?;
+    fs::write(kit.join("kuttu.slint"), "// Kuttu-OS widget kit\n".repeat(40))?;
     fs::write(kit.join("tokens.md"), "# Tokens\n\n4 px grid, dark glass.\n".repeat(30))?;
     fs::write(kit.join("icons/app.svg"), "<svg><!-- icon --></svg>".repeat(20))?;
     fs::write(kit.join("scripts/build.sh"), "#!/bin/sh\ncargo build\n")?;
-    fs::write(root.join("release-notes.md"), "# AetherOS 0.4\n\nArchive app.\n".repeat(20))?;
+    fs::write(root.join("release-notes.md"), "# Kuttu-OS 0.4\n\nArchive app.\n".repeat(20))?;
     Ok(())
 }

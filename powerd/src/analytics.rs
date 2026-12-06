@@ -456,7 +456,7 @@ impl BatteryAnalytics {
 
     /// Text report for export (BAT-10 style); missing values are explicit.
     pub fn report(&self) -> String {
-        let mut out = String::from("AetherOS battery report\n======================\n");
+        let mut out = String::from("Kuttu-OS battery report\n======================\n");
         match self.cycle_count() {
             Some(cycles) => out.push_str(&format!("Cycle count: {cycles} (reported by battery)\n")),
             None => out.push_str("Cycle count: Not reported by this battery\n"),
@@ -638,7 +638,7 @@ mod tests {
     fn save_and_load_round_trip() {
         let mut store = BatteryAnalytics::new(100);
         store.observe(sample(1000, 80.0, false, 10.0, 42.0), true);
-        let dir = std::env::temp_dir().join(format!("aether-analytics-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-analytics-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("battery.json");
         store.save(&path).unwrap();
@@ -669,7 +669,7 @@ mod tests {
             "discharged_wh_total": 10.0,
             "max_samples": 10
         }"#;
-        let dir = std::env::temp_dir().join(format!("aether-analytics-old-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-analytics-old-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("battery.json");
         fs::write(&path, json).unwrap();

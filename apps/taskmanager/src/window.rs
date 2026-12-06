@@ -12,8 +12,8 @@
 
 slint::include_modules!();
 
-use aether_lifecycled::state::Band;
-use aether_powerd::analytics::BatteryAnalytics;
+use kuttu_lifecycled::state::Band;
+use kuttu_powerd::analytics::BatteryAnalytics;
 
 use slint::{ComponentHandle, ModelRc, VecModel};
 
@@ -530,22 +530,22 @@ pub fn demo_startup() -> Vec<crate::model::StartupItem> {
     use crate::model::{StartupItem, StartupScope};
     vec![
         StartupItem {
-            name: "Aether Mail".into(),
-            exec: "aether-mail --background".into(),
-            desktop_file: "/home/demo/.config/autostart/aether-mail.desktop".into(),
+            name: "Kuttu Mail".into(),
+            exec: "kuttu-mail --background".into(),
+            desktop_file: "/home/demo/.config/autostart/kuttu-mail.desktop".into(),
             enabled: true,
             scope: StartupScope::User,
         },
         StartupItem {
             name: "Backup".into(),
-            exec: "aether-backup --daily".into(),
-            desktop_file: "/etc/xdg/autostart/aether-backup.desktop".into(),
+            exec: "kuttu-backup --daily".into(),
+            desktop_file: "/etc/xdg/autostart/kuttu-backup.desktop".into(),
             enabled: true,
             scope: StartupScope::System,
         },
         StartupItem {
             name: "Podcast sync".into(),
-            exec: "aether-podcasts --sync".into(),
+            exec: "kuttu-podcasts --sync".into(),
             desktop_file: "/home/demo/.config/autostart/podcasts.desktop".into(),
             enabled: false,
             scope: StartupScope::User,
@@ -557,10 +557,10 @@ pub fn demo_startup() -> Vec<crate::model::StartupItem> {
 pub fn demo_services() -> Vec<crate::model::ServiceRow> {
     use crate::model::ServiceRow;
     [
-        ("aether-powerd.service", "active", "running", "AetherOS power daemon"),
-        ("aether-lifecycled.service", "active", "running", "AetherOS lifecycle daemon"),
-        ("aether-compositor.service", "active", "running", "AetherOS Wayland compositor"),
-        ("aether-updated.service", "inactive", "dead", "AetherOS update service"),
+        ("kuttu-powerd.service", "active", "running", "Kuttu-OS power daemon"),
+        ("kuttu-lifecycled.service", "active", "running", "Kuttu-OS lifecycle daemon"),
+        ("kuttu-compositor.service", "active", "running", "Kuttu-OS Wayland compositor"),
+        ("kuttu-updated.service", "inactive", "dead", "Kuttu-OS update service"),
         ("systemd-timesyncd.service", "failed", "failed", "Network time synchronisation"),
     ]
     .into_iter()
@@ -594,7 +594,7 @@ pub fn demo_users() -> Vec<crate::model::UserSession> {
 /// Sample Pack D history for the App history evidence render (documented demo
 /// data). It runs the real integrators — [`AppCpuTime::observe`] and
 /// [`AppNetworkHistory::update`] — hourly for seven days, so the screenshot
-/// exercises the same roll-up code AetherOS will run.
+/// exercises the same roll-up code Kuttu-OS will run.
 pub fn demo_pack_d() -> (crate::pack_d::AppCpuTime, crate::pack_d::AppNetworkHistory) {
     use crate::pack_d::{AppCpuTime, AppNetworkCounters, AppNetworkHistory};
     use std::collections::BTreeMap;
@@ -605,9 +605,9 @@ pub fn demo_pack_d() -> (crate::pack_d::AppCpuTime, crate::pack_d::AppNetworkHis
         .unwrap_or(0);
     let start_ms = now_ms.saturating_sub(7 * 24 * 3_600_000);
     let apps = [
-        ("org.aether.Browser", 62.0f32, 9_400_000u64),
-        ("org.aether.Player", 18.0, 1_200_000),
-        ("org.aether.Files", 3.0, 120_000),
+        ("org.kuttu.Browser", 62.0f32, 9_400_000u64),
+        ("org.kuttu.Player", 18.0, 1_200_000),
+        ("org.kuttu.Files", 3.0, 120_000),
     ];
     let mut cpu = AppCpuTime::default();
     let mut network = AppNetworkHistory::default();
@@ -644,7 +644,7 @@ pub fn demo_pack_d() -> (crate::pack_d::AppCpuTime, crate::pack_d::AppNetworkHis
                 app_state: None,
                 band: None,
                 cgroup: Some(format!(
-                    "/aether.slice/aether-apps.slice/aether-app-{app}-1a2b3c4d.scope"
+                    "/kuttu.slice/kuttu-apps.slice/kuttu-app-{app}-1a2b3c4d.scope"
                 )),
                 cgroup_frozen: None,
             })
@@ -697,11 +697,11 @@ pub fn demo_sensors() -> Vec<crate::model::SensorReading> {    vec![
 /// They are labelled as sample data in the status line.
 pub fn demo_rows() -> Vec<ProcessRow> {
     vec![
-        demo_row(4210, "aether-browser", 'R', 62.5, 980 * 1024 * 1024, EnergyImpact::High, Some(Band::Foreground)),
-        demo_row(4311, "aether-player", 'S', 18.2, 420 * 1024 * 1024, EnergyImpact::Medium, Some(Band::Visible)),
-        demo_row(4088, "aether-files", 'S', 3.4, 180 * 1024 * 1024, EnergyImpact::Low, None),
-        demo_row(1220, "aether-lifecycled", 'S', 1.1, 42 * 1024 * 1024, EnergyImpact::Low, Some(Band::System)),
-        demo_row(4902, "aether-bench", 'S', 0.0, 12 * 1024 * 1024, EnergyImpact::None, Some(Band::Background)),
+        demo_row(4210, "kuttu-browser", 'R', 62.5, 980 * 1024 * 1024, EnergyImpact::High, Some(Band::Foreground)),
+        demo_row(4311, "kuttu-player", 'S', 18.2, 420 * 1024 * 1024, EnergyImpact::Medium, Some(Band::Visible)),
+        demo_row(4088, "kuttu-files", 'S', 3.4, 180 * 1024 * 1024, EnergyImpact::Low, None),
+        demo_row(1220, "kuttu-lifecycled", 'S', 1.1, 42 * 1024 * 1024, EnergyImpact::Low, Some(Band::System)),
+        demo_row(4902, "kuttu-bench", 'S', 0.0, 12 * 1024 * 1024, EnergyImpact::None, Some(Band::Background)),
     ]
 }
 
@@ -716,16 +716,16 @@ fn demo_row(
 ) -> ProcessRow {
     // Deterministic demo cgroups: app rows look like sandboxed app scopes,
     // service rows like system units, so the Details tab shows both levels.
-    let cgroup = if matches!(name, "aether-lifecycled" | "aether-bench") {
-        format!("/aether.slice/aether-system.slice/{name}.service")
+    let cgroup = if matches!(name, "kuttu-lifecycled" | "kuttu-bench") {
+        format!("/kuttu.slice/kuttu-system.slice/{name}.service")
     } else {
-        let id = name.trim_start_matches("aether-");
+        let id = name.trim_start_matches("kuttu-");
         let mut chars = id.chars();
         let app = match chars.next() {
             Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
             None => id.to_string(),
         };
-        format!("/aether.slice/aether-apps.slice/aether-app-org.aether.{app}-1a2b3c4d.scope")
+        format!("/kuttu.slice/kuttu-apps.slice/kuttu-app-org.kuttu.{app}-1a2b3c4d.scope")
     };
     ProcessRow {
         pid,

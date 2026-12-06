@@ -1,7 +1,7 @@
 # Graphics spikes P0-T07 (S1: Slint layer-shell surface + blur request) and
 # P0-T08 (S2: minimal Smithay compositor shows one client window).
 #
-# The dev host is macOS; AetherOS targets Linux x86-64, so the spikes are
+# The dev host is macOS; Kuttu-OS targets Linux x86-64, so the spikes are
 # compiled and run on ubuntu-latest VMs (owner-approved route). This workflow
 # only PRODUCES the spike evidence (log markers); marking the roadmap tasks
 # Done is verified separately by the owner.

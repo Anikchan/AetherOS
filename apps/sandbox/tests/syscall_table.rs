@@ -13,7 +13,7 @@
 //! `docs/2026/11/27/results/sandbox-seccomp-hardening.md`.
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
-use aether_sandbox::seccomp::{SeccompArch, DENIED};
+use kuttu_sandbox::seccomp::{SeccompArch, DENIED};
 
 #[cfg(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))]
 fn compare(arch: SeccompArch, expected: &[(&str, i64)]) {

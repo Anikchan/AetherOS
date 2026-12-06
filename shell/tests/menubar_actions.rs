@@ -10,7 +10,7 @@
 //! test.
 //!
 //! The dropdown is the interesting case: the menu bar surface is only 28 px
-//! tall, so the panel lives in its own `aether-shell-menu` surface. This test
+//! tall, so the panel lives in its own `kuttu-shell-menu` surface. This test
 //! asserts the panel is drawn *inside* that surface's rectangle — the device bug
 //! was exactly a dropdown painted outside the surface that gets committed.
 //!
@@ -21,15 +21,15 @@ use std::rc::Rc;
 
 use i_slint_backend_testing::{ElementHandle, ElementQuery};
 
-use aether_shell::config::SettingsStore;
-use aether_shell::host::plan;
-use aether_shell::model::{self, Overlay};
-use aether_shell::paint::LayerPainter;
-use aether_shell::pointer::{PointerEvent, PointerKind, PointerRouter, BTN_LEFT};
-use aether_shell::services::{Battery, Services};
-use aether_shell::spawn::Spawner;
-use aether_shell::wayland;
-use aether_shell::{PowerMode, ShellController, ShellRoot};
+use kuttu_shell::config::SettingsStore;
+use kuttu_shell::host::plan;
+use kuttu_shell::model::{self, Overlay};
+use kuttu_shell::paint::LayerPainter;
+use kuttu_shell::pointer::{PointerEvent, PointerKind, PointerRouter, BTN_LEFT};
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::spawn::Spawner;
+use kuttu_shell::wayland;
+use kuttu_shell::{PowerMode, ShellController, ShellRoot};
 
 #[derive(Default)]
 struct QuietServices;
@@ -81,7 +81,7 @@ impl Spawner for RecordingSpawner {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-menubar-{}-{}",
+        "kuttu-menubar-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -150,7 +150,7 @@ fn logged(controller: &ShellController, line: &str) -> bool {
 
 #[test]
 fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
-    aether_ui::render::init().expect("software renderer platform");
+    kuttu_ui::render::init().expect("software renderer platform");
     let root = temp_config_root();
     let ui = ShellRoot::new().expect("ShellRoot");
     let controller = ShellController::new(
@@ -182,14 +182,14 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     let mut router = PointerRouter::new();
 
     // --- the logo is the start menu, and its search field filters ----------
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "AetherOS menu");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Kuttu-OS menu");
     assert_eq!(
         controller.state().overlay,
         Overlay::Launcher,
         "the logo opens the launcher"
     );
-    assert!(logged(&controller, "AETHER_SHELL_START_MENU: action=open"));
-    assert!(logged(&controller, "AETHER_SHELL_ACTIVATE: surface=menubar item=start-menu"));
+    assert!(logged(&controller, "KUTTU_SHELL_START_MENU: action=open"));
+    assert!(logged(&controller, "KUTTU_SHELL_ACTIVATE: surface=menubar item=start-menu"));
     assert_eq!(controller.ui().get_overlay(), Overlay::Launcher.code());
     // The launcher surface is mapped for as long as the panel is open.
     assert!(wayland::surface_open(
@@ -233,13 +233,13 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
 
     // --- a menu title opens a dropdown under the bar ----------------------
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "File");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "File");
     assert_eq!(
         controller.state().menu_title().as_deref(),
         Some("File"),
         "the File title opens its menu"
     );
-    assert!(logged(&controller, "AETHER_SHELL_MENU: menu=File action=open"));
+    assert!(logged(&controller, "KUTTU_SHELL_MENU: menu=File action=open"));
     assert_eq!(controller.ui().get_menu_open(), 1);
     // The dropdown has its own surface, and that surface is mapped only while
     // a menu is open.
@@ -297,23 +297,23 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     // Escape closes it and says so.
     assert!(controller.handle_key("escape"));
     assert!(controller.state().menu_open.is_none());
-    assert!(logged(&controller, "AETHER_SHELL_MENU: menu=File action=close"));
+    assert!(logged(&controller, "KUTTU_SHELL_MENU: menu=File action=close"));
 
     // --- a row performs its action and always logs ------------------------
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "File");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "File");
     assert_eq!(controller.state().menu_title().as_deref(), Some("File"));
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menu",
+        "kuttu-shell-menu",
         menu_placement,
         "New Window",
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_MENU: menu=File item=New Window action=new-window"
+        "KUTTU_SHELL_MENU: menu=File item=New Window action=new-window"
     ));
     assert!(controller.state().menu_open.is_none(), "a row closes the menu");
     assert!(
@@ -323,35 +323,35 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
 
     // Edit → Copy is app-side, but it must close the menu and log.
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "Edit");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Edit");
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menu",
+        "kuttu-shell-menu",
         menu_placement,
         "Copy",
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_MENU: menu=Edit item=Copy action=copy"
+        "KUTTU_SHELL_MENU: menu=Edit item=Copy action=copy"
     ));
     assert!(controller.state().menu_open.is_none());
 
     // View → Toggle Fullscreen emits the request the compositor will own.
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "View");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "View");
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menu",
+        "kuttu-shell-menu",
         menu_placement,
         "Toggle Fullscreen",
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_MENU: menu=View item=Toggle Fullscreen action=fullscreen"
+        "KUTTU_SHELL_MENU: menu=View item=Toggle Fullscreen action=fullscreen"
     ));
 
     // Window → Close closes the active app through the same handler the dock
@@ -365,18 +365,18 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
         .map(|app| app.id.clone())
         .expect("the launched app is in the registry");
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "Window");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Window");
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menu",
+        "kuttu-shell-menu",
         menu_placement,
         "Close",
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_MENU: menu=Window item=Close action=close-window"
+        "KUTTU_SHELL_MENU: menu=Window item=Close action=close-window"
     ));
     assert!(
         !controller
@@ -389,11 +389,11 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
 
     // --- a click outside the panel dismisses it ---------------------------
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "Edit");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Edit");
     assert!(controller.state().menu_open.is_some());
     // Inside the menu surface, far from the panel.
     let dismiss = PointerEvent {
-        surface: "aether-shell-menu",
+        surface: "kuttu-shell-menu",
         local: ((menu_rect.2 - 8) as f64, 8.0),
         placement: menu_placement,
         kind: PointerKind::Press(BTN_LEFT),
@@ -410,19 +410,19 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
         controller.state().menu_open.is_none(),
         "a click beside the panel closes the menu"
     );
-    assert!(logged(&controller, "AETHER_SHELL_MENU: menu=Edit action=close"));
+    assert!(logged(&controller, "KUTTU_SHELL_MENU: menu=Edit action=close"));
 
     // --- tray items open their panel and log it --------------------------
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "Sound");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Sound");
     assert_eq!(controller.state().overlay, Overlay::ControlCenter);
-    assert!(logged(&controller, "AETHER_SHELL_TRAY: item=sound action=open"));
+    assert!(logged(&controller, "KUTTU_SHELL_TRAY: item=sound action=open"));
     // The same item closes the panel it opened (the layer host draws no scrim
     // over the chrome, so the tray stays clickable).
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "Sound");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "Sound");
     assert_eq!(controller.state().overlay, Overlay::None);
-    assert!(logged(&controller, "AETHER_SHELL_TRAY: item=sound action=close"));
+    assert!(logged(&controller, "KUTTU_SHELL_TRAY: item=sound action=close"));
 
     // The volume, battery and Wi-Fi items are the same control centre trigger.
     for (label, item) in [
@@ -431,7 +431,7 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
         ("Bluetooth on", "bluetooth"),
     ] {
         let _ = painter.paint(controller.ui());
-        click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, label);
+        click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, label);
         assert_eq!(
             controller.state().overlay,
             Overlay::ControlCenter,
@@ -439,7 +439,7 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
         );
         assert!(logged(
             &controller,
-            &format!("AETHER_SHELL_TRAY: item={item} action=open")
+            &format!("KUTTU_SHELL_TRAY: item={item} action=open")
         ), "{label} logs the open: {:?}", controller.log.borrow());
         controller.open(Overlay::ControlCenter); // close it again
         assert_eq!(controller.state().overlay, Overlay::None);
@@ -451,37 +451,37 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menubar",
+        "kuttu-shell-menubar",
         menubar_placement,
         &clock_label,
     );
     assert_eq!(controller.state().overlay, Overlay::Notifications);
-    assert!(logged(&controller, "AETHER_SHELL_TRAY: item=clock action=open"));
+    assert!(logged(&controller, "KUTTU_SHELL_TRAY: item=clock action=open"));
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menubar",
+        "kuttu-shell-menubar",
         menubar_placement,
         &clock_label,
     );
     assert_eq!(controller.state().overlay, Overlay::None);
-    assert!(logged(&controller, "AETHER_SHELL_TRAY: item=clock action=close"));
+    assert!(logged(&controller, "KUTTU_SHELL_TRAY: item=clock action=close"));
 
     // --- no dead chrome: every row is either live or visibly disabled -----
     let menus = model::menus();
-    let aether = menus
+    let kuttu = menus
         .iter()
-        .find(|menu| menu.title == "AetherOS")
-        .expect("the AetherOS menu");
+        .find(|menu| menu.title == "Kuttu-OS")
+        .expect("the Kuttu-OS menu");
     // The session power rows run `systemctl` (2026-12-01), so they are live
     // rows, not the disabled placeholders they used to be.
     for label in ["Sleep", "Restart…", "Shut Down…"] {
-        let item = aether
+        let item = kuttu
             .items
             .iter()
             .find(|item| item.label == label)
-            .unwrap_or_else(|| panic!("{label} is in the AetherOS menu"));
+            .unwrap_or_else(|| panic!("{label} is in the Kuttu-OS menu"));
         assert!(item.enabled, "{label} runs through systemctl");
         assert!(matches!(
             model::MenuAction::resolve(&item.label),
@@ -514,26 +514,26 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     );
 
     // --- the app name opens the same menu as the logo ---------------------
-    // (2026-12-01 owner report: "Clicking on Aetheros name in menu bar does
+    // (2026-12-01 owner report: "Clicking on Kuttuos name in menu bar does
     // not provide the options like macos.") One code path: `logo-clicked`.
     controller.open(Overlay::None);
     let _ = painter.paint(controller.ui());
     click(
         controller.ui(),
         &mut router,
-        "aether-shell-menubar",
+        "kuttu-shell-menubar",
         menubar_placement,
-        "AetherOS app name",
+        "Kuttu-OS app name",
     );
     assert_eq!(
         controller.state().overlay,
         Overlay::Launcher,
         "the app name opens the start menu, like the logo"
     );
-    assert!(logged(&controller, "AETHER_SHELL_START_MENU: action=open"));
+    assert!(logged(&controller, "KUTTU_SHELL_START_MENU: action=open"));
     assert!(logged(
         &controller,
-        "AETHER_SHELL_ACTIVATE: surface=menubar item=start-menu"
+        "KUTTU_SHELL_ACTIVATE: surface=menubar item=start-menu"
     ));
     // And the spotlight's first rows are the registry, before any typing.
     assert!(
@@ -543,10 +543,10 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     );
 
     // --- a click on the wallpaper closes an overlay ----------------------
-    // The `aether-shell-background` surface covers the output; a pointer there
+    // The `kuttu-shell-background` surface covers the output; a pointer there
     // is a desktop click and must close the panel, exactly like Escape.
     let on_desktop = PointerEvent {
-        surface: "aether-shell-background",
+        surface: "kuttu-shell-background",
         local: (200.0, 400.0),
         placement: (0, 0),
         kind: PointerKind::Press(BTN_LEFT),
@@ -566,12 +566,12 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_DISMISS: source=desktop closed=overlay=launcher"
+        "KUTTU_SHELL_DISMISS: source=desktop closed=overlay=launcher"
     ));
 
     // The same click closes an open dropdown.
     let _ = painter.paint(controller.ui());
-    click(controller.ui(), &mut router, "aether-shell-menubar", menubar_placement, "View");
+    click(controller.ui(), &mut router, "kuttu-shell-menubar", menubar_placement, "View");
     assert!(controller.state().menu_open.is_some());
     router.route(controller.ui(), on_desktop);
     router.route(
@@ -587,7 +587,7 @@ fn the_menu_bar_opens_the_start_menu_dropdowns_and_panels() {
     );
     assert!(logged(
         &controller,
-        "AETHER_SHELL_DISMISS: source=desktop closed=menu=View"
+        "KUTTU_SHELL_DISMISS: source=desktop closed=menu=View"
     ));
 
     let _ = std::fs::remove_dir_all(root);

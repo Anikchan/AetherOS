@@ -61,7 +61,7 @@ mod tests {
 
     fn temp_path() -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-charge-{}-{}",
+            "kuttu-charge-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

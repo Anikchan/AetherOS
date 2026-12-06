@@ -2,7 +2,7 @@
 """P5-T08 — gate report generator for G-PM1 (50-app benchmark) and G-PM5
 (72-hour soak), D6 verification framework.
 
-Reads the JSON emitted by `aether-bench --json` plus optional soak samples and
+Reads the JSON emitted by `kuttu-bench --json` plus optional soak samples and
 emits a D6-format Markdown verdict. It never turns a model-host result into a
 PASS: hardware gates are PENDING until the reference machines run the harness
 (04 §10, `docs/2026/11/17/os-addendum-1/D6-verification-framework.md`).
@@ -64,7 +64,7 @@ def load_bench(path: str) -> dict[str, Any]:
 def load_soak_samples(path: str) -> list[dict[str, float]]:
     """TSV: cycle<TAB>mem_available_kb_before<TAB>mem_available_kb_after[<TAB>exit].
 
-    `exit` is the per-cycle `aether-bench` status; older files without the fourth
+    `exit` is the per-cycle `kuttu-bench` status; older files without the fourth
     column are treated as successful cycles.
     """
     samples: list[dict[str, float]] = []
@@ -91,7 +91,7 @@ def load_soak_samples(path: str) -> list[dict[str, float]]:
 
 
 def failed_cycles(samples: list[dict[str, float]]) -> int:
-    """Cycles whose `aether-bench` run exited non-zero."""
+    """Cycles whose `kuttu-bench` run exited non-zero."""
     return sum(1 for sample in samples if sample.get("exit", 0.0) != 0.0)
 
 

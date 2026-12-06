@@ -1,9 +1,9 @@
 [package]
-name = "aether-storage-analyzer"
+name = "kuttu-storage-analyzer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS storage analyzer: disk usage map and large file finder (Pack G, P7-PK-T04)"
+description = "Kuttu-OS storage analyzer: disk usage map and large file finder (Pack G, P7-PK-T04)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

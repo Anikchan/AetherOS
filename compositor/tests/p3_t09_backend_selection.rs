@@ -9,7 +9,7 @@
 //! 2. that DRM can only be selected when the crate was built with the `drm`
 //!    cargo feature,
 //! 3. that the real binary prints the resolved backend before doing anything
-//!    else, and that `AETHER_COMPOSITOR_BACKEND=headless` still boots the
+//!    else, and that `KUTTU_COMPOSITOR_BACKEND=headless` still boots the
 //!    headless backend with its two synthetic outputs.
 //!
 //! The hardware residual (a real page flip on the Dell) is recorded in
@@ -21,8 +21,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
-use aether_compositor::backend::{layer_location, BackendKind};
-use aether_compositor::{is_unknown_backend, select_backend};
+use kuttu_compositor::backend::{layer_location, BackendKind};
+use kuttu_compositor::{is_unknown_backend, select_backend};
 
 #[test]
 fn explicit_headless_always_wins() {
@@ -89,7 +89,7 @@ fn unknown_values_fall_back_to_headless_and_are_reported() {
 fn backend_names_round_trip() {
     for kind in [BackendKind::Headless, BackendKind::Drm] {
         assert_eq!(BackendKind::parse(kind.as_str()), Some(kind));
-        assert!(aether_compositor::BACKEND_ENV.ends_with("BACKEND"));
+        assert!(kuttu_compositor::BACKEND_ENV.ends_with("BACKEND"));
     }
     assert_eq!(BackendKind::parse("nope"), None);
 }
@@ -116,11 +116,11 @@ fn layer_surfaces_are_placed_on_their_anchored_edge() {
 fn binary_reports_the_selected_backend() {
     let log = TempDir::new("p3t09-log");
     let mut harness = Harness::new(&log, "headless");
-    harness.wait_for_marker("AETHER_COMPOSITOR_BACKEND: headless", 10);
+    harness.wait_for_marker("KUTTU_COMPOSITOR_BACKEND: headless", 10);
     // The headless backend still advertises both monitors.
-    harness.wait_for_marker("AETHER_COMPOSITOR_OUTPUT_COUNT: 2", 10);
+    harness.wait_for_marker("KUTTU_COMPOSITOR_OUTPUT_COUNT: 2", 10);
     assert!(
-        !harness.log().contains("AETHER_COMPOSITOR_DRM_"),
+        !harness.log().contains("KUTTU_COMPOSITOR_DRM_"),
         "headless run must not touch DRM: {}",
         harness.log()
     );
@@ -130,8 +130,8 @@ fn binary_reports_the_selected_backend() {
 fn unknown_backend_value_is_reported_and_headless_boots() {
     let log = TempDir::new("p3t09-unknown");
     let mut harness = Harness::new(&log, "not-a-backend");
-    harness.wait_for_marker("AETHER_COMPOSITOR_BACKEND: headless", 10);
-    harness.wait_for_marker("unknown AETHER_COMPOSITOR_BACKEND", 10);
+    harness.wait_for_marker("KUTTU_COMPOSITOR_BACKEND: headless", 10);
+    harness.wait_for_marker("unknown KUTTU_COMPOSITOR_BACKEND", 10);
 }
 
 struct Harness {
@@ -149,15 +149,15 @@ impl Harness {
         let log_path = log.path().join("compositor.log");
         let stdout = fs::File::create(&log_path).expect("create log");
         let stderr = stdout.try_clone().expect("clone log");
-        let child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", runtime_dir.path())
-            .env("AETHER_COMPOSITOR_BACKEND", backend)
+            .env("KUTTU_COMPOSITOR_BACKEND", backend)
             // No client ever connects: exit quickly once the grace expires.
-            .env("AETHER_COMPOSITOR_GRACE_MS", "200")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "200")
             .stdout(Stdio::from(stdout))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
         Self {
             child,
             log_path,

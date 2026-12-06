@@ -1,12 +1,12 @@
 # os-build/buildroot/ui/binaries.txt — workspace binaries installed into the
-# AetherOS image by os-build/post-build.sh (2026-11-28, UI image).
+# Kuttu-OS image by os-build/post-build.sh (2026-11-28, UI image).
 #
 # One entry per installed binary, tab separated:
 #
 #   <cargo package>	<installed binary>	<core|app>
 #
-# `core` binaries are the graphical session (aether-session.service and
-# aether-shell.service). If none of them can be built the image build fails,
+# `core` binaries are the graphical session (kuttu-session.service and
+# kuttu-shell.service). If none of them can be built the image build fails,
 # because that is exactly the "image with no Rust binary" bug this list exists
 # to close. `app` binaries are best effort: a failed app build is reported in
 # the build manifest and the launcher entry simply does not start.
@@ -18,24 +18,24 @@
 # <repo>/target/release/<binary> to $TARGET_DIR/usr/bin/<binary>.
 
 # --- graphical session (core) ---
-aether-compositor	aether-compositor	core
-aether-shell	aether-shell	core
-aether-shell	aether-greeter	core
+kuttu-compositor	kuttu-compositor	core
+kuttu-shell	kuttu-shell	core
+kuttu-shell	kuttu-greeter	core
 
 # --- applications (best effort) ---
-aether-archive	aether-archive	app
-aether-browser	aether-browser	app
-aether-calculator	aether-calculator	app
-aether-calendar	aether-calendar	app
-aether-documents	aether-documents	app
-aether-files	aether-files	app
-aether-images	aether-images	app
-aether-player	aether-player	app
-aether-taskmanager	aether-taskmanager	app
-aether-terminal	aether-terminal	app
-aether-text	aether-text	app
+kuttu-archive	kuttu-archive	app
+kuttu-browser	kuttu-browser	app
+kuttu-calculator	kuttu-calculator	app
+kuttu-calendar	kuttu-calendar	app
+kuttu-documents	kuttu-documents	app
+kuttu-files	kuttu-files	app
+kuttu-images	kuttu-images	app
+kuttu-player	kuttu-player	app
+kuttu-taskmanager	kuttu-taskmanager	app
+kuttu-terminal	kuttu-terminal	app
+kuttu-text	kuttu-text	app
 
 # --- system daemons (best effort, built with the app list) ---
 # `app` here means "must not fail the image on its own": a broken build leaves
 # the desktop running with no app freezing, which is the honest degradation.
-aether-freezer	aether-freezer	app
+kuttu-freezer	kuttu-freezer	app

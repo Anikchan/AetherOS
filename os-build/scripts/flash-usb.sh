@@ -1,12 +1,12 @@
 #!/bin/sh
-# flash-usb.sh — write an AetherOS image to a USB stick, verify it, and
+# flash-usb.sh — write an Kuttu-OS image to a USB stick, verify it, and
 # optionally hand the next UEFI boot to it.
 #
 # Run on the machine the stick is plugged into (normally Ubuntu on the Dell):
 #
-#   sudo os-build/scripts/flash-usb.sh aetheros-efi.img
-#   sudo os-build/scripts/flash-usb.sh aetheros-efi.img --device /dev/sda --switch
-#   os-build/scripts/flash-usb.sh aetheros-efi.img --dry-run
+#   sudo os-build/scripts/flash-usb.sh kuttuos-efi.img
+#   sudo os-build/scripts/flash-usb.sh kuttuos-efi.img --device /dev/sda --switch
+#   os-build/scripts/flash-usb.sh kuttuos-efi.img --dry-run
 #
 # Safety rules (each one refuses rather than guessing):
 #   - the image must exist and be at least 8 MiB (fat-finger guard);
@@ -18,8 +18,8 @@
 #   - after writing, the first <image size> bytes are read back and their
 #     SHA-256 is compared with the image's. A mismatch is a failure, not a note.
 #
-# --switch sets `BootNext` to the AetherOS entry with aether-boot-switch (needs
-# efibootmgr), so the next reboot lands in AetherOS without F12. AetherOS hands
+# --switch sets `BootNext` to the Kuttu-OS entry with kuttu-boot-switch (needs
+# efibootmgr), so the next reboot lands in Kuttu-OS without F12. Kuttu-OS hands
 # the boot back to the internal disk by itself on the following boot.
 
 set -eu
@@ -36,10 +36,10 @@ usage() {
 usage: flash-usb.sh <image> [--device /dev/sdX] [--switch] [--dry-run]
 
   --device DEV  target block device (default: the only USB block device found)
-  --switch      after a verified write, set BootNext to the AetherOS entry
-                (one-shot: AetherOS hands the next boot back to this disk)
+  --switch      after a verified write, set BootNext to the Kuttu-OS entry
+                (one-shot: Kuttu-OS hands the next boot back to this disk)
   --persistent  with --switch: write BootOrder instead of BootNext, so the
-                choice survives a power cut (an ESP marker makes AetherOS
+                choice survives a power cut (an ESP marker makes Kuttu-OS
                 restore the order on its next boot; see the boot-switch D6)
   --dry-run     validate everything and print the plan, write nothing
 EOF
@@ -130,7 +130,7 @@ say "sha256: $(sha256sum "$IMAGE" | cut -d' ' -f1)"
 
 if [ "$DRY_RUN" = 1 ]; then
     say "dry-run: would write $IMAGE -> $DEVICE, sync, read back and compare"
-    [ "$SWITCH" = 1 ] && say "dry-run: would then set the next boot to AetherOS ($([ "$PERSISTENT" = 1 ] && echo BootOrder || echo BootNext))"
+    [ "$SWITCH" = 1 ] && say "dry-run: would then set the next boot to Kuttu-OS ($([ "$PERSISTENT" = 1 ] && echo BootOrder || echo BootNext))"
     exit 0
 fi
 
@@ -151,22 +151,22 @@ say "verified: $READ_SHA"
 
 if [ "$SWITCH" = 1 ]; then
     script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-    say "setting the next boot to AetherOS ..."
-    if [ -x "$script_dir/aether-boot-switch.sh" ]; then
+    say "setting the next boot to Kuttu-OS ..."
+    if [ -x "$script_dir/kuttu-boot-switch.sh" ]; then
         if [ "$PERSISTENT" = 1 ]; then
-            "$script_dir/aether-boot-switch.sh" aether --persistent
+            "$script_dir/kuttu-boot-switch.sh" kuttu --persistent
         else
-            "$script_dir/aether-boot-switch.sh" aether
+            "$script_dir/kuttu-boot-switch.sh" kuttu
         fi
-    elif command -v aether-boot-switch >/dev/null 2>&1; then
+    elif command -v kuttu-boot-switch >/dev/null 2>&1; then
         if [ "$PERSISTENT" = 1 ]; then
-            aether-boot-switch aether --persistent
+            kuttu-boot-switch kuttu --persistent
         else
-            aether-boot-switch aether
+            kuttu-boot-switch kuttu
         fi
     else
-        say "aether-boot-switch not found; the stick is written, use F12 for this boot"
+        say "kuttu-boot-switch not found; the stick is written, use F12 for this boot"
     fi
 fi
 
-say "done. Reboot to boot AetherOS; it sets the next boot back to this disk."
+say "done. Reboot to boot Kuttu-OS; it sets the next boot back to this disk."

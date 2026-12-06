@@ -1,4 +1,4 @@
-//! AetherOS Files (P4-T08, F1 SHL-12).
+//! Kuttu-OS Files (P4-T08, F1 SHL-12).
 //!
 //! [`fsops`] holds every filesystem rule (sandboxed listing, sorting, search,
 //! selection, clipboard, trash) as plain Rust with unit tests. This module is
@@ -543,7 +543,7 @@ impl FilesController {
     /// Synthetic tree used by `--render` and first-run demos. Never reads the
     /// user's own files.
     pub fn demo() -> Result<Self, String> {
-        let root = std::env::temp_dir().join("aether-files-demo");
+        let root = std::env::temp_dir().join("kuttu-files-demo");
         let _ = std::fs::remove_dir_all(&root);
         build_demo_tree(&root).map_err(|error| error.to_string())?;
         let controller = Self::open(&root)?;
@@ -756,7 +756,7 @@ fn build_demo_tree(root: &Path) -> Result<(), std::io::Error> {
     fs::write(documents.join("Photo scan.jpg"), payload(220 * 1024))?;
     fs::write(pictures.join("Wallpaper.png"), payload(180 * 1024))?;
     fs::write(pictures.join("Screenshot 2026-11-23.png"), payload(96 * 1024))?;
-    fs::write(downloads.join("aether-sdk.tar.gz"), payload(30 * 1024))?;
+    fs::write(downloads.join("kuttu-sdk.tar.gz"), payload(30 * 1024))?;
     fs::write(projects.join("README.md"), "# Projects\n")?;
     Ok(())
 }
@@ -775,7 +775,7 @@ mod navigation_tests {
             std::sync::atomic::AtomicUsize::new(0);
         let root = loop {
             let candidate = std::env::temp_dir().join(format!(
-                "aether-files-nav-{}-{}-{}",
+                "kuttu-files-nav-{}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)

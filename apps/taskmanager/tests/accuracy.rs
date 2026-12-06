@@ -17,8 +17,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command};
 use std::time::{Duration, Instant};
 
-use aether_taskmanager::collect::{ProcFs, ProcessSampler};
-use aether_taskmanager::ProcessRow;
+use kuttu_taskmanager::collect::{ProcFs, ProcessSampler};
+use kuttu_taskmanager::ProcessRow;
 
 fn proc_available() -> bool {
     Path::new("/proc/self/stat").exists()
@@ -30,7 +30,7 @@ fn find(rows: &[ProcessRow], pid: u32) -> Option<&ProcessRow> {
 
 fn scratch(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-tm-accuracy-{name}-{}-{}",
+        "kuttu-tm-accuracy-{name}-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

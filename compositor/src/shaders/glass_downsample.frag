@@ -19,7 +19,7 @@
 // `sample_step` is the per-tap offset in normalised texture coordinates.
 //
 // Kernel: the 5-tap dual-Kawase "down" filter (Kawase 2015, used by KWin and
-// the AetherOS design doc D1 section 4). Each level halves the resolution, so
+// the Kuttu-OS design doc D1 section 4). Each level halves the resolution, so
 // the union of the whole chain blurs by roughly `radius_px` from the material.
 //_DEFINES_
 

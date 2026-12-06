@@ -1,9 +1,9 @@
 [package]
-name = "aether-powerd"
+name = "kuttu-powerd"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS power policy daemon: profiles, battery telemetry, estimator, tuner (P5, D5)"
+description = "Kuttu-OS power policy daemon: profiles, battery telemetry, estimator, tuner (P5, D5)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -1,11 +1,11 @@
-// AetherOS Browser — chrome, tabs, bookmarks, history, downloads (P4-T18).
+// Kuttu-OS Browser — chrome, tabs, bookmarks, history, downloads (P4-T18).
 //
 // The rendering surface is the engine adapter's job (`src/engine.rs`): the
 // embedded WebKitGTK surface arrives with the graphics bring-up. This window is
 // the real browser chrome and data model, driven from Rust.
 
 import {
-    Tokens, Icon, IconKind, GlassPanel, AetherButton, IconButton, SegmentedControl,
+    Tokens, Icon, IconKind, GlassPanel, KuttuButton, IconButton, SegmentedControl,
     SearchField, Badge, Pill, Divider, SectionLabel, ListRow,
 } from "../../../ui/design.slint";
 
@@ -284,7 +284,7 @@ component Sidebar inherits Rectangle {
                     HorizontalLayout {
                         SectionLabel { label: "HISTORY"; }
                         Rectangle { horizontal-stretch: 1; background: transparent; }
-                        AetherButton { text: "Clear"; clicked => { root.clear-history(); } }
+                        KuttuButton { text: "Clear"; clicked => { root.clear-history(); } }
                     }
                     for row in root.history : Rectangle {
                         height: 44px;
@@ -361,7 +361,7 @@ component HomePage inherits Rectangle {
         spacing: Tokens.space(4);
 
         Text {
-            text: "AetherOS Browser";
+            text: "Kuttu-OS Browser";
             color: Tokens.text;
             font-size: Tokens.font-hero;
             font-weight: 700;
@@ -385,7 +385,7 @@ component HomePage inherits Rectangle {
                     height: 100%;
                     alignment: center;
                     spacing: Tokens.space(2);
-                    for bookmark in root.quick : AetherButton {
+                    for bookmark in root.quick : KuttuButton {
                         text: bookmark.title;
                         clicked => { root.open-url(bookmark.url); }
                     }
@@ -424,7 +424,7 @@ component HomePage inherits Rectangle {
 }
 
 export component BrowserApp inherits Window {
-    title: "AetherOS Browser";
+    title: "Kuttu-OS Browser";
     width: 1200px;
     height: 800px;
     background: Tokens.background;

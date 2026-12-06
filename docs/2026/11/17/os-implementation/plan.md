@@ -15,12 +15,12 @@ resume without duplication.
 
 | Task | State | Notes |
 | --- | --- | --- |
-| P0-T05 Repository layout and CI skeleton | **Done (2026-11-17)** | Cargo workspace: `aether-compositor`, `aether-shell`, `aether-lifecycled`, `aether-installer`; `apps/`, `os-build/` placeholders; GitHub Actions CI. Verified: `cargo build --workspace` and `cargo test --workspace` pass (4/4). Rust 1.100.0 installed via Homebrew. Git repo initialized on `main`; CI runs on first push (no remote yet). |
+| P0-T05 Repository layout and CI skeleton | **Done (2026-11-17)** | Cargo workspace: `kuttu-compositor`, `kuttu-shell`, `kuttu-lifecycled`, `kuttu-installer`; `apps/`, `os-build/` placeholders; GitHub Actions CI. Verified: `cargo build --workspace` and `cargo test --workspace` pass (4/4). Rust 1.100.0 installed via Homebrew. Git repo initialized on `main`; CI runs on first push (no remote yet). |
 | P0-T03 Legal notes | **Done (2026-11-17)** | Licenses verified via researcher (cited web research) and recorded in 02 section 3.1. Key rules: never ship genuine Windows DLLs with Wine; Slint royalty-free path needs attribution (About screen or download-page badge); keep H.264/AAC out of any publicly distributed image. Public-release re-check stays in P0-T03b. |
 | P0-T06 Linux test environment | **Done (2026-11-17)** | QEMU 11.1.3 + sevenzip installed via Homebrew. `os-build/test/boot-test.sh` boots the Alpine 3.24.4 x86-64 placeholder ISO to the login prompt in BIOS (SeaBIOS) and UEFI (EDK2 pflash; QEMU 11 rejects edk2 via `-bios`) modes. Results (D6 format): `docs/2026/11/17/results/p0-t06-boot-test.md`. Spare-PC validation moves to P2. |
 | P0-T04 Hardware list | **Done (2026-11-18)** | 04 section 6.2: Reference 1 = spare Dell laptop (i5, integrated graphics, 24 GB RAM, Windows installed; primary OS test machine); dev host recorded. Device details pending P2-T08. |
 | Remote / CI | **Done (2026-11-18)** | `origin` = `https://github.com/Anikchan/AetherOS.git`; `main` pushed and tracking. Owner should confirm the Actions run (private repo — anonymous API check returns 404). |
-| P1-T01 Buildroot config + kernel fragment | **In progress** | `os-build/kernel/aether.fragment`, `os-build/buildroot/aetheros_defconfig` + README, `kernel-config` CI workflow. First Buildroot build pending in the Linux VM. |
+| P1-T01 Buildroot config + kernel fragment | **In progress** | `os-build/kernel/kuttu.fragment`, `os-build/buildroot/kuttuos_defconfig` + README, `kernel-config` CI workflow. First Buildroot build pending in the Linux VM. |
 | P0-T02 ADR review | **Done (2026-11-17)** | Owner accepted ADR-001 to ADR-023: Groups 1 and 2 as proposed; ADR-004/009/021 accepted with spike safeguards (S1/S5/S6 still validate; fallbacks unchanged). Statuses updated in D2 section 9; D7 kernel note updated. |
 | P0-T07 Spike S1 (Slint layer-shell + blur) | Pending | Needs a Linux/Wayland session — run inside the QEMU VM or a Linux environment; VM has no Wayland compositor session yet. Slint evaluation can start on macOS headless partially, but layer-shell requires Linux. |
 | P0-T08 Spike S2 (Smithay compositor) | Pending | Needs Linux (DRM/KMS); run in VM or on the spare PC. |
@@ -76,10 +76,10 @@ resume without duplication.
   `main` pushed and tracking. CI runs remotely; anonymous API check returns
   404 (private repo), so the owner should confirm the Actions run — the
   workflow commands are the same ones verified locally.
-- 2026-11-18: P1-T01 In progress: `os-build/kernel/aether.fragment` (PSI per
+- 2026-11-18: P1-T01 In progress: `os-build/kernel/kuttu.fragment` (PSI per
   spike S3 finding, cgroup v2/freezer, zram, squashfs/ext4/Btrfs, EFI stub,
   DRM Intel/AMD, tickless, virtio, binder) and
-  `os-build/buildroot/aetheros_defconfig` + README drafted;
+  `os-build/buildroot/kuttuos_defconfig` + README drafted;
   `kernel-config` CI workflow added to validate the fragment on every push.
   First full Buildroot build pending in the Linux VM.
 - 2026-11-18: Session resumed after server restart; all work verified intact
@@ -104,8 +104,8 @@ resume without duplication.
   P1-T07 (legacy BIOS GRUB), P1-T06/T08 (numbers from CI logs).
 - 2026-11-18: P1-T05/T07 In progress: post-image.sh builds the UKI
   (linuxx64.efi.stub + bzImage + embedded cmdline) and a genimage
-  `aetheros-efi.img` (ESP + squashfs root); make-bios-image.sh builds a GRUB2
-  i386-pc MBR `aetheros-bios.img`; CI runs OVMF and SeaBIOS boot tests for
+  `kuttuos-efi.img` (ESP + squashfs root); make-bios-image.sh builds a GRUB2
+  i386-pc MBR `kuttuos-bios.img`; CI runs OVMF and SeaBIOS boot tests for
   both chains plus the existing direct-kernel smoke test. Pushed; evidence
   pending owner confirmation of the CI run. Next after green: P1-T06/T08
   numbers → D6 results log; then P2 or remaining P0 graphics spikes (VM).
@@ -168,13 +168,13 @@ resume without duplication.
   with "recent account payments have failed or your spending limit needs to
   be increased". Owner must fix billing before P1 verification. S1 pivoted to
   local-only P2 prep: appended a P2 section (sound, cfg80211/mac80211,
-  Bluetooth, input, sleep/resume) to `os-build/kernel/aether.fragment`, and
-  created `os-build/buildroot/aetheros-p2-additions.defconfig` documenting the
+  Bluetooth, input, sleep/resume) to `os-build/kernel/kuttu.fragment`, and
+  created `os-build/buildroot/kuttuos-p2-additions.defconfig` documenting the
   Mesa/Vulkan + PipeWire + firmware Buildroot symbols to merge when P2 starts.
   Tracker P1 row updated with the billing block. No active defconfig change
   (keeps the P1 150 MB gate meaningful).
 - 2026-11-23: S1 started P3-T01 (compositor skeleton). Created `compositor/src/lib.rs`
-  (AetherCompositor: Wayland core, XDG shell, layer shell, SHM, buffer commit
+  (KuttuCompositor: Wayland core, XDG shell, layer shell, SHM, buffer commit
   detection, seat handler) and `compositor/src/main.rs`. Based on spike S2.
   Type-checks clean on x86_64-unknown-linux-gnu. Builds on macOS with
   LIBRARY_PATH. DRM/KMS/input/output deferred to P2. Tracker P3 row updated
@@ -214,7 +214,7 @@ resume without duplication.
   options still present plus P2 additions; reviewed boot-chain scripts
   (ci-boot*.exp, post-image.sh, make-bios-image.sh, grub.cfg) — internally
   consistent. Local kernel-config validation **passed**: base x86_64 defconfig +
-  `aether.fragment` merged (fragment appended, then `make ARCH=x86_64
+  `kuttu.fragment` merged (fragment appended, then `make ARCH=x86_64
   olddefconfig`) using rustup's `ld.lld` as `LD`; all 17 required options and
   the P2 additions resolved to `=y`. `merge_config.sh` itself needs GNU sed
   (unavailable on macOS) so the append+olddefconfig route was used. The
@@ -230,11 +230,11 @@ resume without duplication.
   firmware) pushed (ec4199a); CI verified (image 27 MB, all boot chains green,
   run 45155405768). P0-T10, P2-T01, P2-T07, P2-T08, P2-T02 all Done. Remaining
   S1 work: P2-T03..T06 (Wi-Fi/BT, audio, input, sleep/resume) need bare-metal
-  AetherOS on the Dell. Dell ready (Ubuntu, SSH, runner, reserved IP).
+  Kuttu-OS on the Dell. Dell ready (Ubuntu, SSH, runner, reserved IP).
 
 - 2026-11-20: Session S4 (tooling & infra) completed autonomously: hardened boot-test.sh; added disk-image-test.sh; added os-build/Makefile and os-build/scripts/* (type-check, fetch-kernel, ci-local, metrics-export, artifact-clean, kernel-config-check) with README; added metrics/TEMPLATE.txt; updated ci.yml (concurrency, cargo cache, timeouts, artifact retention, optional notify-on-failure) and added artifact-cleanup.yml; added concurrency to coverage-sample, graphics-spikes, init-compare, wine-spike; updated os-build/README.md. Out-of-territory items recorded as proposals for S1/S2.
 
-- 2026-11-20: Session S3 (docs & design) completed autonomously: reviewed/updated design docs (internal-architecture ADR-004/009/012 status + Slint spike note; ui-design Slint layer-shell/blur implementation note; process-manager PSI caveat; power-management battery/PSI notes); updated feature docs 01/02/03/07 with spike findings; updated project README status line; updated p1-boot-speed.md with billing-block note (no fabricated numbers); opportunistic nexa- -> aether- rename across S3 territory (design/, features/, README, boot results). D6 logs for P0-T06/T09/T12/T07-T08 already present; P1-T06/T08 stays pending on billing. Tracker (roadmap section 4) left to S1. Parallel WIP from S1/S2/S4 left untouched.
+- 2026-11-20: Session S3 (docs & design) completed autonomously: reviewed/updated design docs (internal-architecture ADR-004/009/012 status + Slint spike note; ui-design Slint layer-shell/blur implementation note; process-manager PSI caveat; power-management battery/PSI notes); updated feature docs 01/02/03/07 with spike findings; updated project README status line; updated p1-boot-speed.md with billing-block note (no fabricated numbers); opportunistic nexa- -> kuttu- rename across S3 territory (design/, features/, README, boot results). D6 logs for P0-T06/T09/T12/T07-T08 already present; P1-T06/T08 stays pending on billing. Tracker (roadmap section 4) left to S1. Parallel WIP from S1/S2/S4 left untouched.
 
 - 2026-11-20: Coordination pass (main agent). Verified all unblocked work: cargo build/test pass; ci-local.sh pass (budgets 0 failed); type-check.sh pass (x86_64-unknown-linux-gnu). S1/S2/S3/S4 autonomous runs all complete and pushed; working tree clean. Remaining blockers are owner-action only: (1) GitHub Actions billing failure (S1) — fix billing so P1 verification can run; (2) spare Dell + battery (S2) for P0-T10/P2-T08/P2-T07; (3) graphical VM / Wine + Xvfb for P0-T12 GUI (S2/S4). No further startable tasks in any session territory. Parallel WIP left untouched.
 
@@ -286,7 +286,7 @@ resume without duplication.
 - 2026-11-23: **Session S3 / session-1 autonomous run — P4 desktop shell and
   default apps.** Started the P4 block (tracker row moved to In progress).
   Delivered:
-  (a) `ui/` — new `aether-ui` design-system crate implementing design D1
+  (a) `ui/` — new `kuttu-ui` design-system crate implementing design D1
   tokens, original 24×24 line icons, the widget kit (buttons, toggles, sliders,
   segmented control, search field, list rows, badges, pills, glass panel) and a
   headless PNG renderer over the software renderer (works on the macOS host and
@@ -315,19 +315,19 @@ resume without duplication.
   all), theme token reload with last-valid semantics, keybinding normalization
   and conflict detection, Lua hooks (200 ms limit, auto-disable, real `lua`
   run and timeout verified), F15 feature packs with cost preview and idle
-  budget, and `aetherctl` (config/theme/keybindings/hooks/features/apps/
+  budget, and `kuttuctl` (config/theme/keybindings/hooks/features/apps/
   version). `installer/` implements lsblk/hardware detection, F5 pre-checks,
   alongside/erase dry-run planning (free space, NTFS shrink, swap, boot menu),
   systemd-boot entries and uninstall planning. Verified: 57 tests pass.
-  lifecycled processes `aetherctl apps suspend|quit` control commands.
+  lifecycled processes `kuttuctl apps suspend|quit` control commands.
   P7-T05 is deferred by the roadmap; P8-T01 (live image) and P8-T05 (Secure
   Boot) remain pending. Evidence:
   `docs/2026/11/23/results/p7-p8-config-installer.md`.
 - 2026-11-23: **S4** remaining startable items: Pack G storage analyzer
   (`apps/storage-analyzer`, 5 tests, du comparison ≤ 1%), image checksum
   script (`os-build/scripts/image-checksum.sh`, create/verify/tamper verified),
-  default-deny firewall rules (`os-build/security/aether-firewall.nft`; nft
-  syntax check pending AetherOS), and P10-T03 user/developer guides. Evidence:
+  default-deny firewall rules (`os-build/security/kuttu-firewall.nft`; nft
+  syntax check pending Kuttu-OS), and P10-T03 user/developer guides. Evidence:
   `docs/2026/11/23/results/p9-p10-packs-docs.md`. All S4 crates green
   (258 tests across 10 crates); workspace builds with
   `LIBRARY_PATH=$(brew --prefix)/lib` (the compositor needs xkbcommon).
@@ -341,21 +341,21 @@ resume without duplication.
   chainloads Windows). Nine ambiguity refusals with tests, and a `guard()` that
   rejects BootOrder writes, Windows-entry deletion and unverified NVRAM writes.
   `disk.rs` now reads `lsblk` `PTTYPE` so MBR disks are not reported as GPT.
-  Verified: `cargo test -p aether-installer` 73 tests green (52 lib + 13 boot
+  Verified: `cargo test -p kuttu-installer` 73 tests green (52 lib + 13 boot
   plan + 3 fuzz + 5 LUKS), clippy clean for the new module, dry-run transcripts
   in evidence. Hardware-gated: INS-AC-04 and INS-AC-09 (live image on the real
   machines). Evidence:
   `docs/2026/11/29/results/installer-p8-t04-bootloader-plan.md`.
 - 2026-11-29: **S-dev (installer)** P8-T06 uninstall execution. `uninstall
   --apply --yes` runs the planned steps through an injected `CommandRunner`
-  (read → apply → read-back), removes only the AetherOS NVRAM entry and only
-  planned AetherOS partitions, then optionally grows Windows
+  (read → apply → read-back), removes only the Kuttu-OS NVRAM entry and only
+  planned Kuttu-OS partitions, then optionally grows Windows
   (`parted resizepart` + `ntfsresize --expand`). The guard runs before any
-  command and refuses BootOrder writes, non-AetherOS entry/partition deletes and
+  command and refuses BootOrder writes, non-Kuttu-OS entry/partition deletes and
   unknown programs; execution refuses without both flags, without a read NVRAM,
   and on legacy BIOS + Windows (boot-sector repair missing). A per-phase
   `RollbackJournal` (`--journal FILE`, `resume_from()`) supports reporting and
-  resuming a half-applied uninstall. Verified: `cargo test -p aether-installer`
+  resuming a half-applied uninstall. Verified: `cargo test -p kuttu-installer`
   84 tests green (57 lib + 13 boot plan + 3 fuzz + 5 LUKS + 6 uninstall), clippy
   clean for the module. Hardware-gated: INS-AC-05/06/07 and the real
   `efibootmgr`/`parted`/`ntfsresize` runs. Evidence:
@@ -366,7 +366,7 @@ resume without duplication.
   sidecar + empty-image + downgrade + in-progress) so a bad download is refused
   before the inactive slot or state file is touched, and atomic state saves
   (temp → fsync → rename → dir fsync) so power loss mid-update keeps the previous
-  state. Verified: `cargo test -p aether-update` 58 tests green (52 lib + 3
+  state. Verified: `cargo test -p kuttu-update` 58 tests green (52 lib + 3
   checksum gate + 3 RAUC flow), clippy clean, live CLI transcript in evidence.
   Remaining hardware/keys-gated: real Personal Edition artifact verification on
   the Dell, A/B slot write + reboot handshake, physical power-loss drill,
@@ -375,7 +375,7 @@ resume without duplication.
 - 2026-11-23: **S4** P5-T08 50-app benchmark re-run with 50 real client
   processes: B1/B3/B4/B5/G-PM2/G-PM4 PASS (6 kills, band order), harness
   stdout-inheritance leak fixed; compressed soak run completes. P7-PK-T02 Pack
-  E (limits/downtime + `aether-limits`, 6 tests) and P9-T06 parser fuzzing
+  E (limits/downtime + `kuttu-limits`, 6 tests) and P9-T06 parser fuzzing
   (27,000+ inputs, no panic) added. Evidence:
   `docs/2026/11/23/results/p5-t08-bench-50.md`,
   `docs/2026/11/23/results/p7pk-e-p9-fuzz.md`. Full 72 h soak, hardware gates
@@ -383,7 +383,7 @@ resume without duplication.
 - 2026-11-23: **S4** P9-T01/T02 A/B update state machine in `update/`:
   checksum/signature/downgrade guards, inactive-slot staging, pending→active,
   boot-attempt limit with automatic rollback, health pass/fail, JSON
-  persistence, `aether-update` CLI. Verified: 9 tests pass and the CLI rolls
+  persistence, `kuttu-update` CLI. Verified: 9 tests pass and the CLI rolls
   back on the 4th boot. RAUC image wiring and real boot-failure detection stay
   pending (S1 image work). Evidence:
   `docs/2026/11/23/results/p9-ab-updates.md`.
@@ -392,7 +392,7 @@ resume without duplication.
   delivered the nine default apps; each was verified by this session with
   `cargo test -p <crate>` and by opening its rendered screenshot. Totals now:
   193 unit tests + 11 headless interaction tests, `cargo test --workspace
-  --exclude aether-compositor` green (compositor needs libxkbcommon, present in
+  --exclude kuttu-compositor` green (compositor needs libxkbcommon, present in
   CI and on Linux). Review fixes applied here: archive toolbar overflow, clipped
   archive path field, calendar event-dot placement, calendar field placeholders.
   The shell gained a daily Focus schedule (`FocusSchedule`, overnight windows
@@ -417,7 +417,7 @@ resume without duplication.
   (`features/05-installer-dual-boot.md`) now documents standalone GRUB as the
   shipped-image and installer default for UEFI, with systemd-boot as the
   `--boot-manager systemd-boot` option, because the image built by
-  `os-build/board/aetheros/post-image.sh` and `installer/src/bootloader.rs`
+  `os-build/board/kuttuos/post-image.sh` and `installer/src/bootloader.rs`
   both boot GRUB while systemd-boot exists only as a dry-run plan. This is a
   document change, not a code change (the image works). It also corrects the
   section's UKI claim: the image ships a plain `/bzImage`, no UKI, nothing
@@ -453,7 +453,7 @@ resume without duplication.
   a client cursor surface. New `backend/cursor.rs` draws a 12x19 arrow from a
   mask (black outline, white fill, hotspot at the tip) as a
   `MemoryRenderBufferRenderElement` with `Kind::Cursor`, for every status except
-  `Hidden`/`Surface`; `AETHER_COMPOSITOR_CURSOR: source=builtin|client` on
+  `Hidden`/`Surface`; `KUTTU_COMPOSITOR_CURSOR: source=builtin|client` on
   change. The DRM path damages a 32x32 box on motion, so only the cursor
   repaints.
 - **Invisible panels took the pointer**: `pointer_target()` hit-tested Top and
@@ -465,7 +465,7 @@ resume without duplication.
   test.
 - **Flashing is instrumented, not yet fixed**: `SURFACE_ELEMENT` logs once and
   `FRAME` is sampled, so a panel missing from alternate frames was invisible.
-  `AETHER_COMPOSITOR_ELEMENT_SET` prints the composited set on change, the frame
+  `KUTTU_COMPOSITOR_ELEMENT_SET` prints the composited set on change, the frame
   dump captures sequences (`DUMP_FRAME_EVERY`/`_COUNT`), and
   `compositor/scripts/frame-sequence.py` grades a folder of PPMs
   (`--expect stable`). The KMS checklist grades both (`element set`, `pointer
@@ -474,7 +474,7 @@ resume without duplication.
   stable (`dock` buffers byte-identical, `menubar` differs by 63 px of clock
   text, background buffer 1 unused), so the blink is compositor-side and the
   frame sequence will identify the frame class that loses the panels.
-- Gates: `cargo test -p aether-compositor` 106 + all suites green,
+- Gates: `cargo test -p kuttu-compositor` 106 + all suites green,
   `check-linux-target.sh`, `check-shaders.sh`, `kms-checklist.sh --selftest`
   (now 13 cases), fixtures `24/0/1` full, `23/0/2` minimal.
 
@@ -492,14 +492,14 @@ resume without duplication.
 - **Lag**: the tier policy consumed the modelled `est_ms` (0.000), so softpipe
   stayed at Full with measured ~1 s frames. `DrmBackend::present` measures
   itself, reports `render_ms=` and feeds the policy; a measured degrade is
-  latched; the dwell is 3 measured frames (`AETHER_COMPOSITOR_TIER_DWELL`).
+  latched; the dwell is 3 measured frames (`KUTTU_COMPOSITOR_TIER_DWELL`).
 - **Dump orientation**: the readback is bottom-up on this boot (modifier
   dependent), so every captured frame is a vertical mirror of the panel;
   `frame-sequence.py` detects and normalises it. 19/19 frames hold the menu bar
   and dock (`SEQUENCE: stable`).
-- **Reboot at 00:29** with no failsafe evidence: `aether.boot=stay` was set (by
+- **Reboot at 00:29** with no failsafe evidence: `kuttu.boot=stay` was set (by
   design it suppresses the auto-return), so the likely path is the hardware
-  watchdog under sustained ~1 fps load; `BootOrder` (Ubuntu first, AetherOS
+  watchdog under sustained ~1 fps load; `BootOrder` (Ubuntu first, Kuttu-OS
   appended) took the machine back to Ubuntu unaided.
 - Next round: deploy, then a diagnostic boot **without** `stay` (BootNext one
   shot) so the failsafe can act, armed with the frame sequence; acceptance in
@@ -522,13 +522,13 @@ resume without duplication.
   the new one passes; no other golden test pinned the tint).
 - **Click proof**: `shell/tests/pointer_click.rs` only asserted "active_app is
   non-empty", which is true before the click — it now installs a recording
-  `Spawner` and requires `AETHER_SHELL_ACTIVATE: surface=dock item=<id>` and
+  `Spawner` and requires `KUTTU_SHELL_ACTIVATE: surface=dock item=<id>` and
   exactly one `launch_argv(<id>)` start, plus a press+release with no
   enter/motion (a touchpad tap). It passes with `shell/src/pointer.rs`
   unchanged, so the router was already correct: press/release share the window
   coordinates and the release hit test is live.
-- **Gates**: `cargo test -p aether-shell` 213 tests green, `cargo build
-  -p aether-shell` green. Evidence: `docs/2026/11/30/results/dock-contrast-and-click.md`.
+- **Gates**: `cargo test -p kuttu-shell` 213 tests green, `cargo build
+  -p kuttu-shell` green. Evidence: `docs/2026/11/30/results/dock-contrast-and-click.md`.
 - Next: after the next flash, tap a dock tile on the Dell and grep the four
   journal markers listed in that document (needs the device).
 
@@ -545,23 +545,23 @@ resume without duplication.
 - **Logo → start menu**: `logo-clicked` → `start_menu()` → `Overlay::Launcher`
   (toggle), `Launcher.init` focuses the search field, letters/space/backspace
   edit the query (`model::type_search`/`backspace_search`), Enter launches the
-  first result, Esc closes. Marker `AETHER_SHELL_START_MENU: action=open|close`.
+  first result, Esc closes. Marker `KUTTU_SHELL_START_MENU: action=open|close`.
 - **Titles → dropdowns**: the table moved to `model::menus()` + `MenuAction`, so
-  click, keyboard and tests agree. `File`/`Edit`/`View`/`Window`/`AetherOS` rows
+  click, keyboard and tests agree. `File`/`Edit`/`View`/`Window`/`Kuttu-OS` rows
   act (New Window, Close Window/Close, Settings, Lock) or publish a log-only
-  request; every row logs `AETHER_SHELL_MENU: menu=<title> item=<row>
+  request; every row logs `KUTTU_SHELL_MENU: menu=<title> item=<row>
   action=<verb>`, open/close log `action=open|close`, the keyboard highlight logs
   `action=highlight`. Up/Down/Enter/Space/Esc work while open; clicking outside
   or any panel request closes the menu; the Tab focus ring is untouched.
 - **The dropdown surface**: new lazy Top-layer surface `menu`
-  (`aether-shell-menu`, top+left, `margin_top` = menu-bar height, 600×240 ×
+  (`kuttu-shell-menu`, top+left, `margin_top` = menu-bar height, 600×240 ×
   text-scale, exclusive 0, keyboard none). `wayland::surface_open(name, overlay,
   menu_open)` maps it only while a menu is open; the panel is drawn inside it at
   the clicked title's `absolute-position.x`, clamped so it can never leave the
   committed buffer.
 - **Tray → panels**: all six items open the control centre (Wi-Fi, Bluetooth,
   sound, battery) or the notification centre (bell, clock) and log
-  `AETHER_SHELL_TRAY: item=<name> action=open|close`.
+  `KUTTU_SHELL_TRAY: item=<name> action=open|close`.
 - **Dead chrome**: `Sleep`/`Restart…`/`Shut Down…` are `enabled: false` (no
   session-manager interface); Copy/Paste/Undo, Toggle Fullscreen and
   Minimize/Maximize are honest requests that close the menu and log.
@@ -571,13 +571,13 @@ resume without duplication.
   tests; `interaction.rs` and `compositor_handshake.rs` updated for the new tray
   behaviour and the 10-surface plan. Also fixed a pre-existing
   `freezer::adopt("")` id-validation bug that kept the suite red.
-- **Gates**: `cargo build -p aether-shell` green; `cargo test -p aether-shell`
+- **Gates**: `cargo build -p kuttu-shell` green; `cargo test -p kuttu-shell`
   167 lib + every integration suite green (compositor_handshake 7, including the
   real headless compositor). Evidence:
   `docs/2026/12/01/results/menubar-interactions.md`.
 - Next (needs the device): flash, click the logo / a title / a tray item and
-  grep `AETHER_SHELL_(START_MENU|MENU|TRAY)` in the shell journal; confirm
-  `aether-shell-menu` binds only once a menu is opened. Follow-ups: wire
+  grep `KUTTU_SHELL_(START_MENU|MENU|TRAY)` in the shell journal; confirm
+  `kuttu-shell-menu` binds only once a menu is opened. Follow-ups: wire
   Copy/Paste/Undo to the app IPC and fullscreen/minimize/maximize to the WM
   protocol; add digits/punctuation to the keymap so they can be typed into the
   launcher search.
@@ -587,7 +587,7 @@ resume without duplication.
 Owner reports: *"Wifi button does not provide option to select wifi ssid to
 connect. Same for bt. Those two just gets turned on and off."* · *"Brightness
 slider does not work."* · *"Clicking outside the modal does not close this."* ·
-*"Clicking on Aetheros name in menu bar does not provide the options like
+*"Clicking on Kuttuos name in menu bar does not provide the options like
 macos."* · *"When spotlight opens, all available apps also to be shown at least
 a few rows."*
 
@@ -606,17 +606,17 @@ a few rows."*
   `/sys/class/backlight/*/brightness` (range from `max_brightness`, level 0
   clamped to one step), the slider starts at the panel's real level at startup
   and at every panel open, and it is drawn disabled with a note when there is no
-  node (`AETHER_SHELL_BRIGHTNESS: result=no-backlight`).
+  node (`KUTTU_SHELL_BRIGHTNESS: result=no-backlight`).
 - **Click outside**: a root-level `TouchArea` declared under every panel turns a
-  wallpaper click (`aether-shell-background` on the device) into the Esc path:
+  wallpaper click (`kuttu-shell-background` on the device) into the Esc path:
   menu and overlay close, the passphrase prompt clears, and
-  `AETHER_SHELL_DISMISS: source=desktop closed=...` is logged. No `wayland.rs` or
+  `KUTTU_SHELL_DISMISS: source=desktop closed=...` is logged. No `wayland.rs` or
   `layers.rs` change was needed — the pointer already arrives on the background
   surface with placement `0,0`.
-- **App name**: the `AetherOS` label fires the logo's own `logo-clicked`
-  callback (one code path), accessible label `AetherOS app name`.
+- **App name**: the `Kuttu-OS` label fires the logo's own `logo-clicked`
+  callback (one code path), accessible label `Kuttu-OS app name`.
 - **Spotlight**: opening the launcher resets the query to `""`, which fills the
-  rows from `aether-launcher-registry` (up to 8 apps, `Running`/`Pinned`/`App`
+  rows from `kuttu-launcher-registry` (up to 8 apps, `Running`/`Pinned`/`App`
   subtitles); typing filters, Enter launches the first row.
 - **Tests**: new `shell/tests/control_center.rs` drives the slider (fake sysfs
   root), the Wi-Fi list and passphrase flow (fake `iw` scan/link dumps), the
@@ -643,21 +643,21 @@ Terminal opened but no typing happened."* · *"Right click does not work."*
   layer grant was once-per-object so a re-opened launcher never took focus
   again. Fixed with map-transition layer focus, focus-return to the last
   toplevel (`reason=return`), and toplevel focus on the first mapped buffer
-  (`reason=new-toplevel`); `AETHER_COMPOSITOR_FOCUS` records every change.
+  (`reason=new-toplevel`); `KUTTU_COMPOSITOR_FOCUS` records every change.
 - **Right click**: every `BTN_*` is still forwarded to the surface under the
   pointer; the compositor now also hit-tests the desktop background, publishes
-  `AETHER_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=.. y=..`, and the
+  `KUTTU_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=.. y=..`, and the
   shell follows that marker in the compositor journal and paints a lazy
-  `aether-shell-context` layer surface at the pointer (window: Close/Minimize/
+  `kuttu-shell-context` layer surface at the pointer (window: Close/Minimize/
   Maximize/About; desktop: Open Terminal/Settings; dock: Open/New Window). Rows
-  log `AETHER_SHELL_CONTEXT: target=<...> item=<row>`; Esc or a left click
+  log `KUTTU_SHELL_CONTEXT: target=<...> item=<row>`; Esc or a left click
   dismisses. Layer margins are now applied to placement (also fixes the
   dropdown's 28 px offset).
 - **Tests**: new `compositor/tests/p4_typing_focus.rs` (fails before the return
   fix: the toplevel never receives the key injected after the overlay closes)
   and `shell/tests/context_menu.rs` (real compositor + real host: right click →
-  row click on the dock and the desktop). `cargo test -p aether-compositor`
-  126 green, `cargo test -p aether-shell` lib 181 + all suites green,
+  row click on the dock and the desktop). `cargo test -p kuttu-compositor`
+  126 green, `cargo test -p kuttu-shell` lib 181 + all suites green,
   `check-linux-target.sh` and `kms-checklist.sh --selftest` green.
 - **Needs the Dell**: physical keyboard typing after the launcher closes, and
   two-finger-tap right clicks on the desktop/dock/window with the menu at the
@@ -673,7 +673,7 @@ are not typing"* · *"esc key does not close pop up/ modals."*
 - **Typing**: `keys::dispatch` now routes on `shell_owns_keyboard()` (an overlay
   or dropdown is open). With no shell surface, Space/Enter/Tab/Esc/arrows and
   letters are `handled=false, target=app`; with a panel/field open they reach the
-  launcher query or the Wi-Fi passphrase. `AETHER_SHELL_KEY` gained `target=`.
+  launcher query or the Wi-Fi passphrase. `KUTTU_SHELL_KEY` gained `target=`.
 - **Esc**: closes launcher, control centre (with or without the passphrase
   prompt), menu dropdown, context menu, notifications/overview/settings; the
   lock screen stays locked. `SearchField` rejects Esc and bubbles `escaped`.
@@ -685,14 +685,14 @@ are not typing"* · *"esc key does not close pop up/ modals."*
   `apps` model + full-canvas frames); no dock unmap/remap and no wallpaper
   repaint after boot. The dock is now untouched by typing/hover.
 - **Launch freeze**: only `ProcessSpawner` defers; `Command::spawn` + freezer
-  socket run on a worker, `AETHER_SHELL_SPAWN: id=… state=started` precedes it.
+  socket run on a worker, `KUTTU_SHELL_SPAWN: id=… state=started` precedes it.
 - **Network scans**: `wifi_snapshot`/`bluetooth_snapshot`, `ip link` radio and
   `bluetoothctl pair` run on workers; `tick` applies results. Markers carry
   `state=started` before the existing completion line.
 - **Evidence**: `docs/2026/12/02/results/typing-esc-and-panel-damage.md`.
-  `cargo test -p aether-shell` all suites green (lib 184, new `damage`,
+  `cargo test -p kuttu-shell` all suites green (lib 184, new `damage`,
   updated `keyboard_wire`/`control_center`/`handshake`/`layer_pixels`),
-  `cargo build -p aether-shell`, `cargo test -p aether-ui`,
+  `cargo build -p kuttu-shell`, `cargo test -p kuttu-ui`,
   `cargo check --workspace` green. Device confirmation (real keys, launch timing,
   dock damage greps) still needs the Dell.
 
@@ -701,7 +701,7 @@ are not typing"* · *"esc key does not close pop up/ modals."*
 Owner ask: *"the tests needs to be extended for at least 5-10 minutes so that we
 know the corner cases also."*
 
-- **Added R19/R20** to `os-build/board/aetheros/overlay/usr/bin/aether-agent`:
+- **Added R19/R20** to `os-build/board/kuttuos/overlay/usr/bin/kuttu-agent`:
   R19 = 300 s of interaction cycles (start menu, dock app, tray panel, desktop
   dismiss), R20 = 300 s idle. Both fail on a shell restart, channel loss,
   health-gate failure, duplicate toplevels, memory growth (>50 % and >24 MiB)
@@ -726,7 +726,7 @@ know the corner cases also."*
 - **Fix landed in source, device verification pending**: `activate_from_dock`
   returns whether it focused an existing window and `dock_chosen` only spawns
   when it did not (`shell/src/app.rs`, `shell/src/model.rs`); model test
-  updated, `cargo test -p aether-shell` green.
+  updated, `cargo test -p kuttu-shell` green.
 - **Product gaps recorded**: R10 needs the dropdown surface to be
   `Keyboard::Exclusive`; R16-R18 need the hardware-GL image (softpipe ~400 ms
   vs iris 0.6 ms, blocked by the `GLIBC_2.43` host build).
@@ -757,18 +757,18 @@ Image `47613109082` (sha256 `4dd7aaf2…`) is deployed and the automated suite i
 
 Verified for the owner: hardware-cursor mouse, pointer entry, context-menu
 open/dismiss, dock duplicate windows (176-cycle soak), terminal (real PTY; a
-typed command created `/tmp/aether-tty-ok`), lid resume (`Restart=always` +
+typed command created `/tmp/kuttu-tty-ok`), lid resume (`Restart=always` +
 sleep hook; restart path verified), R10/R11/R12/R20/R21/R22/R23.
 
 Owner re-test found three things the suite did not catch (recorded, not fixed
 this pass):
 
 1. **Dock tile does not bring a running app back.** The shell logs
-   `AETHER_SHELL_ACTIVATE: surface=dock item=<id>` and skips the spawn, but
-   `AetherCompositor::focus_surface` only calls `keyboard.set_focus`; the
+   `KUTTU_SHELL_ACTIVATE: surface=dock item=<id>` and skips the spawn, but
+   `KuttuCompositor::focus_surface` only calls `keyboard.set_focus`; the
    compositor/WM has no `raise`/`restack`, so the window stays behind.
 2. **Alt+Tab does not visibly switch.** The focus cycle logs
-   `AETHER_COMPOSITOR_ALT_TAB`/`reason=alt-tab`, but the same missing raise
+   `KUTTU_COMPOSITOR_ALT_TAB`/`reason=alt-tab`, but the same missing raise
    means the screen does not change. **R24 is too weak** (focus marker only);
    R25 records the raise as a GAP.
 3. **Browser is chrome-only.** `open_window()` uses the demo controller with
@@ -787,7 +787,21 @@ false: **Puppy Linux** (a maintained distribution family since 2003) and
 **The Puppy Operating System** (`egranata/puppy`, an active hobby OS since
 2018) both already use the name, and "PuppyOS"/"PuppyRus" exist as historical
 or derivative names. No code, package, crate or document was renamed; the
-AetherOS name and the `aether-` prefix stay. Evidence:
+Kuttu-OS name and the `kuttu-` prefix stay. Evidence:
 `docs/2026/12/06/results/name-availability-puppy-os.md`. Next: owner picks a
 unique name (to be checked before use), or work resumes on the reported
 dock/Alt+Tab raise and browser bugs.
+
+### 2026-12-06 — renamed to Kuttu-OS (pet name) + original puppy icon
+
+Owner chose **Kuttu-OS** after their pet. "Kuttu-OS" (double t) has no existing
+OS; the near-name "kutu OS" (single t, an Arch-based distro) is noted. The
+repo was rebranded on branch `rename/kuttu-os`: `kuttu-*` crates/binaries,
+`KUTTU_*` env vars, `kuttuos` build board/defconfig, rewritten systemd units
+and symlinks, and current docs. Historical `results/` logs and the owner's
+`branding/` folder were left untouched; the GitHub remote is still `AetherOS`.
+The new icon is an original puppy face (cream face, brown ears, teal collar
+with a gold "K") at `ui/assets/kuttu-logo.svg` plus runtime 48/128/512 PNGs.
+Verified: `cargo check --workspace` and `cargo test --workspace --exclude
+kuttu-compositor` both pass (exit 0). Evidence:
+`docs/2026/12/06/results/kuttu-rename.md`.

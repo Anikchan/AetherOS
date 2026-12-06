@@ -246,7 +246,7 @@ mod tests {
     fn temp_file(tag: &str) -> PathBuf {
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-theme-{tag}-{}-{}-{}",
+            "kuttu-theme-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -261,7 +261,7 @@ mod tests {
     #[test]
     fn tokens_come_from_the_config_store() {
         let roots = Roots::at(std::env::temp_dir().join(format!(
-            "aether-theme-store-{}",
+            "kuttu-theme-store-{}",
             std::process::id()
         )));
         let store = ConfigStore::load(roots);

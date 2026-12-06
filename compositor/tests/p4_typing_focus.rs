@@ -4,8 +4,8 @@
 //! Owner bug (2026-12-01): "Typing does not work, tried opening terminal and
 //! type command. Terminal opened but no typing happened."
 //!
-//! Boots the real `aether-compositor` binary (headless backend) with
-//! `AETHER_COMPOSITOR_INJECT_KEYS` and drives it with three real Wayland
+//! Boots the real `kuttu-compositor` binary (headless backend) with
+//! `KUTTU_COMPOSITOR_INJECT_KEYS` and drives it with three real Wayland
 //! clients:
 //!
 //! 1. a **shell** client that maps the launcher's `exclusive` layer surface
@@ -19,9 +19,9 @@
 //! layer surface unmaps it used to keep `wl_keyboard` focus forever, so the
 //! focused window (the terminal) got no keys at all. The compositor now hands
 //! the keyboard back to the last focused toplevel and logs
-//! `AETHER_COMPOSITOR_FOCUS: surface=<label> reason=<...>`.
+//! `KUTTU_COMPOSITOR_FOCUS: surface=<label> reason=<...>`.
 //!
-//! Key injection is paced by `AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS` so the
+//! Key injection is paced by `KUTTU_COMPOSITOR_INJECT_KEY_INTERVAL_MS` so the
 //! test can create the second window between two keys without racing the
 //! compositor's frame clock.
 
@@ -430,7 +430,7 @@ fn a_new_window_takes_typing_and_a_closed_overlay_gives_it_back() {
     // --- The launcher overlay opens and takes the keyboard from the window ---
     let mut shell = TestClient::connect(&runtime_dir);
     let (launcher, launcher_surface) = shell.map_layer(
-        "aether-shell-launcher",
+        "kuttu-shell-launcher",
         zwlr_layer_shell_v1::Layer::Overlay,
         zwlr_layer_surface_v1::KeyboardInteractivity::Exclusive,
         zwlr_layer_surface_v1::Anchor::Top | zwlr_layer_surface_v1::Anchor::Left,
@@ -486,23 +486,23 @@ fn a_new_window_takes_typing_and_a_closed_overlay_gives_it_back() {
 
     // --- Markers -------------------------------------------------------------
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
     assert!(
-        log.contains("AETHER_COMPOSITOR_FOCUS: surface=aether-shell-launcher reason=layer"),
+        log.contains("KUTTU_COMPOSITOR_FOCUS: surface=kuttu-shell-launcher reason=layer"),
         "the launcher's focus must be logged:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel"),
+        log.contains("KUTTU_COMPOSITOR_FOCUS: surface=window-0 reason=new-toplevel"),
         "the first toplevel must be focused as a new toplevel:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_FOCUS: surface=window-0 reason=return"),
+        log.contains("KUTTU_COMPOSITOR_FOCUS: surface=window-0 reason=return"),
         "the keyboard must be handed back when the overlay closes:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_FOCUS: surface=window-1 reason=new-toplevel"),
+        log.contains("KUTTU_COMPOSITOR_FOCUS: surface=window-1 reason=new-toplevel"),
         "the second toplevel must be focused:\n{log}"
     );
 
@@ -524,7 +524,7 @@ fn right_click_is_forwarded_and_names_the_context_target() {
     // right click can land on).
     let mut shell = TestClient::connect(&runtime_dir);
     let (_background, _background_surface) = shell.map_layer(
-        "aether-shell-background",
+        "kuttu-shell-background",
         zwlr_layer_shell_v1::Layer::Background,
         zwlr_layer_surface_v1::KeyboardInteractivity::None,
         zwlr_layer_surface_v1::Anchor::Top
@@ -536,7 +536,7 @@ fn right_click_is_forwarded_and_names_the_context_target() {
         "background",
     );
     let (_dock, _dock_surface) = shell.map_layer(
-        "aether-shell-dock",
+        "kuttu-shell-dock",
         zwlr_layer_shell_v1::Layer::Top,
         zwlr_layer_surface_v1::KeyboardInteractivity::None,
         zwlr_layer_surface_v1::Anchor::Bottom,
@@ -578,17 +578,17 @@ fn right_click_is_forwarded_and_names_the_context_target() {
     );
 
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
     for target in ["desktop", "dock", "window"] {
         assert!(
-            log.contains(&format!("AETHER_COMPOSITOR_CONTEXT: target={target} ")),
+            log.contains(&format!("KUTTU_COMPOSITOR_CONTEXT: target={target} ")),
             "the right click on the {target} must be published:\n{log}"
         );
     }
     assert!(
-        log.contains("AETHER_COMPOSITOR_CONTEXT: target=dock x=861 y=1048"),
+        log.contains("KUTTU_COMPOSITOR_CONTEXT: target=dock x=861 y=1048"),
         "the menu position is the pointer, in output coordinates:\n{log}"
     );
 }
@@ -604,8 +604,8 @@ impl CompositorProcess {
         Self::spawn(
             "keys",
             &[
-                ("AETHER_COMPOSITOR_INJECT_KEYS", keys),
-                ("AETHER_COMPOSITOR_INJECT_KEY_INTERVAL_MS", key_interval_ms),
+                ("KUTTU_COMPOSITOR_INJECT_KEYS", keys),
+                ("KUTTU_COMPOSITOR_INJECT_KEY_INTERVAL_MS", key_interval_ms),
             ],
         )
     }
@@ -614,15 +614,15 @@ impl CompositorProcess {
         Self::spawn(
             "pointer",
             &[
-                ("AETHER_COMPOSITOR_INJECT_POINTER", pointer),
-                ("AETHER_COMPOSITOR_INJECT_POINTER_AFTER", after_secs),
+                ("KUTTU_COMPOSITOR_INJECT_POINTER", pointer),
+                ("KUTTU_COMPOSITOR_INJECT_POINTER_AFTER", after_secs),
             ],
         )
     }
 
     fn spawn(tag: &str, env: &[(&str, &str)]) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p4-{}-{tag}",
+            "kuttu-p4-{}-{tag}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&runtime_dir);
@@ -633,17 +633,17 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut command = Command::new(env!("CARGO_BIN_EXE_aether-compositor"));
+        let mut command = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"));
         command
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_BACKEND", "headless")
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_BACKEND", "headless")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr));
         for (key, value) in env {
             command.env(key, value);
         }
-        let mut child = command.spawn().expect("spawn aether-compositor");
+        let mut child = command.spawn().expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

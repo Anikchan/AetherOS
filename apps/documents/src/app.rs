@@ -79,7 +79,7 @@ impl DocumentsController {
     /// directory (so the recent list opens real documents) and one search so
     /// the results bar is visible.
     pub fn with_demo_content(ui: DocumentsApp, recent: RecentFiles) -> Rc<DocumentsController> {
-        let dir = std::env::temp_dir().join("aether-documents-demo");
+        let dir = std::env::temp_dir().join("kuttu-documents-demo");
         let _ = fs::create_dir_all(&dir);
         let primary = dir.join("field-notes.md");
         let design = dir.join("design-review.md");
@@ -177,7 +177,7 @@ impl DocumentsController {
             return;
         };
         let cache = std::env::temp_dir().join(format!(
-            "aether-documents-{}-{}",
+            "kuttu-documents-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

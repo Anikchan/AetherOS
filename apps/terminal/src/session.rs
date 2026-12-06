@@ -438,8 +438,8 @@ mod tests {
         let command = Command::new("/bin/sh").arg("-c").arg("echo hi");
         assert_eq!(command.argv(), vec!["/bin/sh", "-c", "echo hi"]);
         assert_eq!(command.program(), Path::new("/bin/sh"));
-        let bare = Command::new("aether-terminal");
-        assert_eq!(bare.argv(), vec!["aether-terminal"]);
+        let bare = Command::new("kuttu-terminal");
+        assert_eq!(bare.argv(), vec!["kuttu-terminal"]);
     }
 
     #[test]
@@ -456,7 +456,7 @@ mod tests {
     #[test]
     fn unix_pty_runs_a_command_and_returns_its_output() {
         let mut session =
-            match PtySession::spawn(&Command::new("/bin/echo").arg("aether-pty"), 80, 24) {
+            match PtySession::spawn(&Command::new("/bin/echo").arg("kuttu-pty"), 80, 24) {
                 Ok(session) => session,
                 // A locked-down CI sandbox without /dev/ptmx should not fail the
                 // suite; the parser tests cover the rest.
@@ -472,7 +472,7 @@ mod tests {
             .read_loop(2000, &mut |chunk| output.extend_from_slice(chunk))
             .expect("read the echo output");
         let text = String::from_utf8_lossy(&output);
-        assert!(text.contains("aether-pty"), "got {text:?}");
+        assert!(text.contains("kuttu-pty"), "got {text:?}");
         assert!(text.ends_with('\n') || text.ends_with("\r\n"));
         // The exit may land a moment after the last byte was read.
         let mut status = None;

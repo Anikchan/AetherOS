@@ -5,7 +5,7 @@
 # The backend is Linux-only and hardware-gated: this script never runs it, it
 # only proves the code compiles for x86_64-unknown-linux-gnu, which is the gate
 # the task asks for. On the Dell / Linux CI use plain
-# `cargo check -p aether-compositor --features drm`.
+# `cargo check -p kuttu-compositor --features drm`.
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
@@ -24,4 +24,4 @@ fi
 export PKG_CONFIG_ALLOW_CROSS=1
 export PKG_CONFIG_LIBDIR="$root/pc-stubs"
 
-exec cargo check -p aether-compositor --target x86_64-unknown-linux-gnu --features drm "$@"
+exec cargo check -p kuttu-compositor --target x86_64-unknown-linux-gnu --features drm "$@"

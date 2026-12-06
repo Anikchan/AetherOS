@@ -2,7 +2,7 @@
 
 Note (addendum 1, 2026-11-17): how these apps are installed and run without user-visible third-party tools is defined in `docs/2026/11/17/os-addendum-1/F9-app-platform.md`.
 
-Owner components: `aether-pkg` (package service), software store (shell), `aether-compat` (Wine and Proton manager).
+Owner components: `kuttu-pkg` (package service), software store (shell), `kuttu-compat` (Wine and Proton manager).
 
 ## 1. Support Model
 
@@ -11,9 +11,9 @@ Owner components: `aether-pkg` (package service), software store (shell), `aethe
 | Linux native apps | Full | Flatpak (primary), AppImage (portable), distribution packages where available | Best experience |
 | Unix command-line tools | Full | POSIX shell, GNU and BSD-like tools, package manager | Terminal is available but not required |
 | Cross-platform apps (Java, Python, Node, Electron, Flutter, Qt, GTK, web apps) | Full | Runtime libraries and sample apps | Most modern apps fall in this group |
-| Windows apps (x86-64) | Partial | Wine and Proton managed by `aether-compat` | Compatibility varies (section 4) |
+| Windows apps (x86-64) | Partial | Wine and Proton managed by `kuttu-compat` | Compatibility varies (section 4) |
 | Windows apps that cannot run through Wine | Via dual boot | Boot into Windows | Recommended fallback |
-| macOS apps | Not supported as macOS packages | Not feasible (see 02 section 1, row 5) | Use cross-platform builds (Windows or Linux targets, Electron, Flutter, Qt, Java, Python, web) or native AetherOS bundles. The owner's own macOS apps follow this path. |
+| macOS apps | Not supported as macOS packages | Not feasible (see 02 section 1, row 5) | Use cross-platform builds (Windows or Linux targets, Electron, Flutter, Qt, Java, Python, web) or native Kuttu-OS bundles. The owner's own macOS apps follow this path. |
 | Android apps | Not in v1 | Optional later (Waydroid-style container) | Open question Q6 |
 
 ## 2. Feature List

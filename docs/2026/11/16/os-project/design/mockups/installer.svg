@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1440" height="900" viewBox="0 0 1440 900" role="img" aria-labelledby="title description">
-  <title id="title">AetherOS installer concept</title>
+  <title id="title">Kuttu-OS installer concept</title>
   <desc id="description">A plain-language dual-boot installer with a clear disk-space preview, safeguards, and a review-before-install step.</desc>
   <defs>
     <linearGradient id="backdrop" x2="1" y2="1"><stop stop-color="#152a43"/><stop offset=".55" stop-color="#355a71"/><stop offset="1" stop-color="#bb866e"/></linearGradient>
@@ -15,7 +15,7 @@
     <rect x="300" y="82" width="840" height="736" rx="22" fill="url(#card)" stroke="#fff" stroke-opacity=".42"/>
     <rect x="300" y="82" width="840" height="76" rx="22" fill="#fff" fill-opacity=".04"/>
     <circle cx="340" cy="120" r="15" fill="#4c8dff"/><text x="340" y="125" text-anchor="middle" fill="#fff" font-family="Inter, sans-serif" font-size="14" font-weight="700">N</text>
-    <text x="368" y="116" fill="#f5f7fa" font-family="Inter, sans-serif" font-size="15" font-weight="600">AetherOS Installer</text>
+    <text x="368" y="116" fill="#f5f7fa" font-family="Inter, sans-serif" font-size="15" font-weight="600">Kuttu-OS Installer</text>
     <text x="368" y="137" fill="#aebbc8" font-family="Inter, sans-serif" font-size="11">Personal Edition · Install alongside Windows</text>
     <g font-family="Inter, sans-serif" font-size="11" text-anchor="middle">
       <circle cx="386" cy="191" r="13" fill="#4c8dff"/><text x="386" y="195" fill="#fff">1</text>
@@ -35,7 +35,7 @@
     <path d="M391 389h425v24H391a7 7 0 0 1-7-7v-10a7 7 0 0 1 7-7Z" fill="#4c8dff"/>
     <path d="M816 389h232a8 8 0 0 1 8 8v8a8 8 0 0 1-8 8H816Z" fill="#6bd29a"/>
     <text x="384" y="446" fill="#eff3f7" font-family="Inter, sans-serif" font-size="12">■  Windows 11</text><text x="384" y="469" fill="#b8c4d0" font-family="Inter, sans-serif" font-size="11">Existing partition · 320 GB · unchanged</text>
-    <text x="720" y="446" fill="#eff3f7" font-family="Inter, sans-serif" font-size="12">■  AetherOS</text><text x="720" y="469" fill="#b8c4d0" font-family="Inter, sans-serif" font-size="11">New space · 160 GB</text>
+    <text x="720" y="446" fill="#eff3f7" font-family="Inter, sans-serif" font-size="12">■  Kuttu-OS</text><text x="720" y="469" fill="#b8c4d0" font-family="Inter, sans-serif" font-size="11">New space · 160 GB</text>
     <text x="384" y="507" fill="#b8c4d0" font-family="Inter, sans-serif" font-size="11">EFI system partition and recovery partitions are preserved.</text>
     <rect x="360" y="556" width="720" height="74" rx="12" fill="#e7ae54" fill-opacity=".12" stroke="#e7ae54" stroke-opacity=".5"/>
     <circle cx="386" cy="582" r="10" fill="#e7ae54"/><text x="386" y="586" text-anchor="middle" fill="#17202a" font-family="Inter, sans-serif" font-size="12" font-weight="700">!</text>

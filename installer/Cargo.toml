@@ -1,9 +1,9 @@
 [package]
-name = "aether-installer"
+name = "kuttu-installer"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
-description = "AetherOS installer: disk/Windows detection, pre-checks, partition planner, boot entries, uninstall (P8)"
+description = "Kuttu-OS installer: disk/Windows detection, pre-checks, partition planner, boot entries, uninstall (P8)"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

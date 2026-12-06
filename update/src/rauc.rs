@@ -6,8 +6,8 @@
 //! the real A/B configuration instead of a parallel model.
 //!
 //! Boot-name mapping (D4 §6, `update/config/system.conf`):
-//! `A` = `rootfs.0` = `/dev/disk/by-partlabel/aetheros-a`,
-//! `B` = `rootfs.1` = `/dev/disk/by-partlabel/aetheros-b`.
+//! `A` = `rootfs.0` = `/dev/disk/by-partlabel/kuttuos-a`,
+//! `B` = `rootfs.1` = `/dev/disk/by-partlabel/kuttuos-b`.
 
 use std::collections::BTreeMap;
 
@@ -255,14 +255,14 @@ pub fn bundle_manifest(
 pub fn validate_system_conf() -> Vec<String> {
     let mut problems = Vec::new();
     for required in [
-        "compatible=aetheros",
+        "compatible=kuttuos",
         "bootloader=grub",
         "[slot.rootfs.0]",
         "[slot.rootfs.1]",
         "bootname=A",
         "bootname=B",
-        "aetheros-a",
-        "aetheros-b",
+        "kuttuos-a",
+        "kuttuos-b",
     ] {
         if !SYSTEM_CONF.contains(required) {
             problems.push(required.to_string());
@@ -277,11 +277,11 @@ mod tests {
     use crate::{install, UpdateManifest};
 
     const STATUS_JSON: &str = r#"{
-      "compatible": "aetheros",
+      "compatible": "kuttuos",
       "booted": "rootfs.0",
       "slots": {
-        "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
-        "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/aetheros-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":null}
+        "rootfs.0": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-a","type":"raw","bootname":"A","state":"booted","status":"ok","boot_good":true},
+        "rootfs.1": {"class":"rootfs","device":"/dev/disk/by-partlabel/kuttuos-b","type":"raw","bootname":"B","state":"inactive","status":"ok","boot_good":null}
       }
     }"#;
 
@@ -290,7 +290,7 @@ mod tests {
         let status = parse_status(STATUS_JSON).unwrap();
         assert_eq!(status.booted, SlotId::A);
         assert_eq!(status.slots.len(), 2);
-        assert_eq!(status.slot(SlotId::A).unwrap().device, "/dev/disk/by-partlabel/aetheros-a");
+        assert_eq!(status.slot(SlotId::A).unwrap().device, "/dev/disk/by-partlabel/kuttuos-a");
         assert_eq!(status.slot(SlotId::B).unwrap().state, "inactive");
     }
 
@@ -374,7 +374,7 @@ mod tests {
     #[test]
     fn shipped_config_names_both_slots() {
         assert!(validate_system_conf().is_empty(), "{:?}", validate_system_conf());
-        assert!(SYSTEM_CONF.contains("compatible=aetheros"));
+        assert!(SYSTEM_CONF.contains("compatible=kuttuos"));
     }
 
     #[test]

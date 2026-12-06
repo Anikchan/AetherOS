@@ -5,13 +5,13 @@
 //! panel exposes `/sys/class/backlight/<device>/{brightness,max_brightness}` and
 //! the shell runs as root, so writing the raw value is the reliable path.
 //!
-//! `AETHER_SHELL_BACKLIGHT_ROOT` points the reader/writer at a fake sysfs tree
+//! `KUTTU_SHELL_BACKLIGHT_ROOT` points the reader/writer at a fake sysfs tree
 //! (tests, and an ops dry run on a host without a panel).
 
 use std::path::{Path, PathBuf};
 
 /// Environment override for the sysfs root (tests and dry runs).
-pub const ROOT_OVERRIDE: &str = "AETHER_SHELL_BACKLIGHT_ROOT";
+pub const ROOT_OVERRIDE: &str = "KUTTU_SHELL_BACKLIGHT_ROOT";
 
 /// One backlight device: where to write, and the range it accepts.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -100,17 +100,17 @@ pub fn fraction(current: u32, max: u32) -> f32 {
     (current as f32 / max as f32).clamp(0.0, 1.0)
 }
 
-/// `AETHER_SHELL_BRIGHTNESS` payload: `value=<pct> raw=<n>/<max> device=<name>`.
+/// `KUTTU_SHELL_BRIGHTNESS` payload: `value=<pct> raw=<n>/<max> device=<name>`.
 pub fn marker_line(value: f32, device: Option<&Backlight>) -> String {
     match device {
         Some(device) => format!(
-            "AETHER_SHELL_BRIGHTNESS: value={} raw={}/{} device={}",
+            "KUTTU_SHELL_BRIGHTNESS: value={} raw={}/{} device={}",
             percent(value),
             device.current,
             device.max,
             device.device
         ),
-        None => format!("AETHER_SHELL_BRIGHTNESS: value={} result=no-backlight", percent(value)),
+        None => format!("KUTTU_SHELL_BRIGHTNESS: value={} result=no-backlight", percent(value)),
     }
 }
 
@@ -124,7 +124,7 @@ mod tests {
 
     fn fake_root(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-backlight-{name}-{}-{}",
+            "kuttu-backlight-{name}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -138,7 +138,7 @@ mod tests {
         dir
     }
 
-    // One test function: `AETHER_SHELL_BACKLIGHT_ROOT` is process-wide, so two
+    // One test function: `KUTTU_SHELL_BACKLIGHT_ROOT` is process-wide, so two
     // tests setting it would race wherever they run in parallel.
     #[test]
     fn read_write_and_the_missing_node() {
@@ -156,7 +156,7 @@ mod tests {
         assert!(written > 0.0);
 
         // A panel with no sysfs node is reported, not invented.
-        let missing = std::env::temp_dir().join(format!("aether-backlight-empty-{}", std::process::id()));
+        let missing = std::env::temp_dir().join(format!("kuttu-backlight-empty-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&missing);
         std::fs::create_dir_all(&missing).unwrap();
         std::env::set_var(ROOT_OVERRIDE, &missing);

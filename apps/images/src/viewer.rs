@@ -307,7 +307,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "aether-images-{tag}-{}-{stamp}-{}",
+            "kuttu-images-{tag}-{}-{stamp}-{}",
             std::process::id(),
             TEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));
@@ -567,10 +567,10 @@ mod tests {
     #[test]
     fn display_path_shortens_deep_paths() {
         assert_eq!(display_path(Path::new("Pictures")), "Pictures");
-        assert_eq!(display_path(Path::new("/home/aether/Pictures")), "…/aether/Pictures");
+        assert_eq!(display_path(Path::new("/home/kuttu/Pictures")), "…/kuttu/Pictures");
         assert_eq!(
-            display_path(Path::new("/var/folders/x/T/aether-images-demo")),
-            "…/T/aether-images-demo"
+            display_path(Path::new("/var/folders/x/T/kuttu-images-demo")),
+            "…/T/kuttu-images-demo"
         );
     }
 

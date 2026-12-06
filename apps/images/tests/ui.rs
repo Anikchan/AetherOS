@@ -12,7 +12,7 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::ComponentHandle;
 
-use aether_images::{ImagesApp, ImagesController};
+use kuttu_images::{ImagesApp, ImagesController};
 use image::GenericImageView;
 
 fn temp_root() -> PathBuf {
@@ -23,7 +23,7 @@ fn temp_root() -> PathBuf {
         .unwrap()
         .as_nanos();
     let path = std::env::temp_dir().join(format!(
-        "aether-images-ui-{}-{stamp}-{}",
+        "kuttu-images-ui-{}-{stamp}-{}",
         std::process::id(),
         TEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
     ));

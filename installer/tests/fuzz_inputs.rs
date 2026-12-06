@@ -2,10 +2,10 @@
 //! planner. `lsblk` output is untrusted input from the environment; parsing
 //! must never panic.
 
-use aether_installer::disk::parse_lsblk_json;
-use aether_installer::plan_install;
-use aether_installer::precheck::InstallMode;
-use aether_installer::WindowsInfo;
+use kuttu_installer::disk::parse_lsblk_json;
+use kuttu_installer::plan_install;
+use kuttu_installer::precheck::InstallMode;
+use kuttu_installer::WindowsInfo;
 
 struct Lcg(u64);
 
@@ -47,7 +47,7 @@ fn lsblk_parser_handles_structured_mutations() {
 
 #[test]
 fn planner_never_panics_on_extreme_sizes() {
-    use aether_installer::disk::{Disk, Partition, PartitionTable};
+    use kuttu_installer::disk::{Disk, Partition, PartitionTable};
     let mut lcg = Lcg(0x9999_8888_7777_6666);
     for _ in 0..2_000 {
         let size = lcg.next();
@@ -63,7 +63,7 @@ fn planner_never_panics_on_extreme_sizes() {
                 size_bytes: lcg.next(),
                 fs: Some("ntfs".into()),
                 mountpoint: None,
-                os: aether_installer::OperatingSystem::Windows,
+                os: kuttu_installer::OperatingSystem::Windows,
                 encrypted: lcg.next() % 2 == 0,
             }],
             free_bytes: free,

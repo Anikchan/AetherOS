@@ -1,5 +1,5 @@
 #!/bin/sh
-# check-ui-image.sh — static assertions for the AetherOS graphical image.
+# check-ui-image.sh — static assertions for the Kuttu-OS graphical image.
 #
 # Runs on macOS (POSIX sh, no Buildroot, no Linux tools, no GNU-only flags):
 # it checks that the image *would* carry and start what the UI needs, without
@@ -17,7 +17,7 @@
 #      satisfied by other symbols in the same file (so `make defconfig` keeps
 #      them), plus the untouched BR2_PACKAGE_LUA_5_4=y line.
 #   2. rootfs overlay: session wrapper, both units, tty1 masked, tty2 getty
-#      enabled, aether-session reachable from multi-user.target.
+#      enabled, kuttu-session reachable from multi-user.target.
 #   3. post-build: script present, syntax-clean, and installing exactly the
 #      core binaries the units start.
 #   4. binaries.txt: every listed package exists in the workspace, and every
@@ -59,8 +59,8 @@ done
 
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO_ROOT=$(CDPATH= cd -- "$SCRIPT_DIR/../.." && pwd)
-DEFCONFIG="$REPO_ROOT/os-build/buildroot/aetheros_defconfig"
-OVERLAY="$REPO_ROOT/os-build/board/aetheros/overlay"
+DEFCONFIG="$REPO_ROOT/os-build/buildroot/kuttuos_defconfig"
+OVERLAY="$REPO_ROOT/os-build/board/kuttuos/overlay"
 POST_BUILD="$REPO_ROOT/os-build/post-build.sh"
 BINARY_LIST="$REPO_ROOT/os-build/buildroot/ui/binaries.txt"
 UNITS="$OVERLAY/etc/systemd/system"
@@ -355,29 +355,29 @@ fi
 
 section "rootfs overlay ($OVERLAY)"
 
-WRAPPER="$OVERLAY/usr/bin/aether-session"
+WRAPPER="$OVERLAY/usr/bin/kuttu-session"
 if [ -f "$WRAPPER" ] && [ -x "$WRAPPER" ]; then
-    pass "/usr/bin/aether-session present and executable"
+    pass "/usr/bin/kuttu-session present and executable"
 else
-    fail "/usr/bin/aether-session missing or not executable"
+    fail "/usr/bin/kuttu-session missing or not executable"
 fi
 if [ -f "$WRAPPER" ] && sh -n "$WRAPPER" 2>/dev/null; then
-    pass "aether-session parses (sh -n)"
+    pass "kuttu-session parses (sh -n)"
 else
-    fail "aether-session does not parse with sh -n"
+    fail "kuttu-session does not parse with sh -n"
 fi
-if [ -f "$WRAPPER" ] && grep -q 'LIBSEAT_BACKEND' "$WRAPPER" && grep -q 'AETHER_COMPOSITOR_BACKEND' "$WRAPPER"; then
-    pass "aether-session exports the session environment"
+if [ -f "$WRAPPER" ] && grep -q 'LIBSEAT_BACKEND' "$WRAPPER" && grep -q 'KUTTU_COMPOSITOR_BACKEND' "$WRAPPER"; then
+    pass "kuttu-session exports the session environment"
 else
-    fail "aether-session does not export AETHER_COMPOSITOR_BACKEND/LIBSEAT_BACKEND"
+    fail "kuttu-session does not export KUTTU_COMPOSITOR_BACKEND/LIBSEAT_BACKEND"
 fi
-if [ -f "$WRAPPER" ] && grep -q 'COMPOSITOR=${AETHER_COMPOSITOR:-/usr/bin/aether-compositor}' "$WRAPPER" && grep -q 'exec "$COMPOSITOR"' "$WRAPPER"; then
-    pass "aether-session execs /usr/bin/aether-compositor (AETHER_COMPOSITOR overridable)"
+if [ -f "$WRAPPER" ] && grep -q 'COMPOSITOR=${KUTTU_COMPOSITOR:-/usr/bin/kuttu-compositor}' "$WRAPPER" && grep -q 'exec "$COMPOSITOR"' "$WRAPPER"; then
+    pass "kuttu-session execs /usr/bin/kuttu-compositor (KUTTU_COMPOSITOR overridable)"
 else
-    fail "aether-session does not exec /usr/bin/aether-compositor"
+    fail "kuttu-session does not exec /usr/bin/kuttu-compositor"
 fi
 
-for unit in "$UNITS/aether-session.service" "$UNITS/aether-shell.service"; do
+for unit in "$UNITS/kuttu-session.service" "$UNITS/kuttu-shell.service"; do
     if [ -f "$unit" ]; then
         pass "unit present: $(basename "$unit")"
     else
@@ -385,118 +385,118 @@ for unit in "$UNITS/aether-session.service" "$UNITS/aether-shell.service"; do
     fi
 done
 
-SESSION_UNIT="$UNITS/aether-session.service"
+SESSION_UNIT="$UNITS/kuttu-session.service"
 if [ -f "$SESSION_UNIT" ]; then
-    for setting in 'ExecStart=/usr/bin/aether-session' 'TTYPath=/dev/tty1' \
+    for setting in 'ExecStart=/usr/bin/kuttu-session' 'TTYPath=/dev/tty1' \
         'StandardInput=tty' 'Restart=always' 'ConditionPathExists=/dev/dri' \
-        'Wants=aether-shell.service' 'LogsDirectory=aether' \
+        'Wants=kuttu-shell.service' 'LogsDirectory=kuttu' \
         'After=systemd-user-sessions.service systemd-udev-settle.service'; do
         if grep -q -- "$setting" "$SESSION_UNIT"; then
-            pass "aether-session.service has $setting"
+            pass "kuttu-session.service has $setting"
         else
-            fail "aether-session.service lacks $setting"
+            fail "kuttu-session.service lacks $setting"
         fi
     done
     # Resume must bring the compositor back: a clean exit on suspend was not
     # restarted by on-failure, which left the shell without a Wayland socket
     # (the owner's "unresponsive after the lid", 2026-12-06).
-    SLEEP_HOOK="$OVERLAY/usr/lib/systemd/system-sleep/aether-session.sh"
+    SLEEP_HOOK="$OVERLAY/usr/lib/systemd/system-sleep/kuttu-session.sh"
     if [ -x "$SLEEP_HOOK" ]; then
-        pass "aether-session resume hook present and executable"
+        pass "kuttu-session resume hook present and executable"
     else
-        fail "aether-session resume hook missing or not executable: $SLEEP_HOOK"
+        fail "kuttu-session resume hook missing or not executable: $SLEEP_HOOK"
     fi
     # Ordered After the target that Wants it is the classic way to be accused of
     # an ordering cycle; the unit relies on wants + udev-settle instead.
     if grep -q '^After=.*multi-user\.target' "$SESSION_UNIT"; then
-        fail "aether-session.service is ordered After=multi-user.target (use the systemd-user-sessions/udev-settle ordering)"
+        fail "kuttu-session.service is ordered After=multi-user.target (use the systemd-user-sessions/udev-settle ordering)"
     else
-        pass "aether-session.service is not ordered after the target that wants it"
+        pass "kuttu-session.service is not ordered after the target that wants it"
     fi
     if grep -q '^WantedBy=multi-user.target' "$SESSION_UNIT"; then
-        pass "aether-session.service is installable into multi-user.target"
+        pass "kuttu-session.service is installable into multi-user.target"
     else
-        fail "aether-session.service has no WantedBy=multi-user.target"
+        fail "kuttu-session.service has no WantedBy=multi-user.target"
     fi
 fi
 
 # The app freezer: its unit, its policy env and the enablement symlink. Without
 # this daemon apps keep running in the background, which is the RAM regression
 # the owner asked to remove, so a missing unit is a real image failure.
-FREEZER_UNIT="$UNITS/aether-freezer.service"
+FREEZER_UNIT="$UNITS/kuttu-freezer.service"
 if [ -f "$FREEZER_UNIT" ]; then
-    pass "unit present: aether-freezer.service"
-    for setting in 'ExecStart=/usr/bin/aether-freezer daemon' \
-        'AETHER_FREEZER_CGROUP_ROOT=/sys/fs/cgroup/aether-apps' \
-        'AETHER_FREEZER_IDLE_SECS=120' \
-        'AETHER_FREEZER_SOCKET=/run/aether-freezer/freezer.sock' \
-        'AETHER_FREEZER_JOURNAL=/var/log/aether/compositor.log' \
-        'RuntimeDirectory=aether-freezer'; do
+    pass "unit present: kuttu-freezer.service"
+    for setting in 'ExecStart=/usr/bin/kuttu-freezer daemon' \
+        'KUTTU_FREEZER_CGROUP_ROOT=/sys/fs/cgroup/kuttu-apps' \
+        'KUTTU_FREEZER_IDLE_SECS=120' \
+        'KUTTU_FREEZER_SOCKET=/run/kuttu-freezer/freezer.sock' \
+        'KUTTU_FREEZER_JOURNAL=/var/log/kuttu/compositor.log' \
+        'RuntimeDirectory=kuttu-freezer'; do
         if grep -q -- "$setting" "$FREEZER_UNIT"; then
-            pass "aether-freezer.service has $setting"
+            pass "kuttu-freezer.service has $setting"
         else
-            fail "aether-freezer.service lacks $setting"
+            fail "kuttu-freezer.service lacks $setting"
         fi
     done
 else
     fail "unit missing: $FREEZER_UNIT"
 fi
-FREEZER_WANTS="$UNITS/multi-user.target.wants/aether-freezer.service"
+FREEZER_WANTS="$UNITS/multi-user.target.wants/kuttu-freezer.service"
 if [ -L "$FREEZER_WANTS" ]; then
     target=$(readlink "$FREEZER_WANTS")
     case "$target" in
-        ../aether-freezer.service | /etc/systemd/system/aether-freezer.service)
+        ../kuttu-freezer.service | /etc/systemd/system/kuttu-freezer.service)
             if [ -f "$FREEZER_UNIT" ]; then
-                pass "aether-freezer.service enabled in multi-user.target"
+                pass "kuttu-freezer.service enabled in multi-user.target"
             else
-                fail "multi-user.target.wants/aether-freezer.service points at $target, which does not exist in the overlay"
+                fail "multi-user.target.wants/kuttu-freezer.service points at $target, which does not exist in the overlay"
             fi
             ;;
         *)
-            fail "multi-user.target.wants/aether-freezer.service points at $target (expected ../aether-freezer.service)"
+            fail "multi-user.target.wants/kuttu-freezer.service points at $target (expected ../kuttu-freezer.service)"
             ;;
     esac
 else
-    fail "aether-freezer.service is not enabled (no multi-user.target.wants symlink)"
+    fail "kuttu-freezer.service is not enabled (no multi-user.target.wants symlink)"
 fi
 
-SHELL_UNIT="$UNITS/aether-shell.service"
+SHELL_UNIT="$UNITS/kuttu-shell.service"
 if [ -f "$SHELL_UNIT" ]; then
-    for setting in 'ExecStart=/usr/bin/aether-shell-host' \
-        'After=aether-session.service' 'PartOf=aether-session.service' \
-        'XDG_RUNTIME_DIR=/run/aether' 'WAYLAND_DISPLAY=wayland-0' \
-        'AETHER_COMPOSITOR_LOG=/var/log/aether/compositor.log'; do
+    for setting in 'ExecStart=/usr/bin/kuttu-shell-host' \
+        'After=kuttu-session.service' 'PartOf=kuttu-session.service' \
+        'XDG_RUNTIME_DIR=/run/kuttu' 'WAYLAND_DISPLAY=wayland-0' \
+        'KUTTU_COMPOSITOR_LOG=/var/log/kuttu/compositor.log'; do
         if grep -q -- "$setting" "$SHELL_UNIT"; then
-            pass "aether-shell.service has $setting"
+            pass "kuttu-shell.service has $setting"
         else
-            fail "aether-shell.service lacks $setting"
+            fail "kuttu-shell.service lacks $setting"
         fi
     done
 fi
 
 # The shell host wrapper: waits for the socket, then --connect.
-SHELL_HOST="$OVERLAY/usr/bin/aether-shell-host"
+SHELL_HOST="$OVERLAY/usr/bin/kuttu-shell-host"
 if [ -f "$SHELL_HOST" ]; then
-    pass "/usr/bin/aether-shell-host present"
+    pass "/usr/bin/kuttu-shell-host present"
     if sh -n "$SHELL_HOST" 2>/dev/null; then
-        pass "aether-shell-host parses (sh -n)"
+        pass "kuttu-shell-host parses (sh -n)"
     else
-        fail "aether-shell-host does not parse with sh -n"
+        fail "kuttu-shell-host does not parse with sh -n"
     fi
     if grep -q -- '--connect' "$SHELL_HOST" && grep -q -- '--interactive' "$SHELL_HOST"; then
-        pass "aether-shell-host prefers --connect and falls back to --interactive"
+        pass "kuttu-shell-host prefers --connect and falls back to --interactive"
     else
-        fail "aether-shell-host does not handle both --connect and --interactive"
+        fail "kuttu-shell-host does not handle both --connect and --interactive"
     fi
 else
-    fail "/usr/bin/aether-shell-host missing"
+    fail "/usr/bin/kuttu-shell-host missing"
 fi
 
 # The unit, the shell unit and the wrappers must agree on the three paths they
 # share, otherwise the shell waits on the wrong socket or tails the wrong log.
 SESSION_LOG=$(sed -n 's/^StandardOutput=append:\(.*\)$/\1/p' "$SESSION_UNIT" 2>/dev/null | head -1)
-SHELL_LOG=$(sed -n 's/^Environment=AETHER_COMPOSITOR_LOG=//p' "$SHELL_UNIT" 2>/dev/null | head -1)
-WRAPPER_LOG=$(sed -n 's/.*AETHER_COMPOSITOR_LOG:-\([^}]*\)}.*/\1/p' "$WRAPPER" 2>/dev/null | head -1)
+SHELL_LOG=$(sed -n 's/^Environment=KUTTU_COMPOSITOR_LOG=//p' "$SHELL_UNIT" 2>/dev/null | head -1)
+WRAPPER_LOG=$(sed -n 's/.*KUTTU_COMPOSITOR_LOG:-\([^}]*\)}.*/\1/p' "$WRAPPER" 2>/dev/null | head -1)
 if [ -n "$SESSION_LOG" ] && [ "$SESSION_LOG" = "$SHELL_LOG" ] && [ "$SESSION_LOG" = "$WRAPPER_LOG" ]; then
     pass "compositor log path agrees everywhere: $SESSION_LOG"
 else
@@ -521,23 +521,23 @@ else
 fi
 
 # systemd enable/mask wiring (symlinks in the overlay, copied as-is).
-WANTS_SESSION="$UNITS/multi-user.target.wants/aether-session.service"
+WANTS_SESSION="$UNITS/multi-user.target.wants/kuttu-session.service"
 if [ -L "$WANTS_SESSION" ]; then
     target=$(readlink "$WANTS_SESSION")
     case "$target" in
-        /etc/systemd/system/aether-session.service | ../aether-session.service)
-            if [ -f "$UNITS/aether-session.service" ]; then
-                pass "aether-session.service enabled in multi-user.target"
+        /etc/systemd/system/kuttu-session.service | ../kuttu-session.service)
+            if [ -f "$UNITS/kuttu-session.service" ]; then
+                pass "kuttu-session.service enabled in multi-user.target"
             else
-                fail "multi-user.target.wants/aether-session.service points at $target, which does not exist in the overlay"
+                fail "multi-user.target.wants/kuttu-session.service points at $target, which does not exist in the overlay"
             fi
             ;;
         *)
-            fail "multi-user.target.wants/aether-session.service points at $target (expected /etc/systemd/system/aether-session.service)"
+            fail "multi-user.target.wants/kuttu-session.service points at $target (expected /etc/systemd/system/kuttu-session.service)"
             ;;
     esac
 else
-    fail "aether-session.service is not enabled (no multi-user.target.wants symlink)"
+    fail "kuttu-session.service is not enabled (no multi-user.target.wants symlink)"
 fi
 
 GETTY_WANTS="$UNITS/getty.target.wants/getty@tty2.service"
@@ -579,37 +579,37 @@ else
 fi
 
 # --- boot switching (unit owned by the boot-switch session) --------------------
-# AetherOS may only set BootNext back to Ubuntu if it is actually enabled on
+# Kuttu-OS may only set BootNext back to Ubuntu if it is actually enabled on
 # every boot, and a wants symlink without its unit fails silently at boot.
-BOOT_RETURN_UNIT="$UNITS/aether-boot-return.service"
-BOOT_RETURN_WANTS="$UNITS/multi-user.target.wants/aether-boot-return.service"
+BOOT_RETURN_UNIT="$UNITS/kuttu-boot-return.service"
+BOOT_RETURN_WANTS="$UNITS/multi-user.target.wants/kuttu-boot-return.service"
 if [ -L "$BOOT_RETURN_WANTS" ]; then
     target=$(readlink "$BOOT_RETURN_WANTS")
     case "$target" in
-        ../aether-boot-return.service | aether-boot-return.service | /etc/systemd/system/aether-boot-return.service)
-            pass "aether-boot-return.service enabled in multi-user.target"
+        ../kuttu-boot-return.service | kuttu-boot-return.service | /etc/systemd/system/kuttu-boot-return.service)
+            pass "kuttu-boot-return.service enabled in multi-user.target"
             ;;
         *)
-            fail "multi-user.target.wants/aether-boot-return.service points at $target (expected ../aether-boot-return.service)"
+            fail "multi-user.target.wants/kuttu-boot-return.service points at $target (expected ../kuttu-boot-return.service)"
             ;;
     esac
 else
-    fail "aether-boot-return.service is not enabled (no multi-user.target.wants symlink)"
+    fail "kuttu-boot-return.service is not enabled (no multi-user.target.wants symlink)"
 fi
 if [ -f "$BOOT_RETURN_UNIT" ]; then
-    pass "unit present: aether-boot-return.service"
+    pass "unit present: kuttu-boot-return.service"
     if grep -q '^ExecStart=' "$BOOT_RETURN_UNIT"; then
-        pass "aether-boot-return.service has an ExecStart"
+        pass "kuttu-boot-return.service has an ExecStart"
     else
-        fail "aether-boot-return.service has no ExecStart"
+        fail "kuttu-boot-return.service has no ExecStart"
     fi
 else
-    fail "aether-boot-return.service unit missing: /etc/systemd/system/aether-boot-return.service (owned by the boot-switch session; the wants symlink above dangles until it lands)"
+    fail "kuttu-boot-return.service unit missing: /etc/systemd/system/kuttu-boot-return.service (owned by the boot-switch session; the wants symlink above dangles until it lands)"
 fi
 if defconfig_enabled BR2_PACKAGE_EFIBOOTMGR; then
     pass "efibootmgr is in the image (BR2_PACKAGE_EFIBOOTMGR=y)"
 else
-    fail "BR2_PACKAGE_EFIBOOTMGR=y missing: aether-boot-return has no efibootmgr to call"
+    fail "BR2_PACKAGE_EFIBOOTMGR=y missing: kuttu-boot-return has no efibootmgr to call"
 fi
 
 # --------------------------------------------------------------- post-build ---
@@ -628,8 +628,8 @@ if [ -f "$POST_BUILD" ]; then
     else
         fail "post-build script does not parse with sh -n"
     fi
-    for marker in 'AETHER_SKIP_RUST_BUILD' 'cargo build --release -p aether-compositor --features drm' \
-        'cargo build --release -p aether-shell' 'etc/aether/ui-build.txt' 'binaries.txt'; do
+    for marker in 'KUTTU_SKIP_RUST_BUILD' 'cargo build --release -p kuttu-compositor --features drm' \
+        'cargo build --release -p kuttu-shell' 'etc/kuttu/ui-build.txt' 'binaries.txt'; do
         if grep -q -- "$marker" "$POST_BUILD"; then
             pass "post-build script mentions $marker"
         else
@@ -649,7 +649,7 @@ if [ ! -f "$BINARY_LIST" ]; then
 else
     pass "binary list present"
     CORE=$(awk -F '\t' '$3 == "core" { print $2 }' "$BINARY_LIST" | sort)
-    for core_bin in aether-compositor aether-shell aether-greeter; do
+    for core_bin in kuttu-compositor kuttu-shell kuttu-greeter; do
         if printf '%s\n' "$CORE" | grep -qx "$core_bin"; then
             pass "core binary listed: $core_bin"
         else
@@ -668,8 +668,8 @@ else
     done
     # The units start these paths; they must be in the list.
     if [ -f "$POST_BUILD" ]; then
-        for binary in aether-compositor aether-shell; do
-            if grep -q "/usr/bin/$binary" "$UNITS/aether-session.service" "$UNITS/aether-shell.service" 2>/dev/null; then
+        for binary in kuttu-compositor kuttu-shell; do
+            if grep -q "/usr/bin/$binary" "$UNITS/kuttu-session.service" "$UNITS/kuttu-shell.service" 2>/dev/null; then
                 if awk -F '\t' '{ print $2 }' "$BINARY_LIST" | grep -qx "$binary"; then
                     pass "$binary (started by a unit) is installed"
                 else
@@ -677,11 +677,11 @@ else
                 fi
             fi
         done
-        if [ -f "$UNITS/aether-freezer.service" ]; then
-            if awk -F '\t' '{ print $2 }' "$BINARY_LIST" | grep -qx aether-freezer; then
-                pass "aether-freezer (started by aether-freezer.service) is installed"
+        if [ -f "$UNITS/kuttu-freezer.service" ]; then
+            if awk -F '\t' '{ print $2 }' "$BINARY_LIST" | grep -qx kuttu-freezer; then
+                pass "kuttu-freezer (started by kuttu-freezer.service) is installed"
             else
-                fail "aether-freezer is started by aether-freezer.service but not in binaries.txt"
+                fail "kuttu-freezer is started by kuttu-freezer.service but not in binaries.txt"
             fi
         fi
     fi
@@ -689,8 +689,8 @@ fi
 
 # The on-image regression agent and the metrics snapshot are shell scripts in the
 # rootfs overlay; both must parse and be executable, or the deploy round's
-# `aether-agent` step fails on the device with a confusing error.
-for _tool in aether-agent aether-metrics; do
+# `kuttu-agent` step fails on the device with a confusing error.
+for _tool in kuttu-agent kuttu-metrics; do
     _path="$OVERLAY/usr/bin/$_tool"
     if [ ! -f "$_path" ]; then
         fail "$_tool is missing from the rootfs overlay"

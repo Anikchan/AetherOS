@@ -13,7 +13,7 @@ if [ ! -f "$FILE" ]; then
   exit 2
 fi
 
-echo "# AetherOS metrics export"
+echo "# Kuttu-OS metrics export"
 echo "# Source: $FILE"
 echo "# Generated: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 echo

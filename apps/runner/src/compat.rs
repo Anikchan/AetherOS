@@ -694,7 +694,7 @@ mod tests {
         let mut db = CompatDb::test_plan();
         assert!(db.set_result("Browser app 1", CompatTier::B, "needs --no-sandbox", "Dell"));
         assert!(!db.set_result("Missing", CompatTier::A, "", ""));
-        let dir = std::env::temp_dir().join(format!("aether-compat-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-compat-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("compat.json");
         db.save(&path).unwrap();

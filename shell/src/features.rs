@@ -1,17 +1,17 @@
 //! Settings → Features (P7-T07, F15 OPT-AC-01..05).
 //!
-//! A thin presentation layer over `aether-config`'s [`FeatureManager`] (S4-owned
+//! A thin presentation layer over `kuttu-config`'s [`FeatureManager`] (S4-owned
 //! API, read-only here): the catalog, install/remove/enable rules and the idle
 //! budget all live there. This module only turns manager rows into the surface's
 //! `FeatureRowEntry`, formats the cost/budget labels, and keeps the last
 //! user-facing message (including a refused over-budget install).
 //!
-//! Storage is the same file `aetherctl features` uses:
-//! `~/.config/aether/features/features.toml`.
+//! Storage is the same file `kuttuctl features` uses:
+//! `~/.config/kuttu/features/features.toml`.
 
 use std::path::PathBuf;
 
-use aether_config::{
+use kuttu_config::{
     feature_pack, FeatureError, FeatureManager, FeatureRow, IdleBudget,
 };
 
@@ -176,7 +176,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-features-ui-{tag}-{}-{}-{}",
+            "kuttu-features-ui-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -218,7 +218,7 @@ mod tests {
         assert!(row.installed);
         assert!(row.enabled);
         assert_eq!(row.status, "Installed");
-        assert!(path.exists(), "state is persisted for aetherctl");
+        assert!(path.exists(), "state is persisted for kuttuctl");
 
         page.set_enabled("D", false);
         assert!(page.message().contains("disabled"));
@@ -279,9 +279,9 @@ mod tests {
     }
 
     #[test]
-    fn rows_mirror_the_aether_config_catalog_and_manager() {
+    fn rows_mirror_the_kuttu_config_catalog_and_manager() {
         let page = FeaturesPage::load(temp_path("catalog"));
-        let catalog = aether_config::feature_catalog();
+        let catalog = kuttu_config::feature_catalog();
         let rows = page.rows();
         assert_eq!(rows.len(), catalog.len());
         for (row, pack) in rows.iter().zip(catalog.iter()) {
@@ -346,7 +346,7 @@ mod tests {
         // The file still names exactly one pack: the refused calls wrote
         // nothing.
         let saved = std::fs::read_to_string(&path).unwrap();
-        let state: aether_config::FeatureState = toml::from_str(&saved).unwrap();
+        let state: kuttu_config::FeatureState = toml::from_str(&saved).unwrap();
         assert_eq!(state.installed.len(), 1, "state: {saved}");
         assert!(state.installed.contains("D"), "state: {saved}");
         assert!(state.enabled.contains("D"), "state: {saved}");

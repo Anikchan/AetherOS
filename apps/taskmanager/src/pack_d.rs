@@ -7,28 +7,28 @@
 //! The **recorders live in the daemons**, so the hourly buckets fill without the
 //! Activity Manager being open:
 //!
-//! - [`aether_powerd::pack_d`] reads the socket-accounting snapshot on every
-//!   `aether-powerd` tick and keeps [`AppNetworkHistory`];
-//! - [`aether_lifecycled::pack_d`] samples DRM fdinfo on the `aether-lifecycled`
+//! - [`kuttu_powerd::pack_d`] reads the socket-accounting snapshot on every
+//!   `kuttu-powerd` tick and keeps [`AppNetworkHistory`];
+//! - [`kuttu_lifecycled::pack_d`] samples DRM fdinfo on the `kuttu-lifecycled`
 //!   loop and keeps [`GpuHistory`].
 //!
 //! This module re-exports those contracts, owns the CPU-time integrator that
 //! runs on the 1 s process samples, applies Pack D values to [`ProcessRow`]s and
 //! publishes [`PackDContract`], which pins the paths, refresh rates, units and
-//! the parts that still need AetherOS hardware.
+//! the parts that still need Kuttu-OS hardware.
 
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
 /// Network accounting types and recorder (powerd owns the loop).
-pub use aether_powerd::pack_d::{
+pub use kuttu_powerd::pack_d::{
     AppNetworkCounters, AppNetworkHistory, AppNetworkRate, NetworkAccounting, NetworkHistoryStore,
     NetworkRecorder, NetworkSample, NetworkSourceStatus, NETWORK_SNAPSHOT_HEADER,
     NETWORK_SNAPSHOT_PATH,
 };
 /// GPU fdinfo types and recorder (lifecycled owns the loop).
-pub use aether_lifecycled::pack_d::{
+pub use kuttu_lifecycled::pack_d::{
     GpuBucketRecord, GpuDetailSampler, GpuEngineUsage, GpuHistory, GpuHistoryStore,
     GpuProcessDetail, GpuRecorder, GpuSample, GpuSourceStatus, GPU_SAMPLE_INTERVAL_SECONDS,
 };
@@ -38,11 +38,11 @@ use crate::model::ProcessRow;
 
 /// History retention for the App history columns (8 days covers the 7-day
 /// window with one hour of slack for the roll-up granularity).
-pub const HISTORY_RETENTION_HOURS: u64 = aether_powerd::pack_d::HISTORY_RETENTION_HOURS;
+pub const HISTORY_RETENTION_HOURS: u64 = kuttu_powerd::pack_d::HISTORY_RETENTION_HOURS;
 
 /// Refresh cadence from D10 §3 (Pack D row).
-pub const PACK_D_REFRESH_VISIBLE_SECONDS: u32 = aether_powerd::pack_d::PACK_D_REFRESH_VISIBLE_SECONDS;
-pub const PACK_D_REFRESH_HIDDEN_SECONDS: u32 = aether_powerd::pack_d::PACK_D_REFRESH_HIDDEN_SECONDS;
+pub const PACK_D_REFRESH_VISIBLE_SECONDS: u32 = kuttu_powerd::pack_d::PACK_D_REFRESH_VISIBLE_SECONDS;
+pub const PACK_D_REFRESH_HIDDEN_SECONDS: u32 = kuttu_powerd::pack_d::PACK_D_REFRESH_HIDDEN_SECONDS;
 
 fn hour_of(epoch_ms: u64) -> u64 {
     epoch_ms / 3_600_000
@@ -215,7 +215,7 @@ pub struct PackDContract {
     pub null_label: String,
     /// Which daemon records each source, so the wiring is published, not implied.
     pub recorders: Vec<String>,
-    /// Parts that cannot be validated on this host and need AetherOS hardware.
+    /// Parts that cannot be validated on this host and need Kuttu-OS hardware.
     pub hardware_gated: Vec<String>,
 }
 
@@ -262,10 +262,10 @@ impl Default for PackDContract {
             null_label: "Not reported".into(),
             recorders: vec![
                 format!(
-                    "network: aether-powerd samples {NETWORK_SNAPSHOT_PATH} every {PACK_D_REFRESH_HIDDEN_SECONDS} s and writes hourly buckets"
+                    "network: kuttu-powerd samples {NETWORK_SNAPSHOT_PATH} every {PACK_D_REFRESH_HIDDEN_SECONDS} s and writes hourly buckets"
                 ),
                 format!(
-                    "gpu: aether-lifecycled samples DRM fdinfo every {GPU_SAMPLE_INTERVAL_SECONDS} s and writes hourly buckets"
+                    "gpu: kuttu-lifecycled samples DRM fdinfo every {GPU_SAMPLE_INTERVAL_SECONDS} s and writes hourly buckets"
                 ),
             ],
             hardware_gated: vec![
@@ -294,7 +294,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-pack-d-{tag}-{}-{}-{}",
+            "kuttu-pack-d-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -331,7 +331,7 @@ mod tests {
             app_state: None,
             band: None,
             cgroup: Some(format!(
-                "/aether.slice/aether-apps.slice/aether-app-{app}-1a2b3c4d.scope"
+                "/kuttu.slice/kuttu-apps.slice/kuttu-app-{app}-1a2b3c4d.scope"
             )),
             cgroup_frozen: None,
         }
@@ -443,13 +443,13 @@ mod tests {
     #[test]
     fn app_history_reads_the_buckets_the_daemon_persisted() {
         // Evidence for the wiring: the App history view consumes the file that
-        // aether-powerd writes, instead of only its own in-process samples.
+        // kuttu-powerd writes, instead of only its own in-process samples.
         let dir = temp_dir("history-file");
         let path = dir.join("pack-d-network.json");
         let mut recorder = NetworkRecorder::at(dir.join("net-accounting"));
         recorder.history_mut().restore_buckets(
-            &[aether_powerd::pack_d::NetworkBucketRecord {
-                app: "org.aether.Browser".into(),
+            &[kuttu_powerd::pack_d::NetworkBucketRecord {
+                app: "org.kuttu.Browser".into(),
                 hour: 0,
                 rx_bytes: 4_096,
                 tx_bytes: 1_024,
@@ -457,10 +457,10 @@ mod tests {
         );
         recorder.save(&path).unwrap();
 
-        let history = aether_powerd::pack_d::load_history(&path).unwrap();
+        let history = kuttu_powerd::pack_d::load_history(&path).unwrap();
         let view = crate::tabs::app_history_view(None, None, Some(&history), 60);
         assert_eq!(view.rows.len(), 1);
-        assert_eq!(view.rows[0].cells[0], "org.aether.Browser");
+        assert_eq!(view.rows[0].cells[0], "org.kuttu.Browser");
         assert_eq!(view.rows[0].cells[4], "4.0 KB in · 1.0 KB out");
         assert_eq!(view.rows[0].cells[3], "Not reported");
         assert!(view.note.contains("Pack D"));
@@ -482,8 +482,8 @@ mod tests {
         assert!(contract.hardware_gated.iter().any(|item| item.contains("eBPF")));
         // The daemons that record Pack D are part of the contract.
         assert_eq!(contract.recorders.len(), 2);
-        assert!(contract.recorders[0].contains("aether-powerd"));
-        assert!(contract.recorders[1].contains("aether-lifecycled"));
+        assert!(contract.recorders[0].contains("kuttu-powerd"));
+        assert!(contract.recorders[1].contains("kuttu-lifecycled"));
         let json = serde_json::to_string(&contract).unwrap();
         assert!(json.contains("\"key\":\"pack-d\""));
         assert!(json.contains("\"refresh_visible_seconds\":2"));

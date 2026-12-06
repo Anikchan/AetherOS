@@ -1,6 +1,6 @@
 //! P3-T02 headless acceptance test.
 //!
-//! Boots the real `aether-compositor` binary on a private `XDG_RUNTIME_DIR`
+//! Boots the real `kuttu-compositor` binary on a private `XDG_RUNTIME_DIR`
 //! and drives it with one Wayland client that:
 //!
 //! 1. enumerates the outputs and asserts the two-monitor layout at different
@@ -338,14 +338,14 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
             .unwrap_or_else(|| panic!("no output named {name}"))
     };
 
-    let primary = by_name("aether-headless-0");
+    let primary = by_name("kuttu-headless-0");
     assert_eq!(primary.scale, 1, "primary output scale");
     assert_eq!(primary.mode, (1920, 1080), "primary output mode");
     assert_eq!(primary.logical_size, (1920, 1080), "primary logical size");
     assert_eq!(primary.logical_position, (0, 0), "primary logical position");
     let primary_output = primary.proxy.clone().expect("bound primary wl_output");
 
-    let hdpi = by_name("aether-headless-1");
+    let hdpi = by_name("kuttu-headless-1");
     assert_eq!(
         hdpi.scale, 2,
         "second output advertises the integer-rounded scale"
@@ -386,7 +386,7 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
         &layer_wl_surface,
         Some(&hdpi_output),
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-shell-test".to_string(),
+        "kuttu-shell-test".to_string(),
         &qh,
         (),
     );
@@ -432,7 +432,7 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
         &dock_wl_surface,
         Some(&primary_output),
         zwlr_layer_shell_v1::Layer::Top,
-        "aether-shell-dock".to_string(),
+        "kuttu-shell-dock".to_string(),
         &qh,
         (),
     );
@@ -459,29 +459,29 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
     // --- Compositor-side markers --------------------------------------------
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
     assert_eq!(
-        log.matches("AETHER_COMPOSITOR_OUTPUT: ").count(),
+        log.matches("KUTTU_COMPOSITOR_OUTPUT: ").count(),
         2,
         "compositor created two outputs:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_OUTPUT: name=aether-headless-1 mode=2880x1800 scale=1.5"),
+        log.contains("KUTTU_COMPOSITOR_OUTPUT: name=kuttu-headless-1 mode=2880x1800 scale=1.5"),
         "HiDPI output advertised:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_LAYER_SURFACE: namespace=aether-shell-test")
-            && log.contains("output=aether-headless-1"),
+        log.contains("KUTTU_COMPOSITOR_LAYER_SURFACE: namespace=kuttu-shell-test")
+            && log.contains("output=kuttu-headless-1"),
         "layer surface created on the HiDPI output:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_LAYER_CONFIGURE: namespace=aether-shell-test size=1920x32"),
+        log.contains("KUTTU_COMPOSITOR_LAYER_CONFIGURE: namespace=kuttu-shell-test size=1920x32"),
         "layer surface configured at its logical size:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_XDG_TOPLEVEL: output=aether-headless-0 client="),
+        log.contains("KUTTU_COMPOSITOR_XDG_TOPLEVEL: output=kuttu-headless-0 client="),
         "xdg toplevel created on the primary output:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale=2"),
+        log.contains("KUTTU_COMPOSITOR_BUFFER_SCALE: surface_buffer_scale=2"),
         "buffer scale 2 recorded:\n{log}"
     );
     // Device-scale evidence: the panel is configured at 1920x32 logical on the
@@ -489,7 +489,7 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
     // client's buffer scale 2 covers them.
     assert!(
         log.contains(
-            "AETHER_COMPOSITOR_SURFACE_RENDER: surface=aether-shell-test buffer_scale=2 \
+            "KUTTU_COMPOSITOR_SURFACE_RENDER: surface=kuttu-shell-test buffer_scale=2 \
              logical=1920x32 physical=2880x48 output_scale=1.5"
         ),
         "device-scale render size recorded:\n{log}"
@@ -499,14 +499,14 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
     // x >= 1920, not at the primary output's coordinates.
     assert!(
         log.contains(
-            "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace=aether-shell-test placement=0,0 \
+            "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace=kuttu-shell-test placement=0,0 \
              local=0,0,1920x32 output=0,0,1920x32 global=1920,0,1920x32 \
-             output_name=aether-headless-1"
+             output_name=kuttu-headless-1"
         ),
         "secondary-output layer damage lands on the secondary output:\n{log}"
     );
     assert!(
-        log.contains("AETHER_COMPOSITOR_CLIENT_MAPPED"),
+        log.contains("KUTTU_COMPOSITOR_CLIENT_MAPPED"),
         "compositor observed a mapped surface:\n{log}"
     );
     // The dock sits at the bottom-centre of the 1920x1080 primary output:
@@ -514,12 +514,12 @@ fn two_outputs_layer_shell_and_xdg_toplevel() {
     // (8, 8) must land at (608, 1024) in output space.
     assert!(
         log.contains(
-            "AETHER_COMPOSITOR_LAYER_DAMAGE: namespace=aether-shell-dock \
+            "KUTTU_COMPOSITOR_LAYER_DAMAGE: namespace=kuttu-shell-dock \
              placement=600,1016 local=8,8,100x20 output=608,1024,100x20"
         ),
         "dock damage is translated by its placement:\n{log}"
     );
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ---\n{log}");
     }
 
@@ -538,7 +538,7 @@ impl CompositorProcess {
     /// `<runtime-dir>/compositor.log` for the marker assertions.
     fn start() -> Self {
         let runtime_dir =
-            std::env::temp_dir().join(format!("aether-p3-t02-{}", std::process::id()));
+            std::env::temp_dir().join(format!("kuttu-p3-t02-{}", std::process::id()));
         let _ = fs::remove_dir_all(&runtime_dir);
         fs::create_dir_all(&runtime_dir).expect("create runtime dir");
         fs::set_permissions(&runtime_dir, fs::Permissions::from_mode(0o700))
@@ -547,15 +547,15 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
             // Keep the compositor alive across the xdg-shell and layer-shell
             // phases (default is 3 s after the first mapped surface).
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

@@ -1,6 +1,6 @@
 [package]
-name = "aether-app-window-harness"
-description = "Shared runtime proof that a launched AetherOS app maps a Wayland window (test-only, dev-dependency)."
+name = "kuttu-app-window-harness"
+description = "Shared runtime proof that a launched Kuttu-OS app maps a Wayland window (test-only, dev-dependency)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

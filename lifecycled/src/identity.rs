@@ -1,7 +1,7 @@
 //! App identity and one cgroup scope per app (P5-T01, D3 section 4).
 //!
 //! Every running app gets exactly one cgroup v2 leaf scope under
-//! `<root>/aether.slice/aether-apps.slice/`. Identity comes from the desktop
+//! `<root>/kuttu.slice/kuttu-apps.slice/`. Identity comes from the desktop
 //! file ID (for example `org.example.Mail`); the scope unit name is derived
 //! deterministically and survives daemon restarts, so state can be rebuilt
 //! from the cgroup tree (D3 section 8, "Daemon crash").
@@ -15,12 +15,12 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
-/// Root slice for everything AetherOS manages.
-pub const ROOT_SLICE: &str = "aether.slice";
+/// Root slice for everything Kuttu-OS manages.
+pub const ROOT_SLICE: &str = "kuttu.slice";
 /// Slice holding one scope per app.
-pub const APP_SLICE: &str = "aether-apps.slice";
+pub const APP_SLICE: &str = "kuttu-apps.slice";
 /// Prefix of every app scope unit.
-pub const SCOPE_PREFIX: &str = "aether-app-";
+pub const SCOPE_PREFIX: &str = "kuttu-app-";
 
 /// Validation failure for an app identity.
 #[derive(Debug, Error, PartialEq, Eq)]
@@ -111,7 +111,7 @@ fn fnv1a(input: &str) -> u32 {
 /// Recover an app id from a cgroup line or path carrying an app scope.
 ///
 /// Accepts the whole `/proc/<pid>/cgroup` line
-/// (`0::/aether.slice/aether-apps.slice/aether-app-<id>-<hash>.scope`) or just
+/// (`0::/kuttu.slice/kuttu-apps.slice/kuttu-app-<id>-<hash>.scope`) or just
 /// the path. Returns `None` for anything that is not an app scope, so a system
 /// process is never attributed to an app (TM-09/TM-12).
 pub fn app_id_from_scope(cgroup: &str) -> Option<String> {
@@ -130,7 +130,7 @@ pub fn app_id_from_scope(cgroup: &str) -> Option<String> {
 pub struct AppScope {
     pub id: AppId,
     pub unit: String,
-    /// `aether.slice/aether-apps.slice/<unit>`
+    /// `kuttu.slice/kuttu-apps.slice/<unit>`
     pub relative_path: PathBuf,
 }
 
@@ -355,7 +355,7 @@ mod tests {
     fn accepts_desktop_ids() {
         for id in [
             "org.example.Mail",
-            "aether.text",
+            "kuttu.text",
             "com.github.owner_app-2",
             "Firefox",
         ] {
@@ -390,13 +390,13 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(
             a.relative_path,
-            Path::new("aether.slice/aether-apps.slice")
+            Path::new("kuttu.slice/kuttu-apps.slice")
                 .join(scope_unit_name(&AppId::new("org.example.Mail").unwrap()))
         );
-        assert!(a.unit.starts_with("aether-app-org.example.Mail-"));
+        assert!(a.unit.starts_with("kuttu-app-org.example.Mail-"));
         assert_eq!(
             a.path(Path::new("/sys/fs/cgroup")),
-            Path::new("/sys/fs/cgroup/aether.slice/aether-apps.slice").join(&a.unit)
+            Path::new("/sys/fs/cgroup/kuttu.slice/kuttu-apps.slice").join(&a.unit)
         );
     }
 
@@ -439,7 +439,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let base = std::env::temp_dir().join(format!(
-            "aether-scope-test-{}-{}-{}",
+            "kuttu-scope-test-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

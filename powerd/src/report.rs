@@ -89,7 +89,7 @@ fn civil_from_days(days: i64) -> (i64, u32, u32) {
 pub fn render(analytics: &BatteryAnalytics, period: ReportPeriod, now: u64) -> String {
     let period = ReportPeriod::new(period.from, period.to.min(now.max(period.from)));
     let mut out = String::new();
-    out.push_str("AetherOS battery report (F14 BAT-10)\n");
+    out.push_str("Kuttu-OS battery report (F14 BAT-10)\n");
     out.push_str("====================================\n");
     out.push_str(&format!("Generated: {} UTC\n", format_epoch(now)));
     match period.from {
@@ -118,7 +118,7 @@ pub fn render(analytics: &BatteryAnalytics, period: ReportPeriod, now: u64) -> S
 
     let Some(earliest) = analytics.earliest_activity_at() else {
         out.push_str("\nNo battery history recorded; nothing to report.\n");
-        out.push_str("Run aether-powerd first. Missing history is reported, not invented.\n");
+        out.push_str("Run kuttu-powerd first. Missing history is reported, not invented.\n");
         return out;
     };
     out.push_str(&format!("History starts: {} UTC\n", format_epoch(earliest)));

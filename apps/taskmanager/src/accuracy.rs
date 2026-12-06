@@ -89,7 +89,7 @@ pub fn footer_note(formula: &CpuFormula) -> String {
 }
 
 /// Machine-readable binding for the Processes tab accuracy caption
-/// (`aether-taskmanager --accuracy-contract`).
+/// (`kuttu-taskmanager --accuracy-contract`).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct AccuracyContract {
     pub sample_window_secs: f64,

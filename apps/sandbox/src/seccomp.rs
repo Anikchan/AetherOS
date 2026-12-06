@@ -30,7 +30,7 @@ pub struct Denial {
     pub reason: &'static str,
 }
 
-/// The standard AetherOS app deny list.
+/// The standard Kuttu-OS app deny list.
 pub const DENIED: &[Denial] = &[
     Denial { name: "mount", x86_64: 165, aarch64: 40, reason: "mounting filesystems escapes the mount namespace view" },
     Denial { name: "umount2", x86_64: 166, aarch64: 39, reason: "unmounting can hide sandbox paths" },

@@ -4,7 +4,7 @@
 //! `/proc/<pid>/fdinfo/<fd>`: engine busy time and per-region memory. This
 //! module parses those keys, turns engine counter deltas into busy shares, and
 //! rolls the busy time up per app and per hour so the hourly buckets fill from
-//! `aether-lifecycled`'s loop instead of only while a window is open.
+//! `kuttu-lifecycled`'s loop instead of only while a window is open.
 //!
 //! Validating the numbers on the reference Intel and AMD GPUs is
 //! hardware-gated; parsing and aggregation run against fixture trees here, and a
@@ -293,7 +293,7 @@ pub struct GpuHistoryStore {
 
 /// Per-app GPU busy time in hourly buckets (TM-09 history, D10 §5.2).
 ///
-/// Only busy time for processes that live in an `aether-app-*` scope is
+/// Only busy time for processes that live in an `kuttu-app-*` scope is
 /// attributed; the rest of the desktop is system work, not app data.
 #[derive(Debug, Default, Clone)]
 pub struct GpuHistory {
@@ -388,7 +388,7 @@ const INTERVAL_NS: u64 = GPU_SAMPLE_INTERVAL_SECONDS * 1_000_000_000;
 fn app_of_pid(proc_root: &Path, pid: u32) -> Option<String> {
     let text = fs::read_to_string(proc_root.join(pid.to_string()).join("cgroup")).ok()?;
     text.lines().find_map(|line| {
-        // "0::/aether.slice/aether-apps.slice/aether-app-org.a-1a2b3c4d.scope"
+        // "0::/kuttu.slice/kuttu-apps.slice/kuttu-app-org.a-1a2b3c4d.scope"
         let path = line.rsplit(':').next()?.trim();
         app_id_from_scope(path)
     })
@@ -405,7 +405,7 @@ pub struct GpuSample {
 
 /// Samples fdinfo on every daemon tick and keeps the per-app hourly buckets.
 ///
-/// `aether-lifecycled` owns one of these so GPU busy time is attributed per app
+/// `kuttu-lifecycled` owns one of these so GPU busy time is attributed per app
 /// even when the Activity Manager is closed; the buckets survive a restart
 /// through [`Self::save`]/[`Self::load_history`].
 #[derive(Debug)]
@@ -527,7 +527,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-gpu-pack-d-{tag}-{}-{}-{}",
+            "kuttu-gpu-pack-d-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -553,7 +553,7 @@ mod tests {
         fs::write(
             pid_dir.join("cgroup"),
             format!(
-                "0::/aether.slice/aether-apps.slice/aether-app-{app}-1a2b3c4d.scope\n"
+                "0::/kuttu.slice/kuttu-apps.slice/kuttu-app-{app}-1a2b3c4d.scope\n"
             ),
         )
         .unwrap();
@@ -605,7 +605,7 @@ drm-memory-system:\t1024 KiB
     #[test]
     fn gpu_sampler_turns_counter_deltas_into_engine_busy_percent() {
         let dir = temp_dir("gpu");
-        process_with_drm_fd(&dir, 4321, "org.aether.Player", 1_000_000_000);
+        process_with_drm_fd(&dir, 4321, "org.kuttu.Player", 1_000_000_000);
 
         let mut sampler = GpuDetailSampler::at(dir.clone());
         let first = sampler.sample(1_000);
@@ -617,7 +617,7 @@ drm-memory-system:\t1024 KiB
         assert_eq!(first[0].pdev.as_deref(), Some("0000:00:02.0"));
 
         // 500 ms of engine time in a 1000 ms interval = 50%.
-        process_with_drm_fd(&dir, 4321, "org.aether.Player", 1_500_000_000);
+        process_with_drm_fd(&dir, 4321, "org.kuttu.Player", 1_500_000_000);
         let second = sampler.sample(2_000);
         assert!((second[0].busy_percent() - 50.0).abs() < 1e-3);
         let _ = fs::remove_dir_all(dir);
@@ -627,7 +627,7 @@ drm-memory-system:\t1024 KiB
     #[test]
     fn gpu_history_buckets_busy_time_per_app_and_skips_system_pids() {
         let dir = temp_dir("history");
-        process_with_drm_fd(&dir, 100, "org.aether.Player", 0);
+        process_with_drm_fd(&dir, 100, "org.kuttu.Player", 0);
         // A system process with a DRM fd and no app scope is not app data.
         let system = dir.join("200");
         fs::create_dir_all(system.join("fd")).unwrap();
@@ -646,15 +646,15 @@ drm-memory-system:\t1024 KiB
         history.observe(&first, &dir, 0);
         assert!(history.apps().is_empty(), "the primer measures nothing");
 
-        process_with_drm_fd(&dir, 100, "org.aether.Player", 15_000_000_000);
+        process_with_drm_fd(&dir, 100, "org.kuttu.Player", 15_000_000_000);
         let second = sampler.sample(GPU_SAMPLE_INTERVAL_SECONDS * 1_000);
         history.observe(&second, &dir, GPU_SAMPLE_INTERVAL_SECONDS * 1_000);
         assert_eq!(history.apps().len(), 1);
-        let busy = history.total_ns_for("org.aether.Player", 0);
+        let busy = history.total_ns_for("org.kuttu.Player", 0);
         // 50% of the 30 s interval = 15 busy seconds.
         assert_eq!(busy, 15 * 1_000_000_000);
         // Outside the window: nothing.
-        assert_eq!(history.total_ns_for("org.aether.Player", 7_200_000), 0);
+        assert_eq!(history.total_ns_for("org.kuttu.Player", 7_200_000), 0);
         let _ = fs::remove_dir_all(dir);
     }
 
@@ -675,13 +675,13 @@ drm-memory-system:\t1024 KiB
     fn persisted_gpu_buckets_survive_a_daemon_restart() {
         let dir = temp_dir("persist");
         let path = dir.join("pack-d-gpu.json");
-        process_with_drm_fd(&dir, 100, "org.aether.Player", 0);
+        process_with_drm_fd(&dir, 100, "org.kuttu.Player", 0);
         let mut recorder = GpuRecorder::at(dir.clone());
         recorder.sample(0);
-        process_with_drm_fd(&dir, 100, "org.aether.Player", 15_000_000_000);
+        process_with_drm_fd(&dir, 100, "org.kuttu.Player", 15_000_000_000);
         recorder.sample(GPU_SAMPLE_INTERVAL_SECONDS * 1_000);
         assert_eq!(
-            recorder.history().total_ns_for("org.aether.Player", 0),
+            recorder.history().total_ns_for("org.kuttu.Player", 0),
             15 * 1_000_000_000
         );
         recorder.save(&path).unwrap();
@@ -689,7 +689,7 @@ drm-memory-system:\t1024 KiB
         let mut restarted = GpuRecorder::at(dir.clone());
         restarted.load_history(&path).unwrap();
         assert_eq!(
-            restarted.history().total_ns_for("org.aether.Player", 0),
+            restarted.history().total_ns_for("org.kuttu.Player", 0),
             15 * 1_000_000_000
         );
         let loaded = load_gpu_history(&path).unwrap();

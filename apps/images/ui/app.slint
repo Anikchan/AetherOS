@@ -1,4 +1,4 @@
-// AetherOS Images (P4-T12, DA-AC-04).
+// Kuttu-OS Images (P4-T12, DA-AC-04).
 //
 // Presentation only: decoding, rotation, flipping, zoom math, folder ordering
 // and the thumbnail cache live in Rust (`src/lib.rs` over `src/viewer.rs`).
@@ -7,7 +7,7 @@ import {
     Icon,
     IconKind,
     Divider,
-    AetherButton,
+    KuttuButton,
     IconButton,
     Pill,
     SectionLabel,
@@ -134,7 +134,7 @@ export component ImagesApp inherits Window {
                         accepted => { root.open_folder(root.folder_path); }
                     }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Open folder";
                     primary: true;
                     icon: IconKind.folder;
@@ -280,38 +280,38 @@ export component ImagesApp inherits Window {
                     vertical-alignment: center;
                 }
                 Rectangle { width: 1px; height: 20px; background: Tokens.divider; }
-                AetherButton {
+                KuttuButton {
                     text: "Zoom out";
                     icon: IconKind.minus;
                     show-icon: true;
                     clicked => { root.zoom_out(); }
                 }
                 Pill { text: Math.round(root.zoom * 100) + "%"; tone: Tokens.accent; }
-                AetherButton {
+                KuttuButton {
                     text: "Zoom in";
                     icon: IconKind.plus;
                     show-icon: true;
                     clicked => { root.zoom_in(); }
                 }
                 Rectangle { width: 1px; height: 20px; background: Tokens.divider; }
-                AetherButton {
+                KuttuButton {
                     text: "Rotate";
                     clicked => { root.rotate_cw(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Flip H";
                     clicked => { root.flip_h(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Flip V";
                     clicked => { root.flip_v(); }
                 }
                 Rectangle { horizontal-stretch: 1; height: 1px; background: transparent; }
-                AetherButton {
+                KuttuButton {
                     text: "Actual size";
                     clicked => { root.actual_size(); }
                 }
-                AetherButton {
+                KuttuButton {
                     text: "Fit";
                     primary: true;
                     clicked => { root.fit(); }

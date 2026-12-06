@@ -1,6 +1,6 @@
 //! PDF adapter for the Documents app (P4-T13, DA-AC-05).
 //!
-//! AetherOS keeps no PDF engine of its own in the base image: the viewer drives
+//! Kuttu-OS keeps no PDF engine of its own in the base image: the viewer drives
 //! `poppler-utils` when it is installed (`pdftoppm` renders a page to PNG,
 //! `pdftotext` extracts text, `pdfinfo` reports the page count). When the
 //! binaries are missing the adapter returns [`PdfError::NotAvailable`] with the
@@ -497,7 +497,7 @@ mod tests {
 
     fn fake_bin(tag: &str, programs: &[&str]) -> PathBuf {
         let base = std::env::temp_dir().join(format!(
-            "aether-poppler-{tag}-{}-{}",
+            "kuttu-poppler-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -574,7 +574,7 @@ mod tests {
         let bin = fake_bin("commands", &["pdftoppm", "pdftotext", "pdfinfo"]);
         let adapter = PdfAdapter::detect_in(&bin.display().to_string()).unwrap();
         let pdf = Path::new("/docs/report.pdf");
-        let prefix = Path::new("/tmp/aether/page");
+        let prefix = Path::new("/tmp/kuttu/page");
 
         let render = adapter.render_command(pdf, 3, prefix, 96);
         assert!(render.program.ends_with("pdftoppm"));
@@ -590,7 +590,7 @@ mod tests {
                 "-l",
                 "3",
                 "/docs/report.pdf",
-                "/tmp/aether/page"
+                "/tmp/kuttu/page"
             ]
         );
         assert!(render
@@ -682,7 +682,7 @@ mod tests {
     #[test]
     fn pdf_document_pages_text_and_navigation() {
         let dir = std::env::temp_dir().join(format!(
-            "aether-pdfdoc-{}-{}",
+            "kuttu-pdfdoc-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -752,7 +752,7 @@ mod tests {
     #[test]
     fn pdf_document_survives_missing_text_and_page_count() {
         let dir = std::env::temp_dir().join(format!(
-            "aether-pdfdoc-notext-{}-{}",
+            "kuttu-pdfdoc-notext-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

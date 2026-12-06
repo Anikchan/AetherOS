@@ -1,11 +1,11 @@
-// AetherOS Documents — Markdown/PDF viewer (P4-T13, DA-AC-05).
+// Kuttu-OS Documents — Markdown/PDF viewer (P4-T13, DA-AC-05).
 //
 // Presentation only: parsing, pagination, zoom, search and the PDF adapter live
 // in Rust (`src/markdown.rs`, `src/document.rs`, `src/pdf.rs`) and are applied
 // by `DocumentsController` (`src/app.rs`).
 
 import {
-    Tokens, Icon, IconKind, GlassPanel, AetherButton, IconButton,
+    Tokens, Icon, IconKind, GlassPanel, KuttuButton, IconButton,
     Divider, SectionLabel, ListRow, Pill,
 } from "../../../ui/design.slint";
 
@@ -171,7 +171,7 @@ export component DocumentsApp inherits Window {
                 edited(text) => { root.find-edited(text); }
                 accepted => { root.find(); }
             }
-            AetherButton {
+            KuttuButton {
                 text: "Find";
                 clicked => { root.find(); }
             }

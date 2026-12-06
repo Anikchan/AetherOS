@@ -9,7 +9,7 @@
 //! composition, and the headless backend runs on the dev host and in CI.
 //!
 //! This module rasterises that plan on the CPU, back to front, into one RGBA
-//! canvas, so `AETHER_COMPOSITOR_DUMP_FRAME` produces a PPM **here too**:
+//! canvas, so `KUTTU_COMPOSITOR_DUMP_FRAME` produces a PPM **here too**:
 //! `tests/` can then assert that a mapped layer surface's pixels reach the
 //! composed output with no GPU, no KMS and no device.
 //!

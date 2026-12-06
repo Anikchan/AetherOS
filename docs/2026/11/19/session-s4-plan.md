@@ -1,4 +1,4 @@
-# Session S4 Plan — Tooling & Infrastructure (AetherOS)
+# Session S4 Plan — Tooling & Infrastructure (Kuttu-OS)
 
 - Date: 2026-11-20
 - Owner: Anik

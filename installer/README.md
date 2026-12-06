@@ -1,25 +1,25 @@
-# aether-installer — installer core (P8)
+# kuttu-installer — installer core (P8)
 
 Detection, pre-checks, partition planning, boot menu rendering and uninstall
-planning are pure and tested. Disk writes run only from the AetherOS live
+planning are pure and tested. Disk writes run only from the Kuttu-OS live
 image; this crate produces and validates the dry run.
 
 ## Commands
 
 ```bash
-aether-installer detect [--json]
-aether-installer hardware [--json]
-aether-installer plan --disk /dev/nvme0n1 --mode alongside --root-gib 64 \
+kuttu-installer detect [--json]
+kuttu-installer hardware [--json]
+kuttu-installer plan --disk /dev/nvme0n1 --mode alongside --root-gib 64 \
   --backup-confirmed [--json]
-aether-installer plan --disk /dev/nvme0n1 --mode erase --confirm /dev/nvme0n1
-aether-installer boot-plan --disk /dev/nvme0n1 --firmware uefi --esp-part 1 \
-  --esp-mount /mnt/aether-esp [--json]
-aether-installer boot-plan --disk /dev/sda --firmware bios --windows-boot-part 1 \
+kuttu-installer plan --disk /dev/nvme0n1 --mode erase --confirm /dev/nvme0n1
+kuttu-installer boot-plan --disk /dev/nvme0n1 --firmware uefi --esp-part 1 \
+  --esp-mount /mnt/kuttu-esp [--json]
+kuttu-installer boot-plan --disk /dev/sda --firmware bios --windows-boot-part 1 \
   --root-part 3
-aether-installer uninstall-plan --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE]
-aether-installer uninstall --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE] \
+kuttu-installer uninstall-plan --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE]
+kuttu-installer uninstall --disk /dev/nvme0n1 [--grow-windows] [--nvram FILE] \
   --apply --yes [--journal FILE]
-aether-installer apply --plan plan.json   # refused outside the live image
+kuttu-installer apply --plan plan.json   # refused outside the live image
 ```
 
 `--lsblk-json FILE` and `--nvram FILE` replace the live probes with fixtures, so
@@ -32,10 +32,10 @@ the same plans can be reviewed (and tested) on a host without `lsblk`/`efibootmg
 - UEFI: `mkdir` the ESP directories, copy the boot manager, write the menu
   (`boot/grub/grub.cfg`, or `loader.conf` plus entries with
   `--boot-manager systemd-boot`), check the menu syntax, then a single
-  `efibootmgr --create --disk DEV --part N --label AetherOS --loader …` and a
+  `efibootmgr --create --disk DEV --part N --label Kuttu-OS --loader …` and a
   read-back `efibootmgr`. `BootOrder` is never written and the Windows Boot
   Manager entry is never deleted. The default manager is GRUB because that is
-  what the shipped image boots (`os-build/board/aetheros/post-image.sh`).
+  what the shipped image boots (`os-build/board/kuttuos/post-image.sh`).
 - Legacy BIOS (INS-13): `grub-install --target=i386-pc` on the disk plus a
   generated `grub.cfg` that chainloads Windows from its own partition boot
   sector. No `os-prober`, so a missing helper cannot silently drop the Windows
@@ -44,28 +44,28 @@ the same plans can be reviewed (and tested) on a host without `lsblk`/`efibootmg
 Refusals (each one instead of guessing): a removable disk, a missing or
 sub-64-MiB ESP, two ESPs without `--esp-part`, unreadable NVRAM, a Windows
 partition whose `\EFI\Microsoft\Boot\bootmgfw.efi` is absent from the ESP, an
-existing `AetherOS` NVRAM entry without `--replace`, GPT without a `bios_grub`
+existing `Kuttu-OS` NVRAM entry without `--replace`, GPT without a `bios_grub`
 partition, and legacy BIOS over a UEFI-installed Windows.
 
 ## Uninstall execution (P8-T06)
 
 `uninstall-plan` prints the ordered steps; `uninstall --apply --yes` runs them.
 Both need `--nvram FILE` (or a live `efibootmgr`) so the plan names the exact
-AetherOS boot number instead of guessing.
+Kuttu-OS boot number instead of guessing.
 
 Each step is **read → apply → read back**, through an injected `CommandRunner`
 (so the whole sequence is unit-tested without touching disks):
 
-1. `efibootmgr` read, `efibootmgr --bootnum NNNN --delete` for the AetherOS
+1. `efibootmgr` read, `efibootmgr --bootnum NNNN --delete` for the Kuttu-OS
    entry only, then an `efibootmgr` read that must no longer list it.
-2. `parted unit s print`, `parted rm N` for each AetherOS partition in reverse
+2. `parted unit s print`, `parted rm N` for each Kuttu-OS partition in reverse
    number order, then a print that must no longer list it.
 3. With `--grow-windows`: `parted resizepart W 100%` followed by
    `ntfsresize --force --expand` and an `ntfsresize --info` read-back.
 
 `UninstallPlan::guard()` runs **before the first command** and refuses a plan
 that would write `BootOrder`, delete a boot entry that is not in the planned
-AetherOS list, delete a partition that is not a planned AetherOS partition, or
+Kuttu-OS list, delete a partition that is not a planned Kuttu-OS partition, or
 run a program outside `efibootmgr`/`parted`/`ntfsresize`. Execution refuses
 without `--apply`+`--yes`, and refuses when the NVRAM was not inspected.
 
@@ -84,7 +84,7 @@ Windows boots after uninstall.
 - Erase install requires the disk name to be passed to `--confirm`.
 - BitLocker without a saved recovery key, Fast Startup on, an unclean NTFS
   volume, low battery on DC, or too little space block the plan.
-- The boot menu adds AetherOS and keeps the Windows Boot Manager entry.
+- The boot menu adds Kuttu-OS and keeps the Windows Boot Manager entry.
 
 ## Honest limits
 

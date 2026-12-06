@@ -1,4 +1,4 @@
-//! AetherOS AetherPad (P4-T10, DA-AC-01/02).
+//! Kuttu-OS KuttuPad (P4-T10, DA-AC-01/02).
 //!
 //! * [`document`] — text buffer, bounded undo/redo, counts, find and replace,
 //!   UTF-8 persistence, autosave and the recent file list. Every rule is unit
@@ -78,7 +78,7 @@ impl TextController {
             state.note = "Autosaved 2 minutes ago".to_string();
             for path in [
                 PathBuf::from(&home).join("Downloads/todo.txt"),
-                PathBuf::from(&home).join("Projects/aetheros/README.md"),
+                PathBuf::from(&home).join("Projects/kuttuos/README.md"),
                 PathBuf::from(&home).join("Documents/meeting-2026-11-20.md"),
                 PathBuf::from(&home).join("Documents/roadmap-notes.md"),
             ] {
@@ -508,14 +508,14 @@ fn line_of(text: &str, char_index: usize) -> usize {
 }
 
 /// Demo document used by the screenshot renderer.
-const DEMO_TEXT: &str = "# AetherPad — release notes
+const DEMO_TEXT: &str = "# KuttuPad — release notes
 
 ## P4 · default apps
 
-- AetherPad opens and saves UTF-8 documents without losing characters.
+- KuttuPad opens and saves UTF-8 documents without losing characters.
 - Undo and redo keep a bounded history, so long sessions stay light.
 - Find and replace run on unicode text; match case is one click away.
-- Recent files are remembered under ~/.config/aether/text.
+- Recent files are remembered under ~/.config/kuttu/text.
 
 ## Editor behaviour
 

@@ -1,11 +1,11 @@
-// AetherOS Player — now playing, transport and queue (P4-T14, DA-AC-06).
+// Kuttu-OS Player — now playing, transport and queue (P4-T14, DA-AC-06).
 //
 // Presentation only: playlist order, shuffle/repeat rules, transport state and
 // the GStreamer adapter live in Rust (`src/playlist.rs`, `src/transport.rs`,
 // `src/engine.rs`) and are applied by `PlayerController` (`src/app.rs`).
 
 import {
-    Tokens, Icon, IconKind, GlassPanel, AetherButton, IconButton, AetherSlider,
+    Tokens, Icon, IconKind, GlassPanel, KuttuButton, IconButton, KuttuSlider,
     Divider, SectionLabel, Pill,
 } from "../../../ui/design.slint";
 
@@ -72,7 +72,7 @@ export component PlayerApp inherits Window {
                     font-weight: 700;
                 }
                 Text {
-                    text: "AetherOS audio";
+                    text: "Kuttu-OS audio";
                     color: Tokens.text-muted;
                     font-size: Tokens.font-small;
                 }
@@ -160,7 +160,7 @@ export component PlayerApp inherits Window {
                     Rectangle { vertical-stretch: 1; background: transparent; }
                     Rectangle { height: Tokens.space(1); background: transparent; }
 
-                    AetherSlider {
+                    KuttuSlider {
                         label: "Progress";
                         value <=> root.progress;
                         changed(value) => { root.seek(value); }
@@ -197,7 +197,7 @@ export component PlayerApp inherits Window {
                             icon-size: 18px;
                             clicked => { root.previous(); }
                         }
-                        AetherButton {
+                        KuttuButton {
                             text: root.playing ? "Pause" : "Play";
                             primary: true;
                             width: 96px;
@@ -230,7 +230,7 @@ export component PlayerApp inherits Window {
                             toggled: root.muted;
                             clicked => { root.mute-toggled(); }
                         }
-                        AetherSlider {
+                        KuttuSlider {
                             label: "Volume";
                             value <=> root.volume;
                             horizontal-stretch: 1;

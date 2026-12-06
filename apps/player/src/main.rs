@@ -1,31 +1,31 @@
-//! `aether-player` entry point (P4-T14, DA-AC-06).
+//! `kuttu-player` entry point (P4-T14, DA-AC-06).
 //!
 //! ```text
-//! aether-player --render <dir>  render app-player.png into <dir>
-//! aether-player --status        print the queue and the audio backend
-//! aether-player --help
+//! kuttu-player --render <dir>  render app-player.png into <dir>
+//! kuttu-player --status        print the queue and the audio backend
+//! kuttu-player --help
 //! ```
 
 use std::path::PathBuf;
 
-use aether_player::codec::GstDiscoverer;
-use aether_player::engine::{Engine, GStreamerEngine, MockEngine};
-use aether_player::{demo_playlist, PlayerApp, PlayerController};
+use kuttu_player::codec::GstDiscoverer;
+use kuttu_player::engine::{Engine, GStreamerEngine, MockEngine};
+use kuttu_player::{demo_playlist, PlayerApp, PlayerController};
 
 fn usage() {
     println!(
-        "aether-player — AetherOS Player (P4-T14)\n\
+        "kuttu-player — Kuttu-OS Player (P4-T14)\n\
          \n\
          Usage:\n\
-         \x20 aether-player --render <dir>  render app-player.png into <dir>\n\
-         \x20 aether-player --status        print queue and audio backend state\n\
-         \x20 aether-player --help          this message"
+         \x20 kuttu-player --render <dir>  render app-player.png into <dir>\n\
+         \x20 kuttu-player --status        print queue and audio backend state\n\
+         \x20 kuttu-player --help          this message"
     );
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let startup =
-        aether_launcher_registry::handle_launch_arg("aether-player", std::env::args().skip(1));
+        kuttu_launcher_registry::handle_launch_arg("kuttu-player", std::env::args().skip(1));
     if let Some(code) = startup.exit {
         std::process::exit(code);
     }
@@ -36,13 +36,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .get(1)
                 .map(PathBuf::from)
                 .unwrap_or_else(|| PathBuf::from("screenshots"));
-            aether_ui::render::init()?;
+            kuttu_ui::render::init()?;
             let ui = PlayerApp::new()?;
             let controller = PlayerController::with_demo(ui);
             let path = dir.join("app-player.png");
-            let frame = aether_ui::render::render_png(controller.ui(), 1200, 800, &path)?;
+            let frame = kuttu_ui::render::render_png(controller.ui(), 1200, 800, &path)?;
             println!(
-                "AETHER_APP_PLAYER_RENDERED {} -> {} ({}x{})",
+                "KUTTU_APP_PLAYER_RENDERED {} -> {} ({}x{})",
                 dir.display(),
                 path.display(),
                 frame.width,
@@ -66,7 +66,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             println!("discoverer: {discoverer}");
             println!(
                 "restricted-codecs: {} (optional bundle, P0-T03)",
-                aether_media::RESTRICTED_CODECS.join(", ")
+                kuttu_media::RESTRICTED_CODECS.join(", ")
             );
             println!("engine-name: {}", MockEngine::new().name());
             println!("tracks: {}", playlist.len());
@@ -100,7 +100,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 ///
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
-/// path: it installs the headless `aether-ui` platform first.
+/// path: it installs the headless `kuttu-ui` platform first.
 fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 

@@ -31,7 +31,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `os-build/board/`,
 | 8 | CI assist for S2: xwayland + x11-apps for P3-T03 | **Done (2026-11-26)** | commit `af9de2d`; same job runs S4 harness checks |
 | 9 | P6-T10: compatibility database (schema, 40 slots, scoring engine) + hardware harness | **Done (2026-11-26)** | `apps/runner/src/compat.rs`, `compat_harness.rs`; DOS: real Windows apps pending hardware |
 | 10 | P9-T02: rollback/health-check service logic | **Done (2026-11-26)** | `update/src/health.rs`; probes, policy, persisted retries, deadline; slot write pending hardware |
-| 11 | P6-T09: Software app JSON UI contract for S3 | **Done (2026-11-26)** | `apps/store/src/contract.rs` + `aether-store --json`; `needs-permission` exit 3 |
+| 11 | P6-T09: Software app JSON UI contract for S3 | **Done (2026-11-26)** | `apps/store/src/contract.rs` + `kuttu-store --json`; `needs-permission` exit 3 |
 | 12 | Docs/design pass for the above (D8 §9/§10, D4 §6.2, README) | **Done (2026-11-26)** | D10 reviewed, unchanged (runtime monitoring, no boot-health contract) |
 | 13 | P9-T03: optional LUKS2 disk encryption in the installer (planning + tests) | **Done (planning 2026-11-26)**; encrypted boot pending hardware | `LuksEncryption`/`PlanOptions`/`plan_with_options`, cryptsetup + crypttab + mapper operations, `set_luks_uuid`; 5 integration tests |
 | 14 | P6-T10: real 40-app compatibility spec template (installers + probes) | **Done (2026-11-26)**; real runs pending hardware | `apps/runner/src/compat_reference.rs`, `apps/runner/compat/40-app-spec-template.json`, `compat reference-template|reference-slots`; 6 tests |
@@ -83,7 +83,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `os-build/board/`,
   engine, and a harness that runs in dry-run or import mode off hardware
   (`apps/runner/src/compat.rs`, `compat_harness.rs`, 16 tests); the Software
   app JSON contract (`apps/store/src/contract.rs`, 7 tests) with
-  `aether-store --json` and dual-boot guidance for Tier D; the update
+  `kuttu-store --json` and dual-boot guidance for Tier D; the update
   health-check service (`update/src/health.rs`, 8 tests) with probes, policy,
   persisted retry counters and a confirmation deadline, plus an
   `update_in_progress` guard on staging. Design docs D8 §9/§10 and D4 §6.2
@@ -91,7 +91,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `os-build/board/`,
 
 - 2026-11-26 (P9-T03, P6-T10 reference spec, P8-T05 pass): optional LUKS2 is
   planned by the installer — `--encrypt` orders luksFormat → luksOpen →
-  crypttab → mkfs on `/dev/mapper/aether-root`, reserves the 16 MiB header,
+  crypttab → mkfs on `/dev/mapper/kuttu-root`, reserves the 16 MiB header,
   refuses LUKS1/bad mappers and rewrites the boot cmdline once the UUID is
   known (`set_luks_uuid`); 5 integration tests (`installer/tests/luks_plan.rs`).
   The 40 compatibility slots now have a real reference spec (vendor installer,
@@ -113,7 +113,7 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `os-build/board/`,
   none/SIGTERM/SIGKILL. CLI: `--shortcut`, `--tab`, `--render` draws all four
   tabs. Landlock: `apps/sandbox/src/landlock.rs` (ABI probe, profile → rules,
   ABI masking, raw 444/445/446 syscalls, `PR_SET_NO_NEW_PRIVS`) and the
-  `aether-landlock` shim, which exits 126 without running the app when
+  `kuttu-landlock` shim, which exits 126 without running the app when
   enforcement is impossible; `Enforcer::command_with_landlock` and
   `Runner::require_landlock`/`--strict-landlock` use it. Verified: taskmanager
   44 tests, sandbox 30 (incl. 3 shim integration tests), runner 45.
@@ -139,12 +139,12 @@ Must NOT touch: `os-build/kernel/`, `os-build/buildroot/`, `os-build/board/`,
 ## Blockers (unchanged, owner/hardware)
 
 - 72-hour soak, real G-PM1/B2/B6 values, G-BAT*, G-TM*, AP-AC-03/04 and the live
-  USB stick boot need AetherOS on the Dell (hardware paused).
+  USB stick boot need Kuttu-OS on the Dell (hardware paused).
 - Activity Manager window: all nine tabs render; only the Android tab (Pack A)
   has no view, and Services start/stop/restart still need the permission
   prompt. Global Ctrl+Shift+Esc registration is the compositor/shell's, and the
   hung flag comes from the P3-T08 watchdog.
-- Landlock kernel allow/deny runs and the `/usr/libexec/aether-landlock`
+- Landlock kernel allow/deny runs and the `/usr/libexec/kuttu-landlock`
   install need the Linux image (S1 packaging).
 - Live persistence service and the BIOS live path are image-overlay/S1 work.
 - The 40 compatibility slots are defined, the reference spec is ready and the

@@ -6,11 +6,11 @@
 
 use slint::ComponentHandle;
 
-use aether_taskmanager::collect::ProcFs;
-use aether_taskmanager::launch::{launch_mode, refresh_marker, LaunchMode};
-use aether_taskmanager::manager::ActivityManager;
-use aether_taskmanager::model::Tab;
-use aether_taskmanager::window::ActivityManagerWindow;
+use kuttu_taskmanager::collect::ProcFs;
+use kuttu_taskmanager::launch::{launch_mode, refresh_marker, LaunchMode};
+use kuttu_taskmanager::manager::ActivityManager;
+use kuttu_taskmanager::model::Tab;
+use kuttu_taskmanager::window::ActivityManagerWindow;
 
 fn args(list: &[&str]) -> Vec<String> {
     list.iter().map(|value| value.to_string()).collect()
@@ -31,7 +31,7 @@ fn a_bare_launch_opens_the_window_and_every_tick_refreshes() {
         args(&["--pack-d-history", "/tmp/history.json"]),
         args(&[
             "--service-action",
-            "aether-demo.service",
+            "kuttu-demo.service",
             "restart",
             "--yes",
         ]),
@@ -60,7 +60,7 @@ fn a_bare_launch_opens_the_window_and_every_tick_refreshes() {
     assert!(!window.ui().get_cpu_summary().is_empty());
     let marker = refresh_marker(1, first.visible);
     assert!(
-        marker.starts_with("AETHER_TM_WINDOW: refresh=1 rows="),
+        marker.starts_with("KUTTU_TM_WINDOW: refresh=1 rows="),
         "got {marker:?}"
     );
     assert!(marker.ends_with(&first.visible.to_string()));

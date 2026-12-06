@@ -18,9 +18,9 @@ boot_median_s = 8.4
 
 ## Where metrics live at runtime
 
-- System services: `/var/log/aether/metrics/` (D6 writes the old `nexa`
-  placeholder; renamed to `aether` per ADR-012).
-- User services: `~/.local/state/aether/metrics/`.
+- System services: `/var/log/kuttu/metrics/` (D6 writes the old `nexa`
+  placeholder; renamed to `kuttu` per ADR-012).
+- User services: `~/.local/state/kuttu/metrics/`.
 - Ring buffer capped at 50 MB, oldest removed first. Nothing leaves the
   machine; export is manual via `aectl metrics export` (P7-T03).
 

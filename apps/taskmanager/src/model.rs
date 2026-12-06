@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use aether_lifecycled::state::{AppState, Band};
+use kuttu_lifecycled::state::{AppState, Band};
 
 /// One row in the Processes/Details tabs.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -389,7 +389,7 @@ pub struct SystemSample {
     pub swap_total_bytes: u64,
     pub swap_free_bytes: u64,
     pub zram_used_bytes: Option<u64>,
-    pub pressure_level: Option<aether_lifecycled::pressure::PressureLevel>,
+    pub pressure_level: Option<kuttu_lifecycled::pressure::PressureLevel>,
     pub disk_read_bytes_per_sec: f64,
     pub disk_write_bytes_per_sec: f64,
     pub network_rx_bytes_per_sec: f64,
@@ -544,7 +544,7 @@ mod tests {
             efficiency: false,
             app_state: Some(AppState::Foreground),
             band: Some(Band::Foreground),
-            cgroup: Some("/aether.slice/apps.slice/browser.scope".into()),
+            cgroup: Some("/kuttu.slice/apps.slice/browser.scope".into()),
             cgroup_frozen: None,
         }
     }

@@ -1,5 +1,5 @@
 #!/usr/bin/expect -f
-# ci-boot.exp — shared CI/VM boot test for the AetherOS Buildroot image
+# ci-boot.exp — shared CI/VM boot test for the Kuttu-OS Buildroot image
 # (P1-T02 boots to login; P1-T03 read-only root + tmpfs /var,/home; P1-T04 DHCP).
 # Environment: KERNEL (bzImage path), ROOTFS (rootfs.squashfs path), TRANSCRIPT.
 # Markers (emitted quoted so the terminal echo cannot fake a pass):

@@ -1,6 +1,6 @@
-# aether-shell — desktop shell (P4)
+# kuttu-shell — desktop shell (P4)
 
-The AetherOS desktop shell: menu bar, dock, launcher, control centre,
+The Kuttu-OS desktop shell: menu bar, dock, launcher, control centre,
 notification centre, lock screen, overview and the settings app. Rust owns the
 behaviour; Slint owns the presentation.
 
@@ -18,16 +18,16 @@ shell/
   src/services.rs       nmcli / bluetoothctl / wpctl / brightnessctl / sysfs
   src/app.rs            ShellController: model <-> Slint, settings, services
   src/render.rs         headless screenshots of every surface
-  src/main.rs           `aether-shell --render <dir>` / `--status`
+  src/main.rs           `kuttu-shell --render <dir>` / `--status`
   tests/interaction.rs  headless widget-driving test for all surfaces
 ```
 
 ## Running
 
 ```bash
-cargo run -p aether-shell -- --render docs/2026/11/23/results/screenshots
-cargo run -p aether-shell -- --status
-cargo test -p aether-shell
+cargo run -p kuttu-shell -- --render docs/2026/11/23/results/screenshots
+cargo run -p kuttu-shell -- --status
+cargo test -p kuttu-shell
 ```
 
 `--render` uses a small Slint `Platform` over the software renderer, so it works
@@ -49,7 +49,7 @@ Every settings row shows the file and key it writes. The schema is
 `src/config.rs::SETTINGS`; adding an entry is the only change needed to make a
 setting visible in the app and in launcher search. Writes are atomic and a file
 that fails to parse is never overwritten. Defaults ship in the schema; user
-overrides live under `~/.config/aether/`.
+overrides live under `~/.config/kuttu/`.
 
 ## Icons and design
 

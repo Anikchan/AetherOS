@@ -1,4 +1,4 @@
-# 4-Session Parallel Development Plan — Index (AetherOS)
+# 4-Session Parallel Development Plan — Index (Kuttu-OS)
 
 - Date: 2026-11-20
 - Owner: Anik

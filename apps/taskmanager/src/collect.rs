@@ -10,7 +10,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use aether_lifecycled::pressure::{PressureLevel, PsiReader};
+use kuttu_lifecycled::pressure::{PressureLevel, PsiReader};
 
 use crate::accuracy::{clock_ticks_per_second, CpuFormula};
 use crate::model::{BatteryView, CgroupMemory, ProcessRow, SensorKind, SensorReading, SystemSample};
@@ -454,7 +454,7 @@ impl SystemSampler {
             .sample()
             .ok()
             .map(|sample| {
-                aether_lifecycled::pressure::PressureThresholds::default().classify(sample)
+                kuttu_lifecycled::pressure::PressureThresholds::default().classify(sample)
             });
         sample
     }
@@ -718,7 +718,7 @@ mod tests {
             use std::sync::atomic::{AtomicU64, Ordering};
             static COUNTER: AtomicU64 = AtomicU64::new(0);
             let dir = std::env::temp_dir().join(format!(
-                "aether-tm-{}-{}-{}",
+                "kuttu-tm-{}-{}-{}",
                 std::process::id(),
                 std::time::SystemTime::now()
                     .duration_since(std::time::UNIX_EPOCH)
@@ -757,9 +757,9 @@ mod tests {
 
     #[test]
     fn parses_proc_stat_and_status() {
-        let text = "1234 (aether browser) S 1 1234 1234 0 -1 4194560 100 0 0 0 50 25 0 0 20 0 12 0 100 0\n";
+        let text = "1234 (kuttu browser) S 1 1234 1234 0 -1 4194560 100 0 0 0 50 25 0 0 20 0 12 0 100 0\n";
         let (name, state, ppid, utime, stime, threads) = parse_stat(text).unwrap();
-        assert_eq!(name, "aether browser");
+        assert_eq!(name, "kuttu browser");
         assert_eq!(state, 'S');
         assert_eq!(ppid, 1);
         assert_eq!(utime, 50);
@@ -868,8 +868,8 @@ mod tests {
             "1234 (app) S 1 1234 1234 0 -1 0 0 0 0 0 0 0 0 0 20 0 1 0 0 0\n",
         );
         fixture.write("proc/1234/status", "VmRSS:\t1024 kB\n");
-        fixture.write("proc/1234/cgroup", "0::/aether.slice/aether-apps.slice/aether-app-x.scope\n");
-        fixture.write("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze", "1\n");
+        fixture.write("proc/1234/cgroup", "0::/kuttu.slice/kuttu-apps.slice/kuttu-app-x.scope\n");
+        fixture.write("sys/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-x.scope/cgroup.freeze", "1\n");
         fixture.write("sys/fs/cgroup/memory.current", "1048576\n");
         fixture.write("sys/fs/cgroup/memory.max", "max\n");
 
@@ -880,16 +880,16 @@ mod tests {
         assert!(rows[0].frozen());
         assert_eq!(
             rows[0].cgroup.as_deref(),
-            Some("/aether.slice/aether-apps.slice/aether-app-x.scope")
+            Some("/kuttu.slice/kuttu-apps.slice/kuttu-app-x.scope")
         );
 
         // A thawed app, and one whose cgroup has no freeze file at all.
-        fixture.write("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze", "0\n");
+        fixture.write("sys/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-x.scope/cgroup.freeze", "0\n");
         assert_eq!(sampler.sample().unwrap()[0].cgroup_frozen, Some(false));
         fs::remove_file(
             fixture
                 .dir
-                .join("sys/fs/cgroup/aether.slice/aether-apps.slice/aether-app-x.scope/cgroup.freeze"),
+                .join("sys/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-x.scope/cgroup.freeze"),
         )
         .unwrap();
         assert_eq!(sampler.sample().unwrap()[0].cgroup_frozen, None);

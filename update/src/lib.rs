@@ -612,7 +612,7 @@ mod tests {
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
-            "aether-update-{tag}-{}-{}",
+            "kuttu-update-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -733,7 +733,7 @@ mod tests {
     fn state_round_trips() {
         let mut state = seeded();
         install(&mut state, &manifest("1.1.0"), "abc123", true).unwrap();
-        let dir = std::env::temp_dir().join(format!("aether-update-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-update-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("state.json");
         state.save(&path).unwrap();
@@ -777,7 +777,7 @@ mod tests {
 
     /// Write an image plus a signed-off manifest and matching sidecar.
     fn published_image(dir: &Path, version: &str, bytes: &[u8]) -> (UpdateManifest, PathBuf, PathBuf) {
-        let image = dir.join("aetheros-rootfs.squashfs");
+        let image = dir.join("kuttuos-rootfs.squashfs");
         fs::write(&image, bytes).unwrap();
         let digest = checksum::sha256_file(&image).unwrap();
         let sums = checksum::sidecar_path(&image);
@@ -785,7 +785,7 @@ mod tests {
             &sums,
             checksum::render_sums(&[ChecksumEntry {
                 digest: digest.clone(),
-                filename: "aetheros-rootfs.squashfs".into(),
+                filename: "kuttuos-rootfs.squashfs".into(),
             }])
             .unwrap(),
         )
@@ -806,7 +806,7 @@ mod tests {
         assert_eq!(plan.image_size, 12);
         assert_eq!(plan.verified, vec!["manifest".to_string(), sums.display().to_string()]);
         assert!(!plan.signature_required);
-        assert!(plan.render().starts_with("PLAN version=1.1.0 target=b image=aetheros-rootfs.squashfs"));
+        assert!(plan.render().starts_with("PLAN version=1.1.0 target=b image=kuttuos-rootfs.squashfs"));
         assert_eq!(state, before, "planning must not mutate the slot state");
         assert_eq!(state.inactive_slot().unwrap().state, SlotState::Empty);
         let _ = fs::remove_dir_all(dir);
@@ -837,7 +837,7 @@ mod tests {
             &sums,
             checksum::render_sums(&[ChecksumEntry {
                 digest: other,
-                filename: "aetheros-rootfs.squashfs".into(),
+                filename: "kuttuos-rootfs.squashfs".into(),
             }])
             .unwrap(),
         )
@@ -862,7 +862,7 @@ mod tests {
     #[test]
     fn an_empty_image_is_refused() {
         let dir = temp_dir("plan-empty");
-        let image = dir.join("aetheros-rootfs.squashfs");
+        let image = dir.join("kuttuos-rootfs.squashfs");
         fs::write(&image, b"").unwrap();
         let state = seeded();
         let mut manifest = manifest("1.1.0");

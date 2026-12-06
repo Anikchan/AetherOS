@@ -31,7 +31,7 @@ set -u
 
 SELF_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 REPO=$(CDPATH= cd -- "$SELF_DIR/../.." && pwd)
-BIN="$REPO/target/debug/aether-taskmanager"
+BIN="$REPO/target/debug/kuttu-taskmanager"
 
 pass=0
 fail=0
@@ -97,13 +97,13 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-printf 'taskmanager-accuracy-selftest: building aether-taskmanager\n'
+printf 'taskmanager-accuracy-selftest: building kuttu-taskmanager\n'
 # Always build: a stale target/debug binary would test last week's sampler.
-if ! ( cd "$REPO" && cargo build -q -p aether-taskmanager ); then
-    echo "FAIL: cargo build -p aether-taskmanager" >&2
+if ! ( cd "$REPO" && cargo build -q -p kuttu-taskmanager ); then
+    echo "FAIL: cargo build -p kuttu-taskmanager" >&2
     exit 1
 fi
-T=$(mktemp -d "${TMPDIR:-/tmp}/aether-tm-accuracy.XXXXXX")
+T=$(mktemp -d "${TMPDIR:-/tmp}/kuttu-tm-accuracy.XXXXXX")
 
 # ---------------------------------------------------------------------------
 # 1. The contract: what "accurate" means, published for the shell
@@ -140,7 +140,7 @@ else
     SYS_ROOT="$T/sys"
     echo "host: $(uname -s) without /proc — measuring the shipped sampler over a fixture tree"
     mkdir -p "$PROC_ROOT/424242" "$SYS_ROOT/fs/cgroup"
-    mkdir -p "$SYS_ROOT/fs/cgroup/aether.slice/aether-apps.slice/aether-app-fixture.scope"
+    mkdir -p "$SYS_ROOT/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-fixture.scope"
     LOAD_PID=424242
     # The fixture child: 8 MiB resident, 6 MiB unique (PSS), frozen cgroup.
     printf 'Uid:\t1000\t1000\t1000\t1000\nVmRSS:\t  8388608 kB\nThreads:\t1\nvoluntary_ctxt_switches:\t0\n' \
@@ -148,10 +148,10 @@ else
     printf '00400000-7ffd0000 r-xp 00000000 00:00 0\nRss:  8388608 kB\nPss:  6291456 kB\n' \
         > "$PROC_ROOT/424242/smaps_rollup"
     printf 'fixture-load --busy' > "$PROC_ROOT/424242/cmdline"
-    printf '0::/aether.slice/aether-apps.slice/aether-app-fixture.scope\n' \
+    printf '0::/kuttu.slice/kuttu-apps.slice/kuttu-app-fixture.scope\n' \
         > "$PROC_ROOT/424242/cgroup"
     printf '1\n' \
-        > "$SYS_ROOT/fs/cgroup/aether.slice/aether-apps.slice/aether-app-fixture.scope/cgroup.freeze"
+        > "$SYS_ROOT/fs/cgroup/kuttu.slice/kuttu-apps.slice/kuttu-app-fixture.scope/cgroup.freeze"
     printf '67108864\n' > "$SYS_ROOT/fs/cgroup/memory.current"
     printf 'max\n' > "$SYS_ROOT/fs/cgroup/memory.max"
     printf 'MemTotal:       16384000 kB\nMemAvailable:    8192000 kB\nCached:\t2048000 kB\n' \

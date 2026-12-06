@@ -142,22 +142,22 @@ impl HarnessSlot {
             args: Vec::new(),
             tweak: None,
             checks: vec![
-                HarnessCheck::new(CheckKind::Install, "aether-runner", vec![]),
-                HarnessCheck::new(CheckKind::Launch, "aether-runner", vec![]),
+                HarnessCheck::new(CheckKind::Install, "kuttu-runner", vec![]),
+                HarnessCheck::new(CheckKind::Launch, "kuttu-runner", vec![]),
                 HarnessCheck::new(CheckKind::Window, "xdotool", vec!["search".into(), "--name".into()]),
-                HarnessCheck::new(CheckKind::Input, "aether-compat-probe", vec!["input".into()]),
-                HarnessCheck::new(CheckKind::Audio, "aether-compat-probe", vec!["audio".into()]),
-                HarnessCheck::new(CheckKind::Video, "aether-compat-probe", vec!["video".into()]),
-                HarnessCheck::new(CheckKind::Files, "aether-compat-probe", vec!["files".into()]),
-                HarnessCheck::new(CheckKind::Network, "aether-compat-probe", vec!["network".into()]),
+                HarnessCheck::new(CheckKind::Input, "kuttu-compat-probe", vec!["input".into()]),
+                HarnessCheck::new(CheckKind::Audio, "kuttu-compat-probe", vec!["audio".into()]),
+                HarnessCheck::new(CheckKind::Video, "kuttu-compat-probe", vec!["video".into()]),
+                HarnessCheck::new(CheckKind::Files, "kuttu-compat-probe", vec!["files".into()]),
+                HarnessCheck::new(CheckKind::Network, "kuttu-compat-probe", vec!["network".into()]),
                 HarnessCheck::new(
                     CheckKind::Persistence,
-                    "aether-compat-probe",
+                    "kuttu-compat-probe",
                     vec!["persistence".into()],
                 ),
                 HarnessCheck::new(
                     CheckKind::Stability,
-                    "aether-compat-probe",
+                    "kuttu-compat-probe",
                     vec!["stability".into()],
                 ),
             ],
@@ -494,7 +494,7 @@ mod tests {
         assert!(!result.passed);
         assert!(result.detail.contains("exit"));
 
-        let missing = HarnessCheck::new(CheckKind::Install, "/nonexistent/aether-compat", vec![]);
+        let missing = HarnessCheck::new(CheckKind::Install, "/nonexistent/kuttu-compat", vec![]);
         assert!(!missing.execute().passed);
 
         let slow = HarnessCheck {
@@ -511,7 +511,7 @@ mod tests {
     #[test]
     fn spec_round_trips() {
         let spec = HarnessSpec::template("wine-10.0", "dell-xps");
-        let dir = std::env::temp_dir().join(format!("aether-harness-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-harness-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("spec.json");
         spec.save(&path).unwrap();

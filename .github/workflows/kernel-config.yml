@@ -1,6 +1,6 @@
 name: kernel-config
 
-# P1-T01 support: validate the AetherOS kernel fragment against a real
+# P1-T01 support: validate the Kuttu-OS kernel fragment against a real
 # upstream kernel. Cheap config-only check (no compilation).
 
 on:
@@ -27,7 +27,7 @@ jobs:
         run: |
           cd linux-6.18
           make olddefconfig
-          ./scripts/kconfig/merge_config.sh -m .config ../os-build/kernel/aether.fragment
+          ./scripts/kconfig/merge_config.sh -m .config ../os-build/kernel/kuttu.fragment
           make olddefconfig
       - name: Verify required options
         run: |

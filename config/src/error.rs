@@ -47,7 +47,7 @@ impl fmt::Display for ConfigError {
             }
             Self::UnknownKey(key) => write!(
                 f,
-                "unknown key {key}; run `aetherctl config check` for the schema"
+                "unknown key {key}; run `kuttuctl config check` for the schema"
             ),
             Self::InvalidValue {
                 key,

@@ -1,9 +1,9 @@
 //! P3-T03 XWayland acceptance test.
 //!
-//! Boots the real `aether-compositor` binary (which spawns XWayland) on a
+//! Boots the real `kuttu-compositor` binary (which spawns XWayland) on a
 //! private `XDG_RUNTIME_DIR`, waits for the XWayland display to come up, runs
 //! the `xeyes` X11 client against it, and asserts the compositor prints
-//! `AETHER_COMPOSITOR_XWAYLAND_MAPPED`.
+//! `KUTTU_COMPOSITOR_XWAYLAND_MAPPED`.
 //!
 //! Skips (passes) when `Xwayland` or `xeyes` is not on PATH (e.g. macOS dev
 //! host). Runs in CI where both are installed (`xwayland`, `x11-apps`).
@@ -21,16 +21,16 @@ struct CompositorProcess {
 
 impl CompositorProcess {
     fn start() -> Self {
-        let runtime_dir = std::env::temp_dir().join(format!("aether-p3-t03-{}", std::process::id()));
+        let runtime_dir = std::env::temp_dir().join(format!("kuttu-p3-t03-{}", std::process::id()));
         let _ = fs::remove_dir_all(&runtime_dir);
         fs::create_dir_all(&runtime_dir).expect("create runtime dir");
         #[cfg(unix)]
         fs::set_permissions(&runtime_dir, fs::Permissions::from_mode(0o700)).expect("chmod");
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr = fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "20000")
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "20000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
@@ -64,7 +64,7 @@ impl CompositorProcess {
         while Instant::now() < deadline {
             let log = self.log();
             for line in log.lines() {
-                if let Some(rest) = line.strip_prefix("AETHER_COMPOSITOR_XWAYLAND_DISPLAY: ") {
+                if let Some(rest) = line.strip_prefix("KUTTU_COMPOSITOR_XWAYLAND_DISPLAY: ") {
                     if let Ok(n) = rest.trim().parse() {
                         return Some(n);
                     }
@@ -134,7 +134,7 @@ fn xwayland_xeyes_maps() {
     let deadline = Instant::now() + Duration::from_secs(15);
     let mut found = false;
     while Instant::now() < deadline {
-        if comp.log().contains("AETHER_COMPOSITOR_XWAYLAND_MAPPED") {
+        if comp.log().contains("KUTTU_COMPOSITOR_XWAYLAND_MAPPED") {
             found = true;
             break;
         }

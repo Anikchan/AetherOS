@@ -1,11 +1,11 @@
 //! P3-T06 frame scheduling and damage tracking.
 //!
 //! Pure timing/geometry model (no Wayland/DRM) so it unit-tests on the dev host
-//! and in CI. `AetherCompositor` feeds it the damage it observes in
+//! and in CI. `KuttuCompositor` feeds it the damage it observes in
 //! `wl_surface.commit`, asks it once per event-loop tick whether a frame is due,
 //! sends the `wl_surface.frame` callbacks for the presented frame, and reports
-//! `AETHER_COMPOSITOR_FRAME` / `AETHER_COMPOSITOR_IDLE` /
-//! `AETHER_COMPOSITOR_FRAME_STATS` markers.
+//! `KUTTU_COMPOSITOR_FRAME` / `KUTTU_COMPOSITOR_IDLE` /
+//! `KUTTU_COMPOSITOR_FRAME_STATS` markers.
 //!
 //! Three behaviours the design asks for:
 //!
@@ -154,7 +154,7 @@ pub struct Frame {
     /// How many frames that carried damage have been presented up to and
     /// including this one. Callback-only frames (see
     /// [`FrameScheduler::present_empty`]) do not increase it, so the sampled
-    /// `AETHER_COMPOSITOR_FRAME` markers stay attached to real repaints instead
+    /// `KUTTU_COMPOSITOR_FRAME` markers stay attached to real repaints instead
     /// of being spent on empty frames.
     pub damaged_frames: u64,
     /// Layer-shell namespaces whose damage this frame carried (filled by the

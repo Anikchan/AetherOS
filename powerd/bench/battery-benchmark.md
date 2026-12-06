@@ -17,7 +17,7 @@ Gates: **G-BAT1** (within 15% of Windows 11 for W2/W3), **G-BAT2** (idle drain
 | W2 browsing | 1 h | `./battery-sampler.sh W2` | drop; time to 10% |
 | W3 video | 1 h | `./battery-sampler.sh W3` | drop |
 
-Repeat each workload 3 times on AetherOS, take the median, then repeat on
+Repeat each workload 3 times on Kuttu-OS, take the median, then repeat on
 Windows 11 on the same laptop with the same settings. Each CSV row is
 `timestamp,label,percent,source,charging,rate_w,energy_wh,health_percent,cycle_count`.
 

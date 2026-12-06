@@ -1,6 +1,6 @@
 //! Lifecycle protocol for apps (P5-T03, D3 section 5).
 //!
-//! Apps that use the AetherOS SDK bind a Unix socket named after their app
+//! Apps that use the Kuttu-OS SDK bind a Unix socket named after their app
 //! identity. The daemon sends newline-delimited JSON:
 //!
 //! ```text
@@ -93,7 +93,7 @@ pub trait LifecycleNotifier {
 }
 
 /// Socket file name for an app, derived from the same unit name as its scope
-/// (`aether-app-<id>-<hash>.sock`).
+/// (`kuttu-app-<id>-<hash>.sock`).
 pub fn socket_name(id: &AppId) -> String {
     let unit = crate::identity::scope_unit_name(id);
     let stem = unit
@@ -103,7 +103,7 @@ pub fn socket_name(id: &AppId) -> String {
     format!("{SCOPE_PREFIX}{stem}.sock")
 }
 
-/// Notifier that connects to `$XDG_RUNTIME_DIR/aether/lifecycle/`.
+/// Notifier that connects to `$XDG_RUNTIME_DIR/kuttu/lifecycle/`.
 #[derive(Debug, Clone)]
 pub struct SocketNotifier {
     dir: PathBuf,
@@ -114,7 +114,7 @@ impl SocketNotifier {
         let dir = std::env::var_os("XDG_RUNTIME_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("/run/user/1000"))
-            .join("aether/lifecycle");
+            .join("kuttu/lifecycle");
         Self { dir }
     }
 

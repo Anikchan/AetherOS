@@ -26,7 +26,7 @@ jobs:
         run: git clone --depth 1 --branch 2025.11 https://gitlab.com/buildroot.org/buildroot.git os-build/buildroot/buildroot
       - name: Generate busybox-init defconfig (systemd removed)
         run: |
-          grep -v '^BR2_PACKAGE_SYSTEMD=y' os-build/buildroot/aetheros_defconfig > /tmp/busybox_defconfig
+          grep -v '^BR2_PACKAGE_SYSTEMD=y' os-build/buildroot/kuttuos_defconfig > /tmp/busybox_defconfig
       - name: Build
         run: |
           cd os-build/buildroot/buildroot

@@ -6,7 +6,7 @@
 //! plus the compatibility tier and the Tier D dual-boot guidance (APP-AC-07/08).
 //!
 //! The contract is UI-agnostic and headless, so it is exercised by the crate
-//! tests and by `aether-store --json`.
+//! tests and by `kuttu-store --json`.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -15,13 +15,13 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use aether_pkg::manifest::{AppId, PackageManifest};
-use aether_pkg::{InstallOutcome, InstalledApp};
+use kuttu_pkg::manifest::{AppId, PackageManifest};
+use kuttu_pkg::{InstallOutcome, InstalledApp};
 
 use crate::{version_cmp, IndexEntry, Store};
 
 /// Shown for Tier D Windows apps (APP-AC-08, APP-11).
-pub const DUAL_BOOT_GUIDANCE: &str = "This Windows app does not work on AetherOS yet. \
+pub const DUAL_BOOT_GUIDANCE: &str = "This Windows app does not work on Kuttu-OS yet. \
 Keep Windows installed (dual boot) to run it.";
 
 /// One UI action.
@@ -154,7 +154,7 @@ impl CompatIndex {
         }
     }
 
-    /// Read a compatibility database written by `aether-runner compat`.
+    /// Read a compatibility database written by `kuttu-runner compat`.
     /// Unknown fields are ignored, so the database can grow without breaking
     /// the store.
     pub fn load(path: &Path) -> io::Result<Self> {
@@ -405,7 +405,7 @@ mod tests {
     use super::*;
     use crate::tests::{bundle, temp_root};
     use crate::StoreIndex;
-    use aether_pkg::Paths;
+    use kuttu_pkg::Paths;
 
     fn seeded(tag: &str) -> (std::path::PathBuf, Store) {
         let root = temp_root(tag);
@@ -558,7 +558,7 @@ mod tests {
 
     #[test]
     fn compat_index_loads_the_runner_database() {
-        let dir = std::env::temp_dir().join(format!("aether-compat-index-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("kuttu-compat-index-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("compat.json");
         fs::write(

@@ -1,17 +1,17 @@
 //! P3-T05 / P3-T06 headless acceptance test.
 //!
-//! Boots the real `aether-compositor` binary on a private `XDG_RUNTIME_DIR`,
+//! Boots the real `kuttu-compositor` binary on a private `XDG_RUNTIME_DIR`,
 //! maps **three** xdg-toplevels with damage, requests a `wl_surface.frame`
 //! callback on each, and checks the compositor's markers:
 //!
-//! - `AETHER_COMPOSITOR_EFFECT_TIER` / `AETHER_COMPOSITOR_EFFECT_PIPELINE`
-//!   reflect the tier requested through `AETHER_COMPOSITOR_EFFECT_TIER`;
-//! - `AETHER_COMPOSITOR_GLASS_PLAN` reports three windows, the resolved pass
+//! - `KUTTU_COMPOSITOR_EFFECT_TIER` / `KUTTU_COMPOSITOR_EFFECT_PIPELINE`
+//!   reflect the tier requested through `KUTTU_COMPOSITOR_EFFECT_TIER`;
+//! - `KUTTU_COMPOSITOR_GLASS_PLAN` reports three windows, the resolved pass
 //!   count and the modelled frame cost against the 60 Hz budget;
-//! - `AETHER_COMPOSITOR_FRAME` shows damage-based repaint (fewer pixels than a
+//! - `KUTTU_COMPOSITOR_FRAME` shows damage-based repaint (fewer pixels than a
 //!   full repaint) and its `frost_px` field shows the glass chain is scoped to
 //!   the damaged strip plus the blur halo, not the whole surface;
-//! - `AETHER_COMPOSITOR_FRAME_CALLBACKS` answers the client's frame callbacks
+//! - `KUTTU_COMPOSITOR_FRAME_CALLBACKS` answers the client's frame callbacks
 //!   (the client asserts it received them);
 //! - a run at the Minimal tier produces a shorter pipeline than Full, i.e. the
 //!   tier switch really changes the effect plan.
@@ -183,7 +183,7 @@ fn assert_backdrop_follows_the_damage(log: &str) {
     let frames: Vec<&str> = log
         .lines()
         .filter(|line| {
-            line.contains("AETHER_COMPOSITOR_FRAME: ")
+            line.contains("KUTTU_COMPOSITOR_FRAME: ")
                 && line.contains("windows=3")
                 // Callback-only frames carry no damage and report a zero
                 // backdrop union; they are real frames but prove nothing about
@@ -254,20 +254,20 @@ fn effect_tiers_and_damage_based_frames() {
 
     // --- P3-T05: tier switch is real ---------------------------------------
     assert!(
-        full.contains("AETHER_COMPOSITOR_EFFECT_TIER: full"),
+        full.contains("KUTTU_COMPOSITOR_EFFECT_TIER: full"),
         "full tier marker missing:\n{full}"
     );
     assert!(
-        full.contains("AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=full")
+        full.contains("KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier=full")
             && full.contains("refraction=on"),
         "full tier pipeline missing:\n{full}"
     );
     assert!(
-        minimal.contains("AETHER_COMPOSITOR_EFFECT_TIER: minimal"),
+        minimal.contains("KUTTU_COMPOSITOR_EFFECT_TIER: minimal"),
         "minimal tier marker missing:\n{minimal}"
     );
     assert!(
-        minimal.contains("AETHER_COMPOSITOR_EFFECT_PIPELINE: tier=minimal")
+        minimal.contains("KUTTU_COMPOSITOR_EFFECT_PIPELINE: tier=minimal")
             && minimal.contains("blur=none")
             && minimal.contains("refraction=off"),
         "minimal tier pipeline missing:\n{minimal}"
@@ -276,7 +276,7 @@ fn effect_tiers_and_damage_based_frames() {
     // --- P3-T05: three windows at Full tier fit the modelled budget --------
     let plan = marker_line(
         &full,
-        &["AETHER_COMPOSITOR_GLASS_PLAN: tier=full", "windows=3"],
+        &["KUTTU_COMPOSITOR_GLASS_PLAN: tier=full", "windows=3"],
     )
         .unwrap_or_else(|| panic!("no 3-window glass plan:\n{full}"));
     assert!(
@@ -286,7 +286,7 @@ fn effect_tiers_and_damage_based_frames() {
     let full_passes: usize = value_usize(&plan, "passes=");
     let minimal_plan = marker_line(
         &minimal,
-        &["AETHER_COMPOSITOR_GLASS_PLAN: tier=minimal", "windows=3"],
+        &["KUTTU_COMPOSITOR_GLASS_PLAN: tier=minimal", "windows=3"],
     )
     .unwrap_or_else(|| panic!("no 3-window minimal plan:\n{minimal}"));
     let minimal_passes: usize = value_usize(&minimal_plan, "passes=");
@@ -305,7 +305,7 @@ fn effect_tiers_and_damage_based_frames() {
     // damage: sampling unconditionally made this assertion flaky (2026-11-29).
     let frame = full
         .lines()
-        .filter(|line| line.starts_with("AETHER_COMPOSITOR_FRAME: "))
+        .filter(|line| line.starts_with("KUTTU_COMPOSITOR_FRAME: "))
         .filter(|line| line.contains("windows=3"))
         .find(|line| {
             let damage: u64 = value_usize(line, "damage_px=") as u64;
@@ -323,7 +323,7 @@ fn effect_tiers_and_damage_based_frames() {
         "frame damage {damage_px} should be a subset of the {covered_px} covered pixels"
     );
     assert!(
-        full.contains("AETHER_COMPOSITOR_FRAME_CALLBACKS: n="),
+        full.contains("KUTTU_COMPOSITOR_FRAME_CALLBACKS: n="),
         "no frame callback marker:\n{full}"
     );
     assert!(
@@ -346,7 +346,7 @@ fn effect_tiers_and_damage_based_frames() {
     );
 
     // Minimal has no blur, so its frost region is exactly the damaged strips.
-    let minimal_frame = marker_line(&minimal, &["AETHER_COMPOSITOR_FRAME: n=", "windows=3"])
+    let minimal_frame = marker_line(&minimal, &["KUTTU_COMPOSITOR_FRAME: n=", "windows=3"])
         .unwrap_or_else(|| panic!("no minimal frame marker:\n{minimal}"));
     let minimal_damage: u64 = value_usize(minimal_frame, "damage_px=") as u64;
     let minimal_frost: u64 = value_usize(minimal_frame, "frost_px=") as u64;
@@ -485,7 +485,7 @@ fn run_scenario(tier: &str) -> String {
         let damaged = current
             .lines()
             .filter(|line| {
-                line.contains("AETHER_COMPOSITOR_FRAME: ")
+                line.contains("KUTTU_COMPOSITOR_FRAME: ")
                     && line.contains("windows=3")
                     && !line.contains("damage_rects=0 ")
             })
@@ -498,7 +498,7 @@ fn run_scenario(tier: &str) -> String {
     }
 
     let log = fs::read_to_string(runtime_dir.join("compositor.log")).expect("compositor log");
-    if std::env::var_os("AETHER_COMPOSITOR_TEST_LOG").is_some() {
+    if std::env::var_os("KUTTU_COMPOSITOR_TEST_LOG").is_some() {
         println!("--- compositor log ({tier}) ---\n{log}");
     }
     log
@@ -528,7 +528,7 @@ struct CompositorProcess {
 impl CompositorProcess {
     fn start(tier: &str) -> Self {
         let runtime_dir = std::env::temp_dir().join(format!(
-            "aether-p3-t05-{}-{tier}",
+            "kuttu-p3-t05-{}-{tier}",
             std::process::id()
         ));
         let _ = fs::remove_dir_all(&runtime_dir);
@@ -539,14 +539,14 @@ impl CompositorProcess {
         let log = fs::File::create(runtime_dir.join("compositor.log")).expect("create log");
         let stderr =
             fs::File::create(runtime_dir.join("compositor.err")).expect("create stderr log");
-        let mut child = Command::new(env!("CARGO_BIN_EXE_aether-compositor"))
+        let mut child = Command::new(env!("CARGO_BIN_EXE_kuttu-compositor"))
             .env("XDG_RUNTIME_DIR", &runtime_dir)
-            .env("AETHER_COMPOSITOR_EFFECT_TIER", tier)
-            .env("AETHER_COMPOSITOR_GRACE_MS", "15000")
+            .env("KUTTU_COMPOSITOR_EFFECT_TIER", tier)
+            .env("KUTTU_COMPOSITOR_GRACE_MS", "15000")
             .stdout(Stdio::from(log))
             .stderr(Stdio::from(stderr))
             .spawn()
-            .expect("spawn aether-compositor");
+            .expect("spawn kuttu-compositor");
 
         Self::wait_for_socket(&runtime_dir, &mut child);
         Self { runtime_dir, child }

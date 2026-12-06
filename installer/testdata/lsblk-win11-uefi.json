@@ -13,7 +13,7 @@
           "size": 536870912,
           "type": "part",
           "fstype": "vfat",
-          "mountpoint": "/mnt/aether-esp",
+          "mountpoint": "/mnt/kuttu-esp",
           "parttypename": "EFI System"
         },
         {

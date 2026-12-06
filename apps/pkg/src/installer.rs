@@ -68,7 +68,7 @@ pub trait PackageInstaller {
     fn uninstall(&self, id: &AppId) -> Result<(), InstallError>;
 }
 
-/// Install locations (D8 section 3, `aether-` naming per ADR-012).
+/// Install locations (D8 section 3, `kuttu-` naming per ADR-012).
 #[derive(Debug, Clone)]
 pub struct Paths {
     pub applications: PathBuf,
@@ -86,11 +86,11 @@ impl Paths {
         let share = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share"))
-            .join("aether");
+            .join("kuttu");
         let applications = std::env::var_os("XDG_DATA_HOME")
             .map(PathBuf::from)
             .unwrap_or_else(|| home.join(".local/share"))
-            .join("aether/applications");
+            .join("kuttu/applications");
         Self {
             applications,
             staging: share.join("staging"),
@@ -202,14 +202,14 @@ impl Installer {
 
     fn unsupported(&self, kind: PackageKind) -> InstallOutcome {
         InstallOutcome::Unsupported {
-            reason: format!("{} packages cannot run on AetherOS", kind.as_str()),
+            reason: format!("{} packages cannot run on Kuttu-OS", kind.as_str()),
             alternatives: match kind {
                 PackageKind::MacosPackage => vec![
                     "Ask the vendor for a Linux build".into(),
                     "Run the program in a macOS virtual machine".into(),
                     "Look for a Windows version, which can run through the Windows engine".into(),
                 ],
-                _ => vec!["Look for a native AetherOS bundle or an AppImage".into()],
+                _ => vec!["Look for a native Kuttu-OS bundle or an AppImage".into()],
             },
         }
     }
@@ -330,7 +330,7 @@ impl PackageInstaller for Installer {
                 return Ok(macos_manifest(file)?);
             }
             return Err(InstallError::Unsupported(
-                "directory is not an AetherOS bundle (no aether-manifest.toml)".into(),
+                "directory is not an Kuttu-OS bundle (no kuttu-manifest.toml)".into(),
             ));
         }
         let name = file
@@ -533,7 +533,7 @@ fn macos_manifest(file: &Path) -> Result<PackageManifest, InstallError> {
         installed_bytes: 0,
         signature: None,
         files: vec![],
-        description: Some("macOS package; cannot run on AetherOS".into()),
+        description: Some("macOS package; cannot run on Kuttu-OS".into()),
         homepage: None,
     })
 }
@@ -548,7 +548,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-pkg-{tag}-{}-{}-{}",
+            "kuttu-pkg-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

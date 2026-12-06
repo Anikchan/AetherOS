@@ -14,11 +14,11 @@
 //! | Shadow | 12 px, 12% black | 8 px, 10% | 4 px, 10% |
 //! | Corner radius | 18 px panels, 12 px menus, 8 px buttons | same | same |
 //!
-//! `AetherCompositor` owns a [`GlassPipeline`]: it resolves the plan for the
+//! `KuttuCompositor` owns a [`GlassPipeline`]: it resolves the plan for the
 //! visible windows on every frame that has damage (blur only over the damaged
 //! region, per the design rule "the compositor applies blur only to visible
-//! regions (damage-based)"), prints `AETHER_COMPOSITOR_GLASS_PLAN`, and can
-//! switch tiers at runtime (`set_effect_tier`, `AETHER_COMPOSITOR_EFFECT_TIER`).
+//! regions (damage-based)"), prints `KUTTU_COMPOSITOR_GLASS_PLAN`, and can
+//! switch tiers at runtime (`set_effect_tier`, `KUTTU_COMPOSITOR_EFFECT_TIER`).
 //!
 //! **Hardware gap:** [`GpuProfile::reference`] is a *modelled* profile (pass
 //! throughput constants, `measured: false`). It answers "does the Full-tier
@@ -182,7 +182,7 @@ pub struct Pass {
 impl GlassMaterial {
     /// Resolve the material for one tier (light theme).
     pub fn for_tier(tier: GlassTier) -> Self {
-        // AetherOS is a dark desktop (#0B1220 wallpaper, dark shell panels), so
+        // Kuttu-OS is a dark desktop (#0B1220 wallpaper, dark shell panels), so
         // the default material tints dark. A light tint put a white haze over
         // every blurred panel and, at the Minimal tier, painted the menu bar
         // and dock as near-white bars (2026-11-30 device run).
@@ -507,7 +507,7 @@ impl GlassPipeline {
     pub fn new(tier: GlassTier) -> Self {
         Self {
             tier,
-            // AetherOS paints a dark desktop (#0B1220 wallpaper), and the tint
+            // Kuttu-OS paints a dark desktop (#0B1220 wallpaper), and the tint
             // is what the glass passes blend over the backdrop: a light theme
             // tinted every panel white, and the Minimal tier painted the menu
             // bar and dock as near-white bars (2026-11-30 device run).
@@ -747,7 +747,7 @@ mod tests {
         assert!((material.tint.alpha - 0.18).abs() < f32::EPSILON);
         assert!(
             material.tint.r < 0.1,
-            "the default desktop theme tints dark (AetherOS wallpaper)"
+            "the default desktop theme tints dark (Kuttu-OS wallpaper)"
         );
         assert_eq!(material.edge.alpha, 0.40);
         assert!(material.edge.top_boost > 0.0, "top edge is brighter");

@@ -2,7 +2,7 @@
 //!
 //! # Codec policy
 //!
-//! AetherOS ships the **GStreamer** stack (`gstreamer`, `gst-plugins-base`,
+//! Kuttu-OS ships the **GStreamer** stack (`gstreamer`, `gst-plugins-base`,
 //! `gst-plugins-good`) as the audio and video backend, because it is packaged
 //! by every supported distribution, has the widest format coverage and keeps
 //! patent-encumbered codecs optional. **H.264/AAC are deliberately kept out of
@@ -390,7 +390,7 @@ mod tests {
 
     fn fake_bin(tag: &str, programs: &[&str]) -> PathBuf {
         let base = std::env::temp_dir().join(format!(
-            "aether-gst-{tag}-{}-{}",
+            "kuttu-gst-{tag}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -440,13 +440,13 @@ mod tests {
     fn play_command_contains_the_uri() {
         let bin = fake_bin("command", &["gst-play-1.0"]);
         let engine = GStreamerEngine::detect_in(&bin.display().to_string()).unwrap();
-        let command = engine.play_command("file:///home/aether/Music/glass.flac");
+        let command = engine.play_command("file:///home/kuttu/Music/glass.flac");
         assert!(command.program.ends_with("gst-play-1.0"));
-        assert_eq!(command.args, vec!["file:///home/aether/Music/glass.flac"]);
+        assert_eq!(command.args, vec!["file:///home/kuttu/Music/glass.flac"]);
         assert_eq!(
             command.command_line(),
             format!(
-                "{} file:///home/aether/Music/glass.flac",
+                "{} file:///home/kuttu/Music/glass.flac",
                 command.program.display()
             )
         );
@@ -517,7 +517,7 @@ mod tests {
     #[test]
     fn pause_seek_and_resume_never_leave_a_stray_pipeline() {
         let log = std::env::temp_dir().join(format!(
-            "aether-gst-calls-{}-{}.log",
+            "kuttu-gst-calls-{}-{}.log",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -526,7 +526,7 @@ mod tests {
         ));
         let bin = logging_bin("edge-cases", &log);
         let mut engine = GStreamerEngine::detect_in(&bin.display().to_string()).unwrap();
-        let uri = "file:///home/aether/Music/glass.flac";
+        let uri = "file:///home/kuttu/Music/glass.flac";
         engine.set_duration(Duration::from_secs(200));
 
         // 1. First play: no `--start-position` at zero.

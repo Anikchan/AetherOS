@@ -3,7 +3,7 @@
 //! The shell reads the standard XDG application directories, so apps installed
 //! by the P6 package platform show up without a shell rebuild. When the system
 //! has no entries (the macOS dev host, a fresh image), a built-in list of
-//! AetherOS default apps keeps the dock and launcher usable.
+//! Kuttu-OS default apps keeps the dock and launcher usable.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -219,25 +219,25 @@ pub fn icon_for(icon_name: &str, app_name: &str, categories: &[String]) -> IconK
 
 /// Launcher ids the shell itself owns: they are shell surfaces, not processes,
 /// so they have no registry entry and nothing to spawn.
-pub const SHELL_OWNED_IDS: &[&str] = &["aether-settings"];
+pub const SHELL_OWNED_IDS: &[&str] = &["kuttu-settings"];
 
 /// The pinned dock layout on a fresh install (ids, in dock order).
 pub const PINNED_IDS: &[&str] = &[
-    "aether-files",
-    "aether-terminal",
-    "aether-browser",
-    "aether-text",
+    "kuttu-files",
+    "kuttu-terminal",
+    "kuttu-browser",
+    "kuttu-text",
 ];
 
 /// Apps the dock shows as already running on a fresh session (the demo set the
 /// dock has always presented, pinned in [`PINNED_IDS`] order).
-pub const RUNNING_IDS: &[&str] = &["aether-files", "aether-terminal", "aether-browser"];
+pub const RUNNING_IDS: &[&str] = &["kuttu-files", "kuttu-terminal", "kuttu-browser"];
 
-/// The launcher model of every app in `aether-launcher-registry`, in registry
+/// The launcher model of every app in `kuttu-launcher-registry`, in registry
 /// order. Names, icons and `Exec` come from the registry, so the shell cannot
 /// drift from the apps; only the pinning and running demo set is shell policy.
 pub fn registry_apps() -> Vec<App> {
-    aether_launcher_registry::entries()
+    kuttu_launcher_registry::entries()
         .iter()
         .map(|entry| {
             let categories: Vec<String> = entry
@@ -264,10 +264,10 @@ pub fn registry_apps() -> Vec<App> {
 pub fn default_apps() -> Vec<App> {
     let mut apps = registry_apps();
     apps.push(App {
-        id: "aether-settings".to_string(),
+        id: "kuttu-settings".to_string(),
         name: "Settings".to_string(),
         icon: IconKind::Gear,
-        exec: "aether-settings".to_string(),
+        exec: "kuttu-settings".to_string(),
         running: false,
         pinned: false,
         badge: 0,
@@ -302,9 +302,9 @@ mod tests {
     const SAMPLE: &str = r#"
 [Desktop Entry]
 Type=Application
-Name=AetherPad
-Name[de]=AetherPad DE
-Exec=aether-text %U
+Name=KuttuPad
+Name[de]=KuttuPad DE
+Exec=kuttu-text %U
 Icon=accessories-text-editor
 Terminal=false
 Categories=Utility;TextEditor;
@@ -312,9 +312,9 @@ Categories=Utility;TextEditor;
 
     #[test]
     fn parses_a_desktop_entry() {
-        let entry = parse_entry("aether-text", SAMPLE).unwrap();
-        assert_eq!(entry.name, "AetherPad");
-        assert_eq!(entry.exec, "aether-text");
+        let entry = parse_entry("kuttu-text", SAMPLE).unwrap();
+        assert_eq!(entry.name, "KuttuPad");
+        assert_eq!(entry.exec, "kuttu-text");
         assert_eq!(entry.icon(), IconKind::Document);
         assert!(!entry.terminal);
     }
@@ -333,8 +333,8 @@ Categories=Utility;TextEditor;
     fn strips_exec_field_codes() {
         assert_eq!(strip_field_codes("firefox %u"), "firefox");
         assert_eq!(
-            strip_field_codes("aether-text --new %F"),
-            "aether-text --new"
+            strip_field_codes("kuttu-text --new %F"),
+            "kuttu-text --new"
         );
     }
 
@@ -353,12 +353,12 @@ Categories=Utility;TextEditor;
     #[test]
     fn default_apps_include_every_p4_app() {
         let apps = default_apps();
-        assert!(apps.iter().any(|app| app.id == "aether-text"));
-        assert!(apps.iter().any(|app| app.id == "aether-browser"));
+        assert!(apps.iter().any(|app| app.id == "kuttu-text"));
+        assert!(apps.iter().any(|app| app.id == "kuttu-browser"));
         assert_eq!(
             apps.iter().filter(|app| app.pinned).count(),
             4,
-            "dock ships with Files, Terminal, Browser and AetherPad pinned"
+            "dock ships with Files, Terminal, Browser and KuttuPad pinned"
         );
         assert!(apps.iter().any(|app| app.running));
     }
@@ -366,7 +366,7 @@ Categories=Utility;TextEditor;
     #[test]
     fn the_shell_app_list_equals_the_registry_plus_shell_owned_surfaces() {
         let apps = default_apps();
-        let registry = aether_launcher_registry::entries();
+        let registry = kuttu_launcher_registry::entries();
         assert_eq!(
             apps.len(),
             registry.len() + SHELL_OWNED_IDS.len(),
@@ -389,7 +389,7 @@ Categories=Utility;TextEditor;
                 "{id} is a shell surface and must still be listed"
             );
             assert!(
-                aether_launcher_registry::resolve(id).is_none(),
+                kuttu_launcher_registry::resolve(id).is_none(),
                 "{id} is shell-owned, so it has no registry entry"
             );
         }
@@ -397,10 +397,10 @@ Categories=Utility;TextEditor;
 
     #[test]
     fn merged_apps_prefer_discovered_metadata() {
-        let entry = parse_entry("aether-text", SAMPLE).unwrap();
+        let entry = parse_entry("kuttu-text", SAMPLE).unwrap();
         let apps = merged_apps(vec![entry]);
-        let text = apps.iter().find(|app| app.id == "aether-text").unwrap();
-        assert_eq!(text.name, "AetherPad");
+        let text = apps.iter().find(|app| app.id == "kuttu-text").unwrap();
+        assert_eq!(text.name, "KuttuPad");
         assert!(text.pinned, "built-in pinning is preserved");
         assert_eq!(apps.len(), default_apps().len(), "no duplicate ids");
     }
@@ -408,7 +408,7 @@ Categories=Utility;TextEditor;
     #[test]
     fn scan_dir_reads_fixture_files() {
         let dir = std::env::temp_dir().join(format!(
-            "aether-desktop-{}-{}",
+            "kuttu-desktop-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -416,11 +416,11 @@ Categories=Utility;TextEditor;
                 .as_nanos()
         ));
         std::fs::create_dir_all(&dir).unwrap();
-        std::fs::write(dir.join("aether-text.desktop"), SAMPLE).unwrap();
+        std::fs::write(dir.join("kuttu-text.desktop"), SAMPLE).unwrap();
         std::fs::write(dir.join("notes.txt"), "ignored").unwrap();
         let entries = scan_dir(&dir);
         assert_eq!(entries.len(), 1);
-        assert_eq!(entries[0].id, "aether-text");
+        assert_eq!(entries[0].id, "kuttu-text");
         let _ = std::fs::remove_dir_all(dir);
     }
 }

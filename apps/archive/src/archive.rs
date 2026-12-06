@@ -699,7 +699,7 @@ mod tests {
             .unwrap()
             .as_nanos();
         let path = std::env::temp_dir().join(format!(
-            "aether-archive-{tag}-{}-{stamp}-{}",
+            "kuttu-archive-{tag}-{}-{stamp}-{}",
             std::process::id(),
             TEST_COUNTER.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         ));

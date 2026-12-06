@@ -25,323 +25,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "320119579fcad9c21884f5c4861d16174d0e06250625266f50fe6898340abefa"
 
 [[package]]
-name = "aether-app-window-harness"
-version = "0.1.0"
-
-[[package]]
-name = "aether-archive"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-ui",
- "flate2",
- "i-slint-backend-testing",
- "slint",
- "slint-build",
- "tar",
- "zip",
-]
-
-[[package]]
-name = "aether-browser"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-media",
- "aether-ui",
- "i-slint-backend-testing",
- "percent-encoding",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
- "toml",
-]
-
-[[package]]
-name = "aether-calculator"
-version = "0.1.0"
-dependencies = [
- "aether-app-window-harness",
- "aether-launcher-registry",
- "aether-ui",
- "i-slint-backend-testing",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-calendar"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-ui",
- "chrono",
- "i-slint-backend-testing",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-compositor"
-version = "0.1.0"
-dependencies = [
- "libc",
- "smithay",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
-]
-
-[[package]]
-name = "aether-config"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
- "toml_edit",
-]
-
-[[package]]
-name = "aether-documents"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-ui",
- "i-slint-backend-testing",
- "png",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-files"
-version = "0.1.0"
-dependencies = [
- "aether-app-window-harness",
- "aether-launcher-registry",
- "aether-ui",
- "i-slint-backend-testing",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-freezer"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-images"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-ui",
- "i-slint-backend-testing",
- "image",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-installer"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-launcher-registry"
-version = "0.1.0"
-
-[[package]]
-name = "aether-lifecycled"
-version = "0.1.0"
-dependencies = [
- "libc",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "aether-media"
-version = "0.1.0"
-
-[[package]]
-name = "aether-pkg"
-version = "0.1.0"
-dependencies = [
- "aether-lifecycled",
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "toml",
- "walkdir",
-]
-
-[[package]]
-name = "aether-player"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-media",
- "aether-ui",
- "i-slint-backend-testing",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-powerd"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "aether-runner"
-version = "0.1.0"
-dependencies = [
- "aether-pkg",
- "aether-sandbox",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
-name = "aether-sandbox"
-version = "0.1.0"
-dependencies = [
- "aether-pkg",
- "libc",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-shell"
-version = "0.1.0"
-dependencies = [
- "aether-config",
- "aether-launcher-registry",
- "aether-ui",
- "chrono",
- "i-slint-backend-testing",
- "png",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
- "toml",
- "wayland-client",
- "wayland-protocols",
- "wayland-protocols-wlr",
- "xkbcommon",
-]
-
-[[package]]
-name = "aether-storage-analyzer"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "walkdir",
-]
-
-[[package]]
-name = "aether-store"
-version = "0.1.0"
-dependencies = [
- "aether-pkg",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "walkdir",
-]
-
-[[package]]
-name = "aether-taskmanager"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-lifecycled",
- "aether-powerd",
- "aether-ui",
- "i-slint-backend-testing",
- "libc",
- "serde",
- "serde_json",
- "slint",
- "slint-build",
- "thiserror 2.0.21",
-]
-
-[[package]]
-name = "aether-terminal"
-version = "0.1.0"
-dependencies = [
- "aether-launcher-registry",
- "aether-ui",
- "i-slint-backend-testing",
- "libc",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-text"
-version = "0.1.0"
-dependencies = [
- "aether-app-window-harness",
- "aether-launcher-registry",
- "aether-ui",
- "encoding_rs",
- "i-slint-backend-testing",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-ui"
-version = "0.1.0"
-dependencies = [
- "i-slint-backend-testing",
- "png",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "aether-update"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sha2",
- "thiserror 2.0.21",
- "toml",
-]
-
-[[package]]
 name = "ahash"
 version = "0.8.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2605,6 +2288,323 @@ dependencies = [
  "euclid",
  "polycool",
  "smallvec",
+]
+
+[[package]]
+name = "kuttu-app-window-harness"
+version = "0.1.0"
+
+[[package]]
+name = "kuttu-archive"
+version = "0.1.0"
+dependencies = [
+ "flate2",
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+ "tar",
+ "zip",
+]
+
+[[package]]
+name = "kuttu-browser"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-media",
+ "kuttu-ui",
+ "percent-encoding",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "toml",
+]
+
+[[package]]
+name = "kuttu-calculator"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-app-window-harness",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-calendar"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-compositor"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "smithay",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+]
+
+[[package]]
+name = "kuttu-config"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+ "toml_edit",
+]
+
+[[package]]
+name = "kuttu-documents"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "png",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-files"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-app-window-harness",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-freezer"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kuttu-images"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "image",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-installer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kuttu-launcher-registry"
+version = "0.1.0"
+
+[[package]]
+name = "kuttu-lifecycled"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "kuttu-media"
+version = "0.1.0"
+
+[[package]]
+name = "kuttu-pkg"
+version = "0.1.0"
+dependencies = [
+ "kuttu-lifecycled",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "toml",
+ "walkdir",
+]
+
+[[package]]
+name = "kuttu-player"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-media",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-powerd"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "kuttu-runner"
+version = "0.1.0"
+dependencies = [
+ "kuttu-pkg",
+ "kuttu-sandbox",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "toml",
+]
+
+[[package]]
+name = "kuttu-sandbox"
+version = "0.1.0"
+dependencies = [
+ "kuttu-pkg",
+ "libc",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kuttu-shell"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "i-slint-backend-testing",
+ "kuttu-config",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "png",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "toml",
+ "wayland-client",
+ "wayland-protocols",
+ "wayland-protocols-wlr",
+ "xkbcommon",
+]
+
+[[package]]
+name = "kuttu-storage-analyzer"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "walkdir",
+]
+
+[[package]]
+name = "kuttu-store"
+version = "0.1.0"
+dependencies = [
+ "kuttu-pkg",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "walkdir",
+]
+
+[[package]]
+name = "kuttu-taskmanager"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-lifecycled",
+ "kuttu-powerd",
+ "kuttu-ui",
+ "libc",
+ "serde",
+ "serde_json",
+ "slint",
+ "slint-build",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kuttu-terminal"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "libc",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-text"
+version = "0.1.0"
+dependencies = [
+ "encoding_rs",
+ "i-slint-backend-testing",
+ "kuttu-app-window-harness",
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-ui"
+version = "0.1.0"
+dependencies = [
+ "i-slint-backend-testing",
+ "png",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
+name = "kuttu-update"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "toml",
 ]
 
 [[package]]

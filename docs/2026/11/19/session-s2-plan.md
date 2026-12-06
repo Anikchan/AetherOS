@@ -1,4 +1,4 @@
-# Session S2 Plan — Spikes & Verification (AetherOS)
+# Session S2 Plan — Spikes & Verification (Kuttu-OS)
 
 - Date: 2026-11-20
 - Owner: Anik
@@ -28,7 +28,7 @@ Own spike reports, hardware verification, and coverage-tool runs on the spare De
 
 ## Current tasks (in sequence)
 
-1. **P0-T10 (Battery spike):** Run UPower + sysfs battery test on the spare Dell. Needs: spare Dell with battery, booted into AetherOS. Deliverable: D6 results log with battery readings.
+1. **P0-T10 (Battery spike):** Run UPower + sysfs battery test on the spare Dell. Needs: spare Dell with battery, booted into Kuttu-OS. Deliverable: D6 results log with battery readings.
    - Prep (done 2026-11-20): `os-build/test/spike-s4.sh` created; D6 skeleton
      `docs/2026/11/20/results/p0-t10-spike-s4-battery.md`.
    - Blocked on spare Dell availability (owner action).

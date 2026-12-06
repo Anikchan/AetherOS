@@ -119,12 +119,12 @@ pub fn specs() -> Vec<SurfaceSpec> {
 /// Render the accessibility evidence frames (F1 SHL-18, design D1 §9):
 /// 150 % text on the control centre and the 2 px focus ring on a dock item.
 pub fn render_a11y(out_dir: &Path) -> Result<Vec<(String, String)>, String> {
-    aether_ui::render::init()?;
+    kuttu_ui::render::init()?;
     std::fs::create_dir_all(out_dir)
         .map_err(|error| format!("cannot create {}: {error}", out_dir.display()))?;
 
     let ui = ShellRoot::new().map_err(|error| format!("create a11y shell: {error}"))?;
-    let store = SettingsStore::new(std::env::temp_dir().join("aether-shell-render-a11y"));
+    let store = SettingsStore::new(std::env::temp_dir().join("kuttu-shell-render-a11y"));
     let controller = ShellController::with_demo_content(
         ui,
         Box::new(MockServices::with_battery(84, false)),
@@ -135,7 +135,7 @@ pub fn render_a11y(out_dir: &Path) -> Result<Vec<(String, String)>, String> {
     let mut written = Vec::new();
     let mut write = |name: &str, width: u32, height: u32| -> Result<(), String> {
         let path = out_dir.join(format!("{name}.png"));
-        let frame = aether_ui::render::render_png(controller.ui(), width, height, &path)?;
+        let frame = kuttu_ui::render::render_png(controller.ui(), width, height, &path)?;
         written.push((
             name.to_string(),
             format!("{} ({}x{})", path.display(), frame.width, frame.height),
@@ -162,14 +162,14 @@ pub fn render_a11y(out_dir: &Path) -> Result<Vec<(String, String)>, String> {
 
 /// Render every surface into `out_dir`. Returns `(name, path)` pairs.
 pub fn render_all(out_dir: &Path) -> Result<Vec<(String, String)>, String> {
-    aether_ui::render::init()?;
+    kuttu_ui::render::init()?;
     std::fs::create_dir_all(out_dir)
         .map_err(|error| format!("cannot create {}: {error}", out_dir.display()))?;
 
     let mut written = Vec::new();
     for spec in specs() {
         let ui = ShellRoot::new().map_err(|error| format!("create {}: {error}", spec.name))?;
-        let store = SettingsStore::new(std::env::temp_dir().join("aether-shell-render"));
+        let store = SettingsStore::new(std::env::temp_dir().join("kuttu-shell-render"));
         let controller = ShellController::with_demo_content(
             ui,
             Box::new(MockServices::with_battery(84, false)),
@@ -194,7 +194,7 @@ pub fn render_all(out_dir: &Path) -> Result<Vec<(String, String)>, String> {
 
         let path = out_dir.join(format!("{}.png", spec.name));
         let frame =
-            aether_ui::render::render_png(controller.ui(), spec.width, spec.height, &path)?;
+            kuttu_ui::render::render_png(controller.ui(), spec.width, spec.height, &path)?;
         written.push((
             spec.name.to_string(),
             format!("{} ({}x{})", path.display(), frame.width, frame.height),

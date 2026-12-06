@@ -4,11 +4,11 @@
 //!
 //! The compositor forwards every button to the surface under the pointer and,
 //! for the right button, publishes what it hit:
-//! `AETHER_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=<x> y=<y>`.
+//! `KUTTU_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=<x> y=<y>`.
 //! [`crate::wayland::LayerHost`] reads that line from the compositor journal
 //! (the same journal the interactive host already follows), opens this menu at
 //! the pointer and paints it in its own lazy layer surface
-//! `aether-shell-context` (the `aether-shell-menu` dropdown pattern: a real
+//! `kuttu-shell-context` (the `kuttu-shell-menu` dropdown pattern: a real
 //! committed layer surface, never the 28 px menu bar).
 //!
 //! Why a small Rust painter instead of the Slint scene: `shell/ui/**` is owned
@@ -19,7 +19,7 @@
 //! it costs nothing on the compositor's frame path.
 
 /// Layer-shell namespace of the menu surface (matches `layers::specs`).
-pub const CONTEXT_NAMESPACE: &str = "aether-shell-context";
+pub const CONTEXT_NAMESPACE: &str = "kuttu-shell-context";
 /// Width of the menu surface and panel (logical pixels).
 pub const CONTEXT_WIDTH: i32 = 240;
 /// Height of the menu surface: the tallest menu (4 rows) plus padding and
@@ -153,10 +153,10 @@ impl ContextMenu {
         true
     }
 
-    /// `AETHER_SHELL_CONTEXT: target=<target> action=open x=<x> y=<y> rows=<n>`
+    /// `KUTTU_SHELL_CONTEXT: target=<target> action=open x=<x> y=<y> rows=<n>`
     pub fn open_line(&self) -> String {
         format!(
-            "AETHER_SHELL_CONTEXT: target={} action=open x={} y={} rows={}",
+            "KUTTU_SHELL_CONTEXT: target={} action=open x={} y={} rows={}",
             self.target.as_str(),
             self.position.0,
             self.position.1,
@@ -164,20 +164,20 @@ impl ContextMenu {
         )
     }
 
-    /// `AETHER_SHELL_CONTEXT: target=<target> item=<row>`
+    /// `KUTTU_SHELL_CONTEXT: target=<target> item=<row>`
     pub fn choose_line(&self, row: usize) -> Option<String> {
         self.rows().get(row).map(|item| {
             format!(
-                "AETHER_SHELL_CONTEXT: target={} item={item}",
+                "KUTTU_SHELL_CONTEXT: target={} item={item}",
                 self.target.as_str()
             )
         })
     }
 
-    /// `AETHER_SHELL_CONTEXT: target=<target> action=dismiss`
+    /// `KUTTU_SHELL_CONTEXT: target=<target> action=dismiss`
     pub fn dismiss_line(&self) -> String {
         format!(
-            "AETHER_SHELL_CONTEXT: target={} action=dismiss",
+            "KUTTU_SHELL_CONTEXT: target={} action=dismiss",
             self.target.as_str()
         )
     }
@@ -190,10 +190,10 @@ pub fn panel_height(target: ContextTarget) -> i32 {
 
 /// Parse the compositor's right-click marker.
 ///
-/// `AETHER_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=<x> y=<y> …`
+/// `KUTTU_COMPOSITOR_CONTEXT: target=<window|desktop|dock> x=<x> y=<y> …`
 /// → the target and the pointer position in output logical coordinates.
 pub fn parse_compositor_line(line: &str) -> Option<(ContextTarget, i32, i32)> {
-    let rest = line.split_once("AETHER_COMPOSITOR_CONTEXT:")?.1;
+    let rest = line.split_once("KUTTU_COMPOSITOR_CONTEXT:")?.1;
     let mut target = None;
     let mut x = None;
     let mut y = None;
@@ -389,19 +389,19 @@ mod tests {
     fn the_compositor_marker_is_parsed_with_the_pointer_position() {
         assert_eq!(
             parse_compositor_line(
-                "AETHER_COMPOSITOR_CONTEXT: target=window x=500 y=300 surface=window-0"
+                "KUTTU_COMPOSITOR_CONTEXT: target=window x=500 y=300 surface=window-0"
             ),
             Some((ContextTarget::Window, 500, 300))
         );
         assert_eq!(
-            parse_compositor_line("noise\nAETHER_COMPOSITOR_CONTEXT: target=desktop x=10 y=20"),
+            parse_compositor_line("noise\nKUTTU_COMPOSITOR_CONTEXT: target=desktop x=10 y=20"),
             Some((ContextTarget::Desktop, 10, 20))
         );
         assert_eq!(
-            parse_compositor_line("AETHER_COMPOSITOR_CONTEXT: target=nope x=1 y=2"),
+            parse_compositor_line("KUTTU_COMPOSITOR_CONTEXT: target=nope x=1 y=2"),
             None
         );
-        assert_eq!(parse_compositor_line("AETHER_COMPOSITOR_POINTER: ..."), None);
+        assert_eq!(parse_compositor_line("KUTTU_COMPOSITOR_POINTER: ..."), None);
     }
 
     #[test]
@@ -446,15 +446,15 @@ mod tests {
         let menu = ContextMenu::open(ContextTarget::Dock, 600, 900, (1920, 1080));
         assert_eq!(
             menu.open_line(),
-            "AETHER_SHELL_CONTEXT: target=dock action=open x=600 y=900 rows=2"
+            "KUTTU_SHELL_CONTEXT: target=dock action=open x=600 y=900 rows=2"
         );
         assert_eq!(
             menu.choose_line(1).unwrap(),
-            "AETHER_SHELL_CONTEXT: target=dock item=New Window"
+            "KUTTU_SHELL_CONTEXT: target=dock item=New Window"
         );
         assert_eq!(
             menu.dismiss_line(),
-            "AETHER_SHELL_CONTEXT: target=dock action=dismiss"
+            "KUTTU_SHELL_CONTEXT: target=dock action=dismiss"
         );
     }
 

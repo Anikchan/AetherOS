@@ -3,7 +3,7 @@
 //! Pack D adds per-app network from kernel socket accounting. The eBPF loader
 //! dumps its map to a published snapshot path; this module reads that snapshot,
 //! turns cumulative counters into deltas, and rolls the deltas into hourly
-//! buckets. [`NetworkRecorder`] is what `aether-powerd` samples on its loop, so
+//! buckets. [`NetworkRecorder`] is what `kuttu-powerd` samples on its loop, so
 //! the buckets fill whether or not the Activity Manager is open, and
 //! [`NetworkRecorder::save`] persists them for the App history window.
 //!
@@ -21,10 +21,10 @@ use std::path::{Path, PathBuf};
 use serde::{Deserialize, Serialize};
 
 /// Where the Pack D loader dumps its socket-accounting map.
-pub const NETWORK_SNAPSHOT_PATH: &str = "/run/aether/pack-d/net-accounting";
+pub const NETWORK_SNAPSHOT_PATH: &str = "/run/kuttu/pack-d/net-accounting";
 
 /// First line of the accounting snapshot; the parser refuses anything else.
-pub const NETWORK_SNAPSHOT_HEADER: &str = "aether-net-accounting v1";
+pub const NETWORK_SNAPSHOT_HEADER: &str = "kuttu-net-accounting v1";
 
 /// History retention for the Pack D hourly buckets (8 days covers the 7-day
 /// App history window with one hour of slack for the roll-up granularity).
@@ -108,9 +108,9 @@ impl AccountingIssue {
 /// Format (one app per line, decimal bytes, comments with `#`):
 ///
 /// ```text
-/// aether-net-accounting v1
+/// kuttu-net-accounting v1
 /// # app_id rx_bytes tx_bytes
-/// org.aether.Browser 182736 99182
+/// org.kuttu.Browser 182736 99182
 /// ```
 ///
 /// The header and every number are required: a counter that was not reported is
@@ -377,7 +377,7 @@ pub struct NetworkSample {
 
 /// Reads the snapshot on every daemon tick and keeps the hourly buckets.
 ///
-/// `aether-powerd` owns one of these: the buckets therefore fill at the daemon
+/// `kuttu-powerd` owns one of these: the buckets therefore fill at the daemon
 /// cadence (15 s by default) whether or not the Activity Manager is open, and
 /// survive a restart through [`Self::save`]/[`Self::load`].
 #[derive(Debug, Clone)]
@@ -503,7 +503,7 @@ mod tests {
         use std::sync::atomic::{AtomicU64, Ordering};
         static COUNTER: AtomicU64 = AtomicU64::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "aether-powerd-pack-d-{tag}-{}-{}-{}",
+            "kuttu-powerd-pack-d-{tag}-{}-{}-{}",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
@@ -541,7 +541,7 @@ mod tests {
             Err(AccountingIssue::Malformed("the snapshot is empty".into()))
         );
         assert!(matches!(
-            parse_network_snapshot("aether-net-accounting v2\norg.a 1 2\n"),
+            parse_network_snapshot("kuttu-net-accounting v2\norg.a 1 2\n"),
             Err(AccountingIssue::Malformed(reason)) if reason.contains("header")
         ));
         assert!(matches!(

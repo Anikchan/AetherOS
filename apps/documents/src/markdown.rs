@@ -413,7 +413,7 @@ code line
 
     #[test]
     fn inline_spans_split_bold_italic_code_and_links() {
-        let spans = parse_inline("Use **bold**, *italic*, `code` and [docs](https://aether.os).");
+        let spans = parse_inline("Use **bold**, *italic*, `code` and [docs](https://kuttu.os).");
         assert_eq!(
             spans,
             vec![
@@ -426,7 +426,7 @@ code line
                 Span::Text(" and ".into()),
                 Span::Link {
                     text: "docs".into(),
-                    url: "https://aether.os".into()
+                    url: "https://kuttu.os".into()
                 },
                 Span::Text(".".into()),
             ]

@@ -2,18 +2,18 @@
 
 | Crate | Role | Key files |
 |---|---|---|
-| `aether-pkg` | manifest, bundle format, inspector, atomic installer, registry | `src/manifest.rs`, `src/installer.rs`, bin `aether-pkg` |
-| `aether-sandbox` | permission broker, profiles, bwrap enforcement, capabilities | `src/permissions.rs`, `src/profile.rs`, `src/enforce.rs`, bin `aether-sandbox` |
-| `aether-runner` | engine registry, sandboxed launch, Windows prefixes, compatibility DB, samples | `src/lib.rs`, `src/compat.rs`, bins `aether-runner`, `aether-samples` |
-| `aether-store` | repository index, search, install/update/remove | `src/lib.rs`, bin `aether-store` |
+| `kuttu-pkg` | manifest, bundle format, inspector, atomic installer, registry | `src/manifest.rs`, `src/installer.rs`, bin `kuttu-pkg` |
+| `kuttu-sandbox` | permission broker, profiles, bwrap enforcement, capabilities | `src/permissions.rs`, `src/profile.rs`, `src/enforce.rs`, bin `kuttu-sandbox` |
+| `kuttu-runner` | engine registry, sandboxed launch, Windows prefixes, compatibility DB, samples | `src/lib.rs`, `src/compat.rs`, bins `kuttu-runner`, `kuttu-samples` |
+| `kuttu-store` | repository index, search, install/update/remove | `src/lib.rs`, bin `kuttu-store` |
 
 ## Bundle format (P6-T01)
 
-A native bundle is a directory with `aether-manifest.toml`:
+A native bundle is a directory with `kuttu-manifest.toml`:
 
 ```toml
-id = "org.aether.samples.Native"
-name = "Aether Native Sample"
+id = "org.kuttu.samples.Native"
+name = "Kuttu Native Sample"
 version = "1.0.0"
 kind = "native-bundle"          # or appimage, windows-installer, cross-platform-bundle
 entry = "bin/native-sample"
@@ -26,7 +26,7 @@ sha256 = "…"
 size = 78
 ```
 
-`aether-pkg inspect` never writes. `install` stages, verifies every checksum,
+`kuttu-pkg inspect` never writes. `install` stages, verifies every checksum,
 moves into `~/Applications/<id>`, writes `install-registry.json`, and rolls
 back staging on any failure. AppImages get an inferred manifest and are
 installed as one executable file.
@@ -45,32 +45,32 @@ installed as one executable file.
 ## Commands
 
 ```bash
-aether-pkg inspect BUNDLE
-aether-pkg verify BUNDLE
-aether-pkg install BUNDLE --accept-permissions   # or interactive prompt
-aether-pkg list
-aether-pkg uninstall APP-ID --yes
+kuttu-pkg inspect BUNDLE
+kuttu-pkg verify BUNDLE
+kuttu-pkg install BUNDLE --accept-permissions   # or interactive prompt
+kuttu-pkg list
+kuttu-pkg uninstall APP-ID --yes
 
-aether-sandbox doctor
-aether-sandbox grant APP-ID network
-aether-sandbox revoke APP-ID camera
-aether-sandbox profile --manifest BUNDLE --data DIR --granted network
+kuttu-sandbox doctor
+kuttu-sandbox grant APP-ID network
+kuttu-sandbox revoke APP-ID camera
+kuttu-sandbox profile --manifest BUNDLE --data DIR --granted network
 
-aether-runner list
-aether-runner plan APP-ID
-aether-runner launch APP-ID
-aether-runner engines
-aether-runner prefixes list
-aether-runner compat plan|set|report
+kuttu-runner list
+kuttu-runner plan APP-ID
+kuttu-runner launch APP-ID
+kuttu-runner engines
+kuttu-runner prefixes list
+kuttu-runner compat plan|set|report
 
-aether-store --repo DIR list|search QUERY|install APP-ID|updates|update-all|remove APP-ID
-aether-samples --out DIR
+kuttu-store --repo DIR list|search QUERY|install APP-ID|updates|update-all|remove APP-ID
+kuttu-samples --out DIR
 ```
 
 ## Status and limits
 
 - Sandboxed execution is verified by construction and tests on macOS, but the
-  real bwrap run must happen on AetherOS.
+  real bwrap run must happen on Kuttu-OS.
 - Landlock is detected; enforcement is namespace-based in this version.
 - Windows engine packaging (Pack B) is not included: only engine discovery,
   prefix management and launch planning.

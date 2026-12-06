@@ -222,7 +222,7 @@ mod tests {
 
     fn temp_file(contents: &str) -> PathBuf {
         let path = std::env::temp_dir().join(format!(
-            "aether-psi-{}-{}.txt",
+            "kuttu-psi-{}-{}.txt",
             std::process::id(),
             std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)

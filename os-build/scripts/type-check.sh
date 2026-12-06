@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # type-check.sh — local Linux type-check recipe for the Rust workspace/spikes.
 #
-# Dev host is macOS; AetherOS targets Linux x86-64. This script reproduces the
+# Dev host is macOS; Kuttu-OS targets Linux x86-64. This script reproduces the
 # CI type-check locally using rustup's linux-gnu toolchain, as recorded in
 # docs/2026/11/17/os-implementation/plan.md (2026-11-18 entry).
 #

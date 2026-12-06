@@ -21,7 +21,7 @@
 //! 5. feed `wl_keyboard` presses to `crate::keys` and repaint when the shell
 //!    state changed.
 //!
-//! `aether-shell --connect` runs it; `shell/tests/compositor_handshake.rs`
+//! `kuttu-shell --connect` runs it; `shell/tests/compositor_handshake.rs`
 //! boots the real compositor headless and asserts the result end to end.
 
 use std::fs;
@@ -99,7 +99,7 @@ struct Slot {
     paints: u64,
     /// Milliseconds of the last paint of this surface.
     last_paint_ms: f64,
-    /// Last time this surface published `AETHER_SHELL_DAMAGE` (rate limit).
+    /// Last time this surface published `KUTTU_SHELL_DAMAGE` (rate limit).
     last_damage_log: Option<Instant>,
 }
 
@@ -290,7 +290,7 @@ impl HostReport {
     /// One marker per surface plus the verdict, for `--connect` and the harness.
     pub fn summary(&self) -> String {
         let mut out = format!(
-            "AETHER_SHELL_LAYER_HOST: display={} outputs={} output={}x{} scale={} seat={}\n",
+            "KUTTU_SHELL_LAYER_HOST: display={} outputs={} output={}x{} scale={} seat={}\n",
             self.display,
             self.outputs.len(),
             self.output.0,
@@ -305,14 +305,14 @@ impl HostReport {
         );
         for surface in &self.surfaces {
             out.push_str(&format!(
-                "AETHER_SHELL_LAYER_PLANNED: name={} namespace={} layer={} lazy={} created={}\n",
+                "KUTTU_SHELL_LAYER_PLANNED: name={} namespace={} layer={} lazy={} created={}\n",
                 surface.name, surface.namespace, surface.layer_name, surface.lazy, surface.created
             ));
             if !surface.created {
                 continue;
             }
             out.push_str(&format!(
-                "AETHER_SHELL_LAYER_CREATED: name={} namespace={} layer={} anchors={} size={}x{} exclusive_zone={} margin_top={} keyboard={}\n",
+                "KUTTU_SHELL_LAYER_CREATED: name={} namespace={} layer={} anchors={} size={}x{} exclusive_zone={} margin_top={} keyboard={}\n",
                 surface.name,
                 surface.namespace,
                 surface.layer_name,
@@ -324,7 +324,7 @@ impl HostReport {
                 surface.keyboard_interactivity
             ));
             out.push_str(&format!(
-                "AETHER_SHELL_LAYER_CONFIGURE: name={} namespace={} configured={} serials={} placement={},{} scale={}\n",
+                "KUTTU_SHELL_LAYER_CONFIGURE: name={} namespace={} configured={} serials={} placement={},{} scale={}\n",
                 surface.name,
                 surface.namespace,
                 surface
@@ -337,7 +337,7 @@ impl HostReport {
                 surface.scale
             ));
             out.push_str(&format!(
-                "AETHER_SHELL_LAYER_PAINT: name={} mapped={} buffer={}x{} paints={} last_ms={:.3}\n",
+                "KUTTU_SHELL_LAYER_PAINT: name={} mapped={} buffer={}x{} paints={} last_ms={:.3}\n",
                 surface.name,
                 surface.mapped,
                 surface.buffer.0,
@@ -367,7 +367,7 @@ impl HostReport {
             .filter(|surface| surface.buffer != (0, 0))
             .count();
         out.push_str(&format!(
-            "AETHER_SHELL_LAYER_HOST_READY: planned={} created={} configured={} mapped={} painted={}\n",
+            "KUTTU_SHELL_LAYER_HOST_READY: planned={} created={} configured={} mapped={} painted={}\n",
             self.surfaces.len(),
             created,
             configured,
@@ -376,12 +376,12 @@ impl HostReport {
         ));
         let problems = self.problems();
         if problems.is_empty() {
-            out.push_str("AETHER_SHELL_LAYER_HOST_OK\n");
+            out.push_str("KUTTU_SHELL_LAYER_HOST_OK\n");
         } else {
             for problem in &problems {
-                out.push_str(&format!("AETHER_SHELL_LAYER_HOST_PROBLEM: {problem}\n"));
+                out.push_str(&format!("KUTTU_SHELL_LAYER_HOST_PROBLEM: {problem}\n"));
             }
-            out.push_str("AETHER_SHELL_LAYER_HOST_FAILED\n");
+            out.push_str("KUTTU_SHELL_LAYER_HOST_FAILED\n");
         }
         out
     }
@@ -409,7 +409,7 @@ pub struct RunStats {
 impl RunStats {
     pub fn summary_line(&self) -> String {
         format!(
-            "AETHER_SHELL_LAYER_RUN: paints={} commits={} unmaps={} keys={} pointers={} focus={} keepalives={}",
+            "KUTTU_SHELL_LAYER_RUN: paints={} commits={} unmaps={} keys={} pointers={} focus={} keepalives={}",
             self.paints,
             self.commits,
             self.unmaps,
@@ -451,7 +451,7 @@ pub struct LayerHost {
     context: Option<ContextMenu>,
     /// Slot of the context-menu layer surface once it has been created.
     context_slot: Option<usize>,
-    /// Compositor journal to follow for `AETHER_COMPOSITOR_CONTEXT` markers
+    /// Compositor journal to follow for `KUTTU_COMPOSITOR_CONTEXT` markers
     /// (right clicks on app windows, which the shell cannot see over
     /// `wl_pointer`). Unset in tests that drive the menu directly.
     journal: Option<Box<dyn Journal>>,
@@ -593,7 +593,7 @@ impl LayerHost {
             }
             None => {
                 if let Err(error) = self.create_slot(request) {
-                    let message = format!("AETHER_SHELL_CONTEXT: error={error}");
+                    let message = format!("KUTTU_SHELL_CONTEXT: error={error}");
                     self.context = None;
                     return Some(message);
                 }
@@ -973,7 +973,7 @@ impl LayerHost {
             let mut buffers = [None, None];
             for (slot_index, buffer) in buffers.iter_mut().enumerate() {
                 let path = self.runtime_dir.join(format!(
-                    "aether-shell-shm-{}-{}-{}x{}.raw",
+                    "kuttu-shell-shm-{}-{}-{}x{}.raw",
                     request.name, slot_index, want.0, want.1
                 ));
                 let shm_buffer = create_buffer(
@@ -1118,7 +1118,7 @@ impl LayerHost {
             // the run summary's LAYER_PAINT lines stay the only source of the
             // final paint counts (the handshake test reads them).
             println!(
-                "AETHER_SHELL_LAYER_FIRST_PAINT: name={} mapped={} buffer={}x{} last_ms={:.3}",
+                "KUTTU_SHELL_LAYER_FIRST_PAINT: name={} mapped={} buffer={}x{} last_ms={:.3}",
                 request.name, slot.mapped, width, height, paint_ms
             );
         }
@@ -1135,7 +1135,7 @@ impl LayerHost {
     /// idle: re-commit every mapped surface with a 1×1 damage and no attach.
     ///
     /// Nothing is repainted and no new buffer is attached, so the compositor
-    /// re-presents a single pixel and `AETHER_COMPOSITOR_SHELL_WATCHDOG` sees a
+    /// re-presents a single pixel and `KUTTU_COMPOSITOR_SHELL_WATCHDOG` sees a
     /// commit inside its window instead of reporting a stalled shell. Surfaces
     /// whose previous frame callback is still outstanding are skipped — a
     /// compositor that is answering callbacks is already alive.
@@ -1268,8 +1268,8 @@ impl LayerHost {
                     if !is_left_button(button) && self.journal.is_none() {
                         let (placement_x, placement_y) = event.placement;
                         let target = match event.surface {
-                            "aether-shell-dock" => Some(ContextTarget::Dock),
-                            "aether-shell-background" => Some(ContextTarget::Desktop),
+                            "kuttu-shell-dock" => Some(ContextTarget::Dock),
+                            "kuttu-shell-background" => Some(ContextTarget::Desktop),
                             _ => None,
                         };
                         if let Some(target) = target {
@@ -1452,7 +1452,7 @@ impl LayerHost {
     }
 
     /// Namespace of the layer surface the compositor gave the keyboard to
-    /// (`wl_keyboard.enter`). Matches `AETHER_COMPOSITOR_SEAT_FOCUS … layer=`.
+    /// (`wl_keyboard.enter`). Matches `KUTTU_COMPOSITOR_SEAT_FOCUS … layer=`.
     pub fn keyboard_focus(&self) -> Option<&'static str> {
         self.state
             .key_focus

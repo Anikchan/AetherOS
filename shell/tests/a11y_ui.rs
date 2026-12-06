@@ -14,11 +14,11 @@ use i_slint_backend_testing::{ElementHandle, ElementQuery};
 use slint::platform::PointerEventButton;
 use slint::{ComponentHandle, Model};
 
-use aether_shell::config::{Category, SettingsStore};
-use aether_shell::kbdnav::Surface;
-use aether_shell::model::Overlay;
-use aether_shell::services::{Battery, Services};
-use aether_shell::{PowerMode, ShellController, ShellRoot, Tokens};
+use kuttu_shell::config::{Category, SettingsStore};
+use kuttu_shell::kbdnav::Surface;
+use kuttu_shell::model::Overlay;
+use kuttu_shell::services::{Battery, Services};
+use kuttu_shell::{PowerMode, ShellController, ShellRoot, Tokens};
 
 #[derive(Default)]
 struct QuietServices {
@@ -61,7 +61,7 @@ impl Services for QuietServices {
 
 fn temp_config_root() -> PathBuf {
     std::env::temp_dir().join(format!(
-        "aether-shell-a11y-{}-{}",
+        "kuttu-shell-a11y-{}-{}",
         std::process::id(),
         std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -182,7 +182,7 @@ fn accessibility_settings_and_keyboard_navigation_reach_every_surface() {
                 .log
                 .borrow()
                 .iter()
-                .any(|line| line.contains("AETHER_SHELL_A11Y: reduce-motion=1")),
+                .any(|line| line.contains("KUTTU_SHELL_A11Y: reduce-motion=1")),
             "the change is logged for the harness: {:?}",
             controller.log.borrow()
         );
@@ -191,7 +191,7 @@ fn accessibility_settings_and_keyboard_navigation_reach_every_surface() {
         click(ui, "Reduce transparency").await;
         assert!(controller.a11y().reduce_transparency);
         assert_eq!(controller.effect_tier().as_str(), "minimal");
-        assert_eq!(ui.get_tier(), aether_shell::GlassTier::Minimal);
+        assert_eq!(ui.get_tier(), kuttu_shell::GlassTier::Minimal);
         click(ui, "Reduce transparency").await;
         assert_eq!(controller.effect_tier().as_str(), "full");
 
@@ -314,7 +314,7 @@ fn accessibility_settings_and_keyboard_navigation_reach_every_surface() {
         assert!(summary.contains("A11Y_REDUCE_MOTION: on"), "{summary}");
         assert!(summary.contains("A11Y_TEXT_SCALE: 150%"), "{summary}");
         assert!(summary.contains("A11Y_KEYBOARD: surface=notifications"), "{summary}");
-        assert!(summary.contains("AETHER_SHELL_A11Y_OK"), "{summary}");
+        assert!(summary.contains("KUTTU_SHELL_A11Y_OK"), "{summary}");
 
         let _ = std::fs::remove_dir_all(root);
         slint::quit_event_loop().unwrap();
