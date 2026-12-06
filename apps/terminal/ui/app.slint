@@ -92,6 +92,10 @@ export component TerminalApp inherits Window {
     in property <string> status-right: "";
     in property <bool> pty-ready: false;
 
+    // The prompt owns the keyboard from the moment the window opens: without
+    // this the typed/injected keys never reached the PTY (2026-12-06).
+    init => { prompt.focus(); }
+
     // ANSI palette mapped to the design tokens (no hard-coded colours).
     function term-color(index: int) -> color {
         if (index < 0) { return Tokens.text; }
@@ -223,10 +227,6 @@ export component TerminalApp inherits Window {
                     }
                     prompt := TextInput {
                         height: 26px;
-                        // The prompt owns the keyboard from the moment the
-                        // window opens: without this the typed/injected keys
-                        // never reached the PTY (2026-12-06).
-                        focus: true;
                         horizontal-stretch: 1;
                         text <=> root.prompt-text;
                         color: Tokens.text;
