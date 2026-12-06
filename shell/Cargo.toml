@@ -44,6 +44,8 @@ chrono = { version = "0.4", default-features = false, features = ["clock", "std"
 wayland-client = "0.31"
 wayland-protocols = { version = "0.32", features = ["client"] }
 wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+# Non-blocking open of the compositor control FIFO (dock bring-to-front).
+libc = "0.2"
 
 [dev-dependencies]
 i-slint-backend-testing = "1.19.0"

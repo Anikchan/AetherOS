@@ -805,3 +805,28 @@ with a gold "K") at `ui/assets/kuttu-logo.svg` plus runtime 48/128/512 PNGs.
 Verified: `cargo check --workspace` and `cargo test --workspace --exclude
 kuttu-compositor` both pass (exit 0). Evidence:
 `docs/2026/12/06/results/kuttu-rename.md`.
+
+### 2026-12-06 — usable-state program (autonomous)
+
+Owner: "rename everything … run the regression tests and agentic tests … keep
+running the tests and fixes … until basic shortcuts, browser, file reader, app
+switching, terminal, commands, clicks, buttons, keyboards, shutdown etc works
+perfectly without delay and flaw."
+
+Task list (updated as work lands):
+
+| # | Task | State |
+| --- | --- | --- |
+| 1 | Full Kuttu rebrand (code, build, units, current docs) | Done (`f767e19`, `8a18cb9`) |
+| 2 | Shih Tzu icon (white head, long brown ears, wide-set eyes) | Done (`8a18cb9`) |
+| 3 | Compositor z-order + raise on focus (Alt+Tab visibly switches) | Code + unit test done; device test pending |
+| 4 | Dock activation → compositor `activate <app>` over the agent FIFO | Code done; device test pending |
+| 5 | Freezer CI flake (fake pids pruned on Linux) | Done: deterministic `proc_root` |
+| 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Code seam done; Buildroot package pending |
+| 7 | File reader (poppler-utils in the image) | Pending Buildroot package |
+| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Pending Buildroot change |
+| 9 | Regression + agentic suites on the Dell | Pending new image |
+| 10 | Deploy loop until green | Pending |
+
+First batch (items 3–5) is built and tested on the host; the image build and
+device verification follow.

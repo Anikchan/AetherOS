@@ -406,12 +406,15 @@ mod tests {
             std::env::temp_dir().join(format!("kuttu-freezer-cli-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
+        let proc_root = root.join("proc");
         Config {
             root,
             idle_secs: 120,
             socket: PathBuf::from("/nonexistent/kuttu-freezer.sock"),
             journal: PathBuf::from("/nonexistent/kuttu-compositor.log"),
             tick: Duration::from_millis(10),
+            // No fake proc root: pruning stays inert in these CLI tests.
+            proc_root,
         }
     }
 

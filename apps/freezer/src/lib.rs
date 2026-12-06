@@ -58,6 +58,8 @@ pub const IDLE_ENV: &str = "KUTTU_FREEZER_IDLE_SECS";
 pub const TICK_ENV: &str = "KUTTU_FREEZER_TICK_MS";
 pub const SOCKET_ENV: &str = "KUTTU_FREEZER_SOCKET";
 pub const JOURNAL_ENV: &str = "KUTTU_FREEZER_JOURNAL";
+/// Pseudo-filesystem root for pid liveness (tests/CLI); `/proc` by default.
+pub const PROC_ENV: &str = "KUTTU_FREEZER_PROC";
 
 /// Ids that must never enter a freezer cgroup: the desktop itself, its login
 /// path and the daemon. Matched exactly, like launcher ids.
@@ -85,6 +87,10 @@ pub struct Config {
     pub journal: PathBuf,
     /// Policy re-evaluation interval.
     pub tick: Duration,
+    /// Pseudo-filesystem root used for process liveness (`/proc` on the
+    /// device). Tests point it at a temp dir so fake pids stay deterministic
+    /// and `prune_dead` does not accidentally see real CI processes.
+    pub proc_root: PathBuf,
 }
 
 impl Default for Config {
@@ -95,6 +101,7 @@ impl Default for Config {
             socket: PathBuf::from(DEFAULT_SOCKET),
             journal: PathBuf::from(DEFAULT_JOURNAL),
             tick: Duration::from_millis(DEFAULT_TICK_MS),
+            proc_root: PathBuf::from("/proc"),
         }
     }
 }
@@ -117,6 +124,9 @@ impl Config {
             tick: parse_env_secs(TICK_ENV)
                 .map(Duration::from_millis)
                 .unwrap_or(defaults.tick),
+            proc_root: std::env::var_os(PROC_ENV)
+                .map(PathBuf::from)
+                .unwrap_or(defaults.proc_root),
         }
     }
 
@@ -452,13 +462,14 @@ impl Freezer {
     /// Drop apps whose processes are gone (closed windows), so a frozen cgroup
     /// never outlives its app and stale focus cannot pin the old app forever.
     fn prune_dead(&mut self, events: &mut Vec<String>) {
-        if !proc_available() {
+        if !proc_available(&self.config.proc_root) {
             return;
         }
         let root = self.config.root.clone();
+        let proc_root = self.config.proc_root.clone();
         let mut dead = Vec::new();
         for (id, record) in self.apps.iter_mut() {
-            record.pids.retain(|pid| pid_alive(*pid));
+            record.pids.retain(|pid| pid_alive(&proc_root, *pid));
             if record.pids.is_empty() {
                 dead.push(id.clone());
             }
@@ -554,12 +565,12 @@ fn write_freeze(dir: &Path, freeze: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn proc_available() -> bool {
-    Path::new("/proc/self").exists()
+fn proc_available(root: &Path) -> bool {
+    root.join("self").exists()
 }
 
-fn pid_alive(pid: u32) -> bool {
-    Path::new(&format!("/proc/{pid}")).exists()
+fn pid_alive(root: &Path, pid: u32) -> bool {
+    root.join(pid.to_string()).exists()
 }
 
 /// utime + stime from `/proc/<pid>/stat`, in clock ticks.
@@ -726,6 +737,10 @@ mod tests {
             socket: root.join("freezer.sock"),
             journal: root.join("compositor.log"),
             tick: Duration::from_millis(10),
+            // No `proc/self` under the temp root, so `prune_dead` is inert and
+            // the fake pids below stay deterministic on every host. The prune
+            // path has its own test with a fake proc root.
+            proc_root: root.join("proc"),
         }
     }
 
@@ -826,6 +841,33 @@ mod tests {
             second,
             vec!["KUTTU_FREEZER: app=kuttu-text pid=12 state=frozen reason=idle"]
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn dead_apps_are_pruned_when_the_pid_disappears() {
+        let root = temp_root("prune");
+        let mut config = config(&root);
+        // A fake proc root makes the liveness check deterministic: 41 is
+        // alive, 42 is gone.
+        let proc_root = root.join("proc");
+        fs::create_dir_all(proc_root.join("self")).unwrap();
+        fs::create_dir_all(proc_root.join("41")).unwrap();
+        config.proc_root = proc_root;
+        let mut freezer = Freezer::new(config);
+        freezer.adopt("kuttu-files", 41, 0).unwrap();
+        freezer.adopt("kuttu-text", 42, 0).unwrap();
+        freezer.activate("kuttu-files", 0).unwrap();
+        freezer.activate("kuttu-text", 0).unwrap();
+        // One second: prune runs, but the idle window has not elapsed.
+        let events = freezer.tick(1);
+        assert_eq!(
+            events,
+            vec!["KUTTU_FREEZER: app=kuttu-text pid=0 state=error reason=exited error=process gone"]
+        );
+        let ids: Vec<String> = freezer.status(1).into_iter().map(|app| app.id).collect();
+        assert!(ids.contains(&"kuttu-files".to_string()));
+        assert!(!ids.contains(&"kuttu-text".to_string()));
         let _ = fs::remove_dir_all(&root);
     }
 

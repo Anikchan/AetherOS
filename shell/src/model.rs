@@ -179,9 +179,9 @@ impl MenuAction {
 /// The menu bar's menus, in bar order: the Kuttu-OS menu, then the app menus.
 ///
 /// Only rows the shell can act on are enabled: an inert row is dimmed instead
-/// of looking clickable (owner report, 2026-12-01). Session power actions
-/// (Sleep / Restart / Shut Down) belong to the session manager, which the shell
-/// does not drive yet, so they stay visibly disabled.
+/// of looking clickable (owner report, 2026-12-01). Sleep / Restart / Shut Down
+/// are enabled: the shell runs them through `systemctl suspend|reboot|poweroff`
+/// (root system service, works without a session bus).
 pub fn menus() -> Vec<Menu> {
     let item = |label: &str, shortcut: &str, enabled: bool| MenuItem {
         label: label.to_string(),

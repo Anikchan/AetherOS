@@ -46,6 +46,7 @@ pub mod auth;
 pub mod backlight;
 pub mod config;
 pub mod context;
+pub mod control;
 pub mod desktop;
 pub mod effects;
 pub mod features;

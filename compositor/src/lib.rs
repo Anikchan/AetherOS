@@ -184,6 +184,7 @@ use smithay::wayland::shell::wlr_layer::{
 };
 use smithay::wayland::shell::xdg::{
     PopupSurface, PositionerState, ShellClient, ToplevelSurface, XdgShellHandler, XdgShellState,
+    XdgToplevelSurfaceData,
 };
 use smithay::wayland::shm::{ShmHandler, ShmState};
 
@@ -383,6 +384,10 @@ pub struct KuttuCompositor {
     pub outputs: Vec<Output>,
     pub layer_surfaces: Vec<LayerSurfaceEntry>,
     pub toplevels: Vec<ToplevelSurface>,
+    /// Back-to-front z-order of `toplevels` indices. `toplevels` order is
+    /// creation order (stable window ids); this is the stacking order used for
+    /// drawing, hit-testing and raising. A newly mapped window goes on top.
+    pub stack: Vec<usize>,
     /// xwayland shell global (associates X11 windows with wl_surfaces).
     #[cfg(target_os = "linux")]
     pub xwayland_shell: XWaylandShellState,
@@ -612,6 +617,7 @@ impl KuttuCompositor {
             outputs: Vec::new(),
             layer_surfaces: Vec::new(),
             toplevels: Vec::new(),
+            stack: Vec::new(),
             #[cfg(target_os = "linux")]
             xwayland_shell: XWaylandShellState::new::<Self>(dh),
             #[cfg(target_os = "linux")]
@@ -1320,7 +1326,10 @@ impl KuttuCompositor {
             layers.push((order, rect, entry.namespace.clone()));
         }
         let mut windows: Vec<(Rect, String)> = Vec::new();
-        for (index, toplevel) in self.toplevels.iter().enumerate() {
+        for index in self.window_stack() {
+            let Some(toplevel) = self.toplevels.get(index) else {
+                continue;
+            };
             if !toplevel.alive() {
                 continue;
             }
@@ -1617,6 +1626,149 @@ impl KuttuCompositor {
         }
     }
 
+    /// Put the toplevel at `index` on top of the stack.
+    ///
+    /// Alt+Tab and a dock activation used to change `wl_keyboard` focus only;
+    /// the window stayed behind whatever was on screen (2026-12-06 owner
+    /// report). This reorders the stack that both the renderer and the pointer
+    /// hit-test use, and damages the window so the raise is actually painted.
+    /// Returns true when the order changed.
+    pub fn raise_toplevel(&mut self, index: usize) -> bool {
+        if !self
+            .toplevels
+            .get(index)
+            .map(|toplevel| toplevel.wl_surface().is_alive())
+            .unwrap_or(false)
+        {
+            return false;
+        }
+        let Some(position) = self.stack.iter().position(|known| *known == index) else {
+            return false;
+        };
+        if position + 1 == self.stack.len() {
+            return false;
+        }
+        restack(&mut self.stack, index);
+        let id = WindowId(index as u64);
+        if let Some(window) = self.wm.windows.get(&id) {
+            if window.workspace == self.wm.active {
+                self.frames.add_damage(window.rect);
+            }
+        }
+        println!(
+            "KUTTU_COMPOSITOR_RAISE: window={index} stack={:?}",
+            self.stack
+        );
+        true
+    }
+
+    /// Toplevel indices in back-to-front stacking order.
+    ///
+    /// Any toplevel that is not in [`Self::stack`] (defensive: state built by a
+    /// test or an older path) is appended in creation order, so a missing
+    /// stack entry can never make a window disappear from the screen.
+    pub fn window_stack(&self) -> Vec<usize> {
+        let mut order: Vec<usize> = self
+            .stack
+            .iter()
+            .copied()
+            .filter(|index| *index < self.toplevels.len())
+            .collect();
+        for index in 0..self.toplevels.len() {
+            if !order.contains(&index) {
+                order.push(index);
+            }
+        }
+        order
+    }
+
+    /// Best-effort app identity for the toplevel at `index`.
+    ///
+    /// Order: the xdg `app_id` (when a toolkit sets one), the `--launch <id>`
+    /// argument from the client's `/proc/<pid>/cmdline` (every launcher app is
+    /// started as `<exec> --launch <id>`), then the executable basename. The
+    /// compositor needs this so a dock click can name the window to raise.
+    pub fn window_app_id(&self, index: usize) -> Option<String> {
+        let toplevel = self.toplevels.get(index)?;
+        let surface = toplevel.wl_surface();
+        let xdg = with_states(surface, |states| {
+            states
+                .data_map
+                .get::<XdgToplevelSurfaceData>()
+                .and_then(|data| data.lock().ok())
+                .and_then(|data| data.app_id.clone())
+        });
+        if let Some(id) = xdg.filter(|id| !id.is_empty()) {
+            return Some(id);
+        }
+        let client = surface.client()?;
+        let pid = client.get_credentials(&self.display_handle).ok()?.pid;
+        // The shell stamps every launched app with KUTTU_APP_ID, and an
+        // external browser engine inherits it. This is the most reliable id:
+        // Slint's winit backend does not set an xdg app_id.
+        if let Ok(environ) = std::fs::read(format!("/proc/{pid}/environ")) {
+            for entry in environ.split(|byte| *byte == 0) {
+                if let Some(value) = entry.strip_prefix(b"KUTTU_APP_ID=") {
+                    let id = String::from_utf8_lossy(value).trim().to_string();
+                    if !id.is_empty() {
+                        return Some(id);
+                    }
+                }
+            }
+        }
+        let cmdline = std::fs::read(format!("/proc/{pid}/cmdline")).ok()?;
+        let args: Vec<String> = cmdline
+            .split(|byte| *byte == 0)
+            .filter(|arg| !arg.is_empty())
+            .map(|arg| String::from_utf8_lossy(arg).into_owned())
+            .collect();
+        if let Some(position) = args.iter().position(|arg| arg == "--launch") {
+            if let Some(id) = args.get(position + 1) {
+                return Some(id.clone());
+            }
+        }
+        args.first()
+            .and_then(|arg| arg.rsplit('/').next())
+            .map(|name| name.to_string())
+    }
+
+    /// Raise the topmost window whose app identity matches `requested`.
+    ///
+    /// Used by the shell's dock activation (`activate <id>` over the agent
+    /// FIFO): a click on a running app's tile must bring its window forward,
+    /// not just change the shell's own `active_app` (R25, 2026-12-06).
+    pub fn activate_app(&mut self, requested: &str) -> Result<usize, String> {
+        let requested = requested.trim();
+        if requested.is_empty() {
+            return Err("empty app id".to_string());
+        }
+        let needle = requested.to_ascii_lowercase();
+        let found = self.window_stack().into_iter().rev().find(|index| {
+            self.toplevels
+                .get(*index)
+                .map(|toplevel| toplevel.wl_surface().is_alive())
+                .unwrap_or(false)
+                && self
+                    .window_app_id(*index)
+                    .map(|id| {
+                        let id = id.to_ascii_lowercase();
+                        id == needle || id.contains(&needle)
+                    })
+                    .unwrap_or(false)
+        });
+        let Some(index) = found else {
+            return Err(format!("no window for app {requested:?}"));
+        };
+        self.raise_toplevel(index);
+        let surface = self.toplevels[index].wl_surface().clone();
+        self.focus_surface(&surface, "activate");
+        println!(
+            "KUTTU_COMPOSITOR_ACTIVATE: app={requested} window={index} stack={:?}",
+            self.stack
+        );
+        Ok(index)
+    }
+
     /// Give `surface` the keyboard and log the decision.
     ///
     /// `reason` is `new-toplevel` (the first mapped buffer of a window),
@@ -1636,6 +1788,16 @@ impl KuttuCompositor {
         };
         if self.is_toplevel_surface(surface) {
             self.focus_return = Some(surface.clone());
+            // A focused window must also be visible: raise it before the
+            // keyboard hand-off so Alt+Tab and dock activation restack the
+            // screen, not just the focus (R24/R25, 2026-12-06).
+            if let Some(index) = self
+                .toplevels
+                .iter()
+                .position(|toplevel| toplevel.wl_surface() == surface)
+            {
+                self.raise_toplevel(index);
+            }
         }
         let serial = self.serials.next_serial();
         self.focus_reason = Some(reason);
@@ -1742,9 +1904,10 @@ impl KuttuCompositor {
             surface.is_alive() && surface_has_buffer(surface) && self.is_toplevel_surface(surface)
         });
         let target = remembered.or_else(|| {
-            self.toplevels
-                .iter()
+            self.window_stack()
+                .into_iter()
                 .rev()
+                .filter_map(|index| self.toplevels.get(index))
                 .map(|toplevel| toplevel.wl_surface().clone())
                 .find(|surface| surface.is_alive() && surface_has_buffer(surface))
         });
@@ -1815,7 +1978,10 @@ impl KuttuCompositor {
             }
         }
 
-        for (index, toplevel) in self.toplevels.iter().enumerate().rev() {
+        for index in self.window_stack().into_iter().rev() {
+            let Some(toplevel) = self.toplevels.get(index) else {
+                continue;
+            };
             let Some(window) = self.wm.windows.get(&WindowId(index as u64)) else {
                 continue;
             };
@@ -2898,6 +3064,22 @@ fn env_millis(key: &str, default: u64) -> Duration {
     )
 }
 
+/// Move `index` to the top (end) of a back-to-front stacking order.
+///
+/// Pure so the reorder can be unit-tested without a Wayland display. Returns
+/// false when the index is unknown or already on top.
+fn restack(stack: &mut Vec<usize>, index: usize) -> bool {
+    let Some(position) = stack.iter().position(|known| *known == index) else {
+        return false;
+    };
+    if position + 1 == stack.len() {
+        return false;
+    }
+    stack.remove(position);
+    stack.push(index);
+    true
+}
+
 /// Whether a surface currently has a buffer attached (i.e. is visible).
 ///
 /// The buffer lives in smithay's renderer surface state, not in
@@ -3282,6 +3464,9 @@ impl XdgShellHandler for KuttuCompositor {
         // geometry. The window id equals the toplevel's index so the WM model
         // and `self.toplevels` stay in lock-step.
         let index = self.toplevels.len() - 1;
+        // New windows go on top of the stack (the behaviour before an explicit
+        // raise existed: creation order was also stacking order).
+        self.stack.push(index);
         let id = WindowId(self.next_window_id);
         self.next_window_id += 1;
         let (ow, oh) = self
@@ -3337,9 +3522,10 @@ impl XdgShellHandler for KuttuCompositor {
                 .unwrap_or(false)
             {
                 match self
-                    .toplevels
-                    .iter()
+                    .window_stack()
+                    .into_iter()
                     .rev()
+                    .filter_map(|index| self.toplevels.get(index))
                     .map(|toplevel| toplevel.wl_surface().clone())
                     .find(|candidate| {
                         candidate != wl_surface
@@ -4183,3 +4369,25 @@ mod layer_damage_tests {
     }
 }
 
+
+#[cfg(test)]
+mod stack_tests {
+    use super::restack;
+
+    #[test]
+    fn restack_moves_a_window_to_the_top_once() {
+        let mut stack = vec![0, 1, 2];
+        // Raising a middle window reorders it to the end (frontmost).
+        assert!(restack(&mut stack, 1));
+        assert_eq!(stack, vec![0, 2, 1]);
+        // Raising the window that is already on top is a no-op.
+        assert!(!restack(&mut stack, 1));
+        assert_eq!(stack, vec![0, 2, 1]);
+        // Raising the backmost window moves it in front of everything.
+        assert!(restack(&mut stack, 0));
+        assert_eq!(stack, vec![2, 1, 0]);
+        // An unknown index never changes the order.
+        assert!(!restack(&mut stack, 9));
+        assert_eq!(stack, vec![2, 1, 0]);
+    }
+}

@@ -71,12 +71,27 @@ pub trait Spawner {
 pub struct ProcessSpawner;
 
 impl ProcessSpawner {
-    fn start(&self, argv: &[String]) -> Result<std::process::Child, String> {
+    fn start_with_env(
+        &self,
+        argv: &[String],
+        id: Option<&str>,
+    ) -> Result<std::process::Child, String> {
         let (program, rest) = argv.split_first().ok_or("empty launch argv")?;
-        std::process::Command::new(program)
-            .args(rest)
+        let mut command = std::process::Command::new(program);
+        command.args(rest);
+        // The compositor reads /proc/<client>/environ to identify the app when
+        // a dock click asks it to raise the window (R25). The env is inherited
+        // by an external engine the app may spawn (Cog/NetSurf).
+        if let Some(id) = id {
+            command.env("KUTTU_APP_ID", id);
+        }
+        command
             .spawn()
             .map_err(|error| format!("cannot start {program}: {error}"))
+    }
+
+    fn start(&self, argv: &[String]) -> Result<std::process::Child, String> {
+        self.start_with_env(argv, None)
     }
 }
 
@@ -93,7 +108,7 @@ impl Spawner for ProcessSpawner {
     }
 
     fn spawn_for(&self, id: &str, argv: &[String]) -> Result<(), String> {
-        let child = self.start(argv)?;
+        let child = self.start_with_env(argv, Some(id))?;
         // Best effort: on a host without cgroup v2 (or with the daemon absent)
         // the app simply runs unfrozen, and the launcher is unaffected.
         let _ = freezer::adopt(id, child.id());

@@ -24,6 +24,7 @@
 //! dump <path>             one-shot composed-frame PPM on the next frame
 //! ping                    replies `KUTTU_COMPOSITOR_AGENT: state=ready focus=<label|none>`
 //! sleep <ms>              acknowledged after the delay (queued, never blocking)
+//! activate <app-id>       raises and focuses the topmost window for that app
 //! ```
 //!
 //! Every accepted command logs exactly one marker:
@@ -103,6 +104,7 @@ pub enum Command {
     Dump { path: String },
     Ping,
     Sleep { ms: u64 },
+    Activate { app: String },
 }
 
 impl Command {
@@ -117,6 +119,7 @@ impl Command {
             Command::Dump { .. } => "dump",
             Command::Ping => "ping",
             Command::Sleep { .. } => "sleep",
+            Command::Activate { .. } => "activate",
         }
     }
 
@@ -140,6 +143,7 @@ impl Command {
             Command::Dump { path } => format!("path={path}"),
             Command::Ping => String::new(),
             Command::Sleep { ms } => format!("ms={ms}"),
+            Command::Activate { app } => format!("app={app}"),
         }
     }
 }
@@ -214,6 +218,14 @@ pub fn parse(line: &str) -> Result<Command, String> {
                 .parse::<u64>()
                 .map_err(|_| format!("sleep duration {raw:?} is not a number of milliseconds"))?;
             Ok(Command::Sleep { ms })
+        }
+        "activate" => {
+            let [app] = args[..] else {
+                return Err("usage: activate <app-id>".to_string());
+            };
+            Ok(Command::Activate {
+                app: app.to_string(),
+            })
         }
         other => Err(format!("unknown verb {other:?}")),
     }
@@ -541,6 +553,9 @@ impl KuttuCompositor {
                 // (2026-12-05, R09). Force one full frame for the readback.
                 self.damage_whole_output();
             }
+            Command::Activate { app } => {
+                self.activate_app(&app)?;
+            }
             // Dispatched by `handle_agent_line` before it reaches here (their
             // marker is the `ping` reply / the delayed `sleep` acknowledgement).
             Command::Sleep { .. } | Command::Ping => {}
@@ -583,6 +598,12 @@ mod tests {
         );
         assert_eq!(parse("ping").unwrap(), Command::Ping);
         assert_eq!(parse("sleep 250").unwrap(), Command::Sleep { ms: 250 });
+        assert_eq!(
+            parse("activate kuttu-terminal").unwrap(),
+            Command::Activate {
+                app: "kuttu-terminal".to_string()
+            }
+        );
         // Extra whitespace around and between fields is tolerated.
         assert_eq!(
             parse("  move   1   2  ").unwrap(),
@@ -605,6 +626,8 @@ mod tests {
         assert!(parse("ping now").is_err());
         assert!(parse("sleep soon").is_err());
         assert!(parse("teleport 1 2").is_err());
+        assert!(parse("activate").is_err());
+        assert!(parse("activate a b").is_err());
         // The error text names the unknown verb so the log is actionable.
         assert!(parse("teleport 1 2").unwrap_err().contains("teleport"));
     }
@@ -616,7 +639,21 @@ mod tests {
         assert_eq!(Command::Key { evdev: 57 }.args(), "evdev=57");
         assert_eq!(Command::Sleep { ms: 40 }.args(), "ms=40");
         assert_eq!(Command::Ping.args(), "");
+        assert_eq!(
+            Command::Activate {
+                app: "kuttu-files".to_string()
+            }
+            .args(),
+            "app=kuttu-files"
+        );
         assert_eq!(Command::Move { x: 1, y: 2 }.verb(), "move");
+        assert_eq!(
+            Command::Activate {
+                app: "a".to_string()
+            }
+            .verb(),
+            "activate"
+        );
     }
 
     #[test]

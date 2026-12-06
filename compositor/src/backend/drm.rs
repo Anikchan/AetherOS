@@ -1309,10 +1309,10 @@ fn collect_elements(
 
     // 2. Managed windows of the active workspace, frosted underneath.
     let windows: Vec<(usize, WlSurface, String, Rect)> = state
-        .toplevels
-        .iter()
-        .enumerate()
-        .filter_map(|(index, toplevel)| {
+        .window_stack()
+        .into_iter()
+        .filter_map(|index| {
+            let toplevel = state.toplevels.get(index)?;
             if !toplevel.alive() {
                 return None;
             }

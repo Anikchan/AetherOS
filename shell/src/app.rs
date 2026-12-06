@@ -18,6 +18,7 @@ use crate::a11y::{self, A11ySettings};
 use crate::auth::{self, AuthOutcome, Authenticator};
 use crate::backlight;
 use crate::config::{self, Category, SettingKind, SettingsStore};
+use crate::control;
 use crate::desktop;
 use crate::effects::{self, EffectSettings};
 use crate::features::FeaturesPage;
@@ -959,7 +960,17 @@ impl ShellController {
         // Only a click that launched a new instance starts a process; clicking
         // the tile of a running app focuses its window instead (2026-12-05:
         // the soak found 52 duplicate windows and a doubled compositor RSS).
-        if !focused {
+        if focused {
+            // The compositor owns stacking. A dock click is a layer-surface
+            // event, so ask it to raise this app's topmost window (R25).
+            let line = match control::activate(id) {
+                Ok(()) => format!("KUTTU_SHELL_CONTROL: activate app={id} state=ok"),
+                Err(error) => {
+                    format!("KUTTU_SHELL_CONTROL: activate app={id} state=skipped error={error}")
+                }
+            };
+            self.log.borrow_mut().push(line);
+        } else {
             self.spawn_if_enabled(id);
         }
         self.sync();

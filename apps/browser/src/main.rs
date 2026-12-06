@@ -148,6 +148,51 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 
+    // A real engine (NetSurf GTK3, or Cog/WPE) is a standalone Wayland
+    // client: when the image provides one, launch it with the home page and
+    // let it own the window. The Slint chrome stays the fallback on a host
+    // without an engine, and on any spawn error, so a missing package never
+    // looks like a dead tile.
+    let home = std::env::var("KUTTU_BROWSER_HOME")
+        .unwrap_or_else(|_| "https://lite.duckduckgo.com/lite/".to_string());
+    let mut candidates: Vec<String> = Vec::new();
+    if let Ok(configured) = std::env::var("KUTTU_BROWSER_ENGINE") {
+        for name in configured.split([',', ' ', ':']) {
+            let name = name.trim();
+            if !name.is_empty() {
+                candidates.push(name.to_string());
+            }
+        }
+    }
+    for name in ["netsurf-gtk3", "netsurf-gtk", "netsurf", "cog"] {
+        if !candidates.iter().any(|known| known == name) {
+            candidates.push(name.to_string());
+        }
+    }
+    for engine in candidates {
+        let mut command = std::process::Command::new(&engine);
+        if engine == "cog" {
+            // WPE's launcher may offer several backends; pick Wayland.
+            command.arg("--platform=fdo");
+        }
+        command.arg(&home);
+        match command.spawn() {
+            Ok(mut child) => {
+                println!("KUTTU_BROWSER_ENGINE: program={engine} state=spawned url={home}");
+                std::thread::spawn(move || {
+                    let _ = child.wait();
+                });
+                return Ok(());
+            }
+            Err(error) => {
+                println!(
+                    "KUTTU_BROWSER_ENGINE: program={engine} state=error error={error}"
+                );
+            }
+        }
+    }
+    println!("KUTTU_BROWSER_ENGINE: state=none fallback=chrome");
+
     let ui = BrowserApp::new()?;
     let controller = BrowserController::with_demo(ui);
     controller.ui().show()?;
