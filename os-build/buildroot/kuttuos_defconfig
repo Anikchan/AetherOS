@@ -98,16 +98,13 @@ BR2_PACKAGE_MESA3D=y
 # Disabled until BR2_PACKAGE_MESA3D_LLVM=y is enabled (build time + image
 # size decision, see docs/2026/11/28/results/defconfig-drops.md). Without LLVM kconfig drops all four and
 # the image renders with softpipe, which is what the first UI boot uses.
-# 2026-12-02: hardware GL (Mesa LLVM plus the iris gallium driver) builds, but
-# LLVM alone exceeds the CI job budget on a 2-core runner (run 46820561316 was
-# killed at the 180-minute step limit). The two symbols are re-enabled as a
-# separate job once that build has a warm cache; the softpipe desktop ships in
-# the meantime. Keep this in the canonical "is not set" form: the wiring guard
-# rejects a commented assignment because it looks like a silently dropped one.
-# BR2_PACKAGE_MESA3D_LLVM is not set
-# BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS is not set
+# 2026-12-07: owner prioritised a lag-free desktop. Enable the target LLVM plus
+# iris/Vulkan-Intel for the Dell's Iris Xe; softpipe stays as the fallback. The
+# build step timeout is raised to 340 min to fit LLVM on the 2-core runner.
+BR2_PACKAGE_MESA3D_LLVM=y
+BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_IRIS=y
 # BR2_PACKAGE_MESA3D_GALLIUM_DRIVER_RADEONSI is not set
-# BR2_PACKAGE_MESA3D_VULKAN_DRIVER_INTEL is not set
+BR2_PACKAGE_MESA3D_VULKAN_DRIVER_INTEL=y
 # BR2_PACKAGE_MESA3D_VULKAN_DRIVER_AMD is not set
 # UI image (2026-11-28): the compositor's DRM backend needs EGL + GLES + GBM.
 # softpipe is the only gallium driver Buildroot 2025.11 offers without LLVM, so

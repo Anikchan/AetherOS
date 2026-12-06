@@ -824,9 +824,9 @@ Task list (updated as work lands):
 | 5 | Freezer CI flake (fake pids pruned on Linux) | Done: deterministic `proc_root` |
 | 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Code seam done; Buildroot packages staged |
 | 7 | File reader (poppler-utils in the image) | Buildroot packages staged |
-| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Deferred to a later build (cold-build budget) |
-| 9 | Regression + agentic suites on the Dell | Pending new image |
-| 10 | Deploy loop until green | Pending |
+| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Building now |
+| 9 | Regression + agentic suites on the Dell | Image C built (`47693083615`); blocked by LAN |
+| 10 | Deploy loop until green | Blocked by LAN; the GL image builds meanwhile |
 
 Note: the P1-T06 compressed-image gate was raised from 150 MB to 400 MB for
 this round (owner priority: working browser + PDF); G-RES1 (512 MB) still
@@ -836,10 +836,12 @@ passes 14/14.
 First batch (items 3–5) is built and tested on the host; the image build and
 device verification follow.
 
-Progress 2026-12-07: host gates green — full workspace tests (excluding the
-compositor on macOS) exit 0; `check-ui-image.sh` 108/108; regression doc 25
-rows PASS; agent self-check 14/14. `type-check.sh` cannot cross-compile
-`fontconfig-sys` on this Mac (known limitation; the Linux CI build compiles
-it). The second batch (browser + poppler + R25 + 400 MB gate) is building as
-`buildroot-build` run `47686063894`; the deployment uses
-`os-build/scripts/deploy-kuttu.sh --run 47686063894 --tests full`.
+Progress 2026-12-07 03:40 IST: host gates green — full workspace tests
+(excluding the compositor on macOS) exit 0; `check-ui-image.sh` 108/108;
+regression doc 26 rows PASS; agent self-check 14/14. The browser/PDF image
+`47693083615` built successfully (rootfs 64 MB compressed, disk 134 MB) after
+the NetSurf XPM patch. **The device round is blocked by the network**: this
+Mac is on `192.168.0.0/24`, the Dell on `192.168.68.0/24`; neither
+`192.168.68.112` (Ubuntu) nor `.150` (Kuttu-OS) answers. Owner action: put
+both on the same LAN or report the Dell's address. Meanwhile the hardware-GL
+image (D: Mesa LLVM + iris) is building.

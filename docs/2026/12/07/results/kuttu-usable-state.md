@@ -42,6 +42,21 @@ Host: `cargo test --workspace --exclude kuttu-compositor` → **EXIT 0, 0 FAILED
 To be filled by `deploy-kuttu.sh`; the summary is the first thing to read:
 `docs/2026/12/07/results/deploy-<stamp>/summary.txt`.
 
-Acceptance target: R01–R25 PASS (R16/R17 may stay red on softpipe until the
+### 2026-12-07 03:40 IST — image built, deployment blocked by the LAN
+
+The browser/PDF image built successfully as run `47693083615`:
+`rootfs.squashfs` 64 MB compressed, `kuttuos-efi.img` 134 MB (well under the
+new 400 MB gate). The image was downloaded and extracted locally.
+
+The deploy cannot start: the dev host moved to `192.168.0.0/24` (gateway
+`192.168.0.1`), while the Dell is on `192.168.68.0/24`. Neither
+`192.168.68.112` (Ubuntu) nor `192.168.68.150` (Kuttu-OS) answers, and there is
+no route between the subnets. This is an owner/network action: put the Mac and
+the Dell on the same LAN (or report the Dell's current address).
+
+While blocked, the hardware-GL image (Mesa LLVM + iris) is being built so the
+no-lag target is ready when the network returns.
+
+Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
 hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
 browser window, PDF preview.

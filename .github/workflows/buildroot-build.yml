@@ -149,7 +149,9 @@ jobs:
             os-build/buildroot/kuttuos_defconfig
       - name: Build
         id: build
-        timeout-minutes: 300
+        # 2026-12-07: raised from 300 to 340 min for Mesa LLVM + iris on the
+        # 2-core runner; the job cap is 360.
+        timeout-minutes: 340
         run: |
           cd os-build/buildroot/buildroot
           make -j"$(nproc)"
