@@ -1584,6 +1584,50 @@ check_r25() {
     fi
 }
 
+check_r26() {
+    _n="browser opens a real engine window"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R26 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R26 "$_n" || return
+    reset_ui
+    _r26_x0=$(( (SCREEN_W - 720) / 2 ))
+    _r26_i=0
+    _r26_item=""
+    while [ "$_r26_i" -lt 4 ]; do
+        _r26_x=$(( _r26_x0 + DOCK_TILE0 + _r26_i * DOCK_PITCH ))
+        _r26_from=$(log_count)
+        click_point "$_r26_x" $(( DOCK_TOP_Y + 32 )) 1 || true
+        _r26_line=$(wait_text 'KUTTU_SHELL_ACTIVATE: surface=dock' "$_r26_from" 2 | tail -1 || true)
+        _r26_item=$(printf '%s' "$_r26_line" | sed -n 's/.*item=//p')
+        [ "$_r26_item" = "kuttu-browser" ] && break
+        _r26_i=$((_r26_i + 1))
+    done
+    if [ "$_r26_item" != "kuttu-browser" ]; then
+        fail R26 "$_n" "browser tile not found in the first four tiles"
+        return
+    fi
+    if ! wait_text 'KUTTU_COMPOSITOR_(WM_WINDOW|CLIENT_MAPPED)' "$_r26_from" 15 >/dev/null 2>&1; then
+        fail R26 "$_n" "no browser window mapped within 15s"
+        return
+    fi
+    # The image has no pgrep; read /proc/*/comm instead.
+    _r26_engine=""
+    for _r26_comm in /proc/[0-9]*/comm; do
+        [ -r "$_r26_comm" ] || continue
+        read -r _r26_name < "$_r26_comm" || continue
+        case "$_r26_name" in
+            netsurf*|cog|wpe*) _r26_engine=$_r26_name; break ;;
+        esac
+    done
+    if [ -n "$_r26_engine" ]; then
+        pass R26 "$_n" "tile=$_r26_item engine=$_r26_engine"
+    else
+        fail R26 "$_n" "window mapped but no netsurf/cog process"
+    fi
+}
+
 # --- registry -------------------------------------------------------------
 check_name() {
     case "$1" in
@@ -1612,6 +1656,7 @@ check_name() {
         R23) printf '%s' "clicking outside dismisses the context menu quickly" ;;
         R24) printf '%s' "alt-tab switches the focused window" ;;
         R25) printf '%s' "a dock tile raises the running app's window" ;;
+        R26) printf '%s' "browser opens a real engine window" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1643,10 +1688,11 @@ run_check() {
         R23) check_r23 ;;
         R24) check_r24 ;;
         R25) check_r25 ;;
+        R26) check_r26 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
