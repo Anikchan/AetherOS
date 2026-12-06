@@ -477,6 +477,9 @@ pub struct AetherCompositor {
     pub seat: Option<Seat<Self>>,
     /// P3-T09: last pointer position in logical output space.
     pub pointer_location: Point<f64, Logical>,
+    /// Alt/Shift state for the compositor-owned Alt+Tab focus cycle.
+    pub alt_pressed: bool,
+    pub shift_pressed: bool,
     /// P3-T09: client-provided cursor image, drawn as a software cursor.
     /// Starts as a named cursor (the built-in arrow), not `Hidden`: the shell is a
     /// layer-shell client that never calls `set_cursor`, so `Hidden` meant no
@@ -649,6 +652,8 @@ impl AetherCompositor {
             next_window_id: 0,
             seat: None,
             pointer_location: Point::from((0.0f64, 0.0)),
+            alt_pressed: false,
+            shift_pressed: false,
             cursor_status: CursorImageStatus::default_named(),
             serials: SerialCounter::new(),
             #[cfg(all(target_os = "linux", feature = "drm"))]
@@ -1640,6 +1645,76 @@ impl AetherCompositor {
         self.focus_reason = None;
     }
 
+    /// Compositor-owned global shortcuts. Returns `true` when the key was
+    /// consumed (the focused client must not see it).
+    ///
+    /// Alt+Tab cycles keyboard focus through the mapped toplevels (Shift reverses
+    /// it). This is the one basic shortcut that cannot live in the shell: with
+    /// no shell surface focused, `wl_keyboard` never delivers the key to the
+    /// shell, so the compositor has to own it (2026-12-06).
+    pub(crate) fn handle_global_shortcut(&mut self, evdev: u32, pressed: bool) -> bool {
+        match evdev {
+            // KEY_LEFTALT / KEY_RIGHTALT
+            56 | 100 => {
+                self.alt_pressed = pressed;
+                false
+            }
+            // KEY_LEFTSHIFT / KEY_RIGHTSHIFT
+            42 | 54 => {
+                self.shift_pressed = pressed;
+                false
+            }
+            // KEY_TAB: consume both the press and the release while Alt is held.
+            15 if self.alt_pressed => {
+                if pressed {
+                    let delta = if self.shift_pressed { -1 } else { 1 };
+                    self.cycle_focus(delta);
+                }
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// Focus the next (or previous) mapped toplevel and log the switch.
+    fn cycle_focus(&mut self, delta: i32) {
+        let mapped: Vec<usize> = self
+            .toplevels
+            .iter()
+            .enumerate()
+            .filter(|(_, toplevel)| {
+                let surface = toplevel.wl_surface();
+                surface.is_alive() && surface_has_buffer(surface)
+            })
+            .map(|(index, _)| index)
+            .collect();
+        if mapped.is_empty() {
+            return;
+        }
+        let current = self
+            .seat
+            .as_ref()
+            .and_then(|seat| seat.get_keyboard())
+            .and_then(|keyboard| keyboard.current_focus());
+        let position = current.and_then(|focused| {
+            mapped
+                .iter()
+                .position(|index| self.toplevels[*index].wl_surface() == &focused)
+        });
+        let next = match position {
+            Some(position) => (position as i32 + delta).rem_euclid(mapped.len() as i32) as usize,
+            None => 0,
+        };
+        let index = mapped[next];
+        let surface = self.toplevels[index].wl_surface().clone();
+        println!(
+            "AETHER_COMPOSITOR_ALT_TAB: surface=window-{} count={}",
+            index,
+            mapped.len()
+        );
+        self.focus_surface(&surface, "alt-tab");
+    }
+
     fn is_toplevel_surface(&self, surface: &WlSurface) -> bool {
         self.toplevels
             .iter()
@@ -1991,6 +2066,9 @@ impl AetherCompositor {
     /// The seat takes XKB keycodes (evdev + 8); smithay's `wl_keyboard` forwards
     /// `keycode - 8`, so the client sees the evdev code it was given.
     pub(crate) fn send_key(&mut self, evdev: u32, pressed: bool) {
+        if self.handle_global_shortcut(evdev, pressed) {
+            return;
+        }
         let Some(seat) = self.seat.clone() else {
             return;
         };

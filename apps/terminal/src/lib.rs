@@ -198,12 +198,29 @@ impl TerminalController {
         }
     }
 
-    /// Submit the prompt line: echo it, then run the command.
+    /// True when the active tab has a live PTY (the interactive host).
+    pub fn has_pty(&self) -> bool {
+        let state = self.state.borrow();
+        state.tabs[state.active].pty.is_some()
+    }
+
+    /// Submit the prompt line: when a PTY is open, send the line to the real
+    /// shell; the demo/built-in shell is only the fallback (headless render or
+    /// a host without forkpty). This is what makes the window a terminal rather
+    /// than a command demo (2026-12-06).
     pub fn submit(&self) {
         let line = {
             let mut state = self.state.borrow_mut();
             std::mem::take(&mut state.prompt)
         };
+        if self.has_pty() {
+            let mut bytes = line.clone().into_bytes();
+            bytes.push(b'\n');
+            if self.write_pty(&bytes).is_ok() {
+                self.sync();
+                return;
+            }
+        }
         self.run_line(&line);
     }
 

@@ -65,8 +65,27 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 
     let ui = TerminalApp::new()?;
-    let controller = TerminalController::with_demo(ui);
+    // The real controller (not the demo transcript) and a real PTY: the shell
+    // in `$SHELL` (or `/bin/sh`) runs in the window, and a 16 ms timer pumps its
+    // output into the screen model. Before 2026-12-06 the window showed the
+    // demo transcript and only the built-in command demo, so it "did not work".
+    let controller = TerminalController::new(ui);
+    let _ = controller.spawn_pty(
+        aether_terminal::DEFAULT_COLS as u16,
+        aether_terminal::DEFAULT_ROWS as u16,
+    );
     controller.ui().show()?;
+    let timer = slint::Timer::default();
+    let weak = std::rc::Rc::downgrade(&controller);
+    timer.start(
+        slint::TimerMode::Repeated,
+        std::time::Duration::from_millis(16),
+        move || {
+            if let Some(controller) = weak.upgrade() {
+                controller.pump(0);
+            }
+        },
+    );
     slint::run_event_loop()?;
     Ok(())
 }

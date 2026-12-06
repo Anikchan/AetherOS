@@ -82,9 +82,11 @@ StandardInput=tty
 StandardOutput=append:/var/log/aether/compositor.log
 StandardError=inherit
 
-# Fail-soft: three attempts, then stop restarting (tty2 login survives).
-Restart=on-failure
-RestartSec=3
+# Restart even after a clean exit: a lid-close/suspend pauses and stops the
+# compositor with status 0, and `on-failure` left the shell with no Wayland
+# socket (a restart loop, the owner's "unresponsive after the lid", 2026-12-06).
+Restart=always
+RestartSec=1
 TimeoutStopSec=10
 
 [Install]

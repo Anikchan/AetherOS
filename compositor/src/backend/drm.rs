@@ -1806,9 +1806,13 @@ fn process_input_event(state: &mut AetherCompositor, event: InputEvent<LibinputI
             if key_state == KeyState::Pressed {
                 println!("AETHER_COMPOSITOR_INPUT_KEY: code={keycode:?} state=pressed");
             }
-            keyboard.input::<(), _>(state, keycode, key_state, serial, time, |_, _, _| {
-                FilterResult::Forward
-            });
+            // libinput keycodes are XKB (evdev + 8); the shortcut needs evdev.
+            let evdev = keycode.raw().saturating_sub(8);
+            if !state.handle_global_shortcut(evdev, key_state == KeyState::Pressed) {
+                keyboard.input::<(), _>(state, keycode, key_state, serial, time, |_, _, _| {
+                    FilterResult::Forward
+                });
+            }
             if let Some(line) = state.note_input(crate::InputKind::Key, std::time::Instant::now()) {
                 println!("{line}");
             }
