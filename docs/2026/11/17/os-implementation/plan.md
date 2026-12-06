@@ -778,3 +778,16 @@ this pass):
 Docs updated: `docs/2026/12/06/results/basic-features.md` (where we stand +
 three bugs), `docs/REGRESSION.md` (R24 focus-only, R25 GAP, 25 rows), roadmap
 progress log. No code changed in this pass.
+
+### 2026-12-06 — name check: "Puppy OS" rejected (no rename)
+
+Owner asked whether the OS could be renamed "Puppy OS" with a puppy-face icon,
+on condition the name is available and no other OS uses it. The condition is
+false: **Puppy Linux** (a maintained distribution family since 2003) and
+**The Puppy Operating System** (`egranata/puppy`, an active hobby OS since
+2018) both already use the name, and "PuppyOS"/"PuppyRus" exist as historical
+or derivative names. No code, package, crate or document was renamed; the
+AetherOS name and the `aether-` prefix stay. Evidence:
+`docs/2026/12/06/results/name-availability-puppy-os.md`. Next: owner picks a
+unique name (to be checked before use), or work resumes on the reported
+dock/Alt+Tab raise and browser bugs.
