@@ -835,3 +835,11 @@ passes 14/14.
 
 First batch (items 3–5) is built and tested on the host; the image build and
 device verification follow.
+
+Progress 2026-12-07: host gates green — full workspace tests (excluding the
+compositor on macOS) exit 0; `check-ui-image.sh` 108/108; regression doc 25
+rows PASS; agent self-check 14/14. `type-check.sh` cannot cross-compile
+`fontconfig-sys` on this Mac (known limitation; the Linux CI build compiles
+it). The second batch (browser + poppler + R25 + 400 MB gate) is building as
+`buildroot-build` run `47686063894`; the deployment uses
+`os-build/scripts/deploy-kuttu.sh --run 47686063894 --tests full`.
