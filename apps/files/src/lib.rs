@@ -354,7 +354,14 @@ fn open_with_default(state: &mut FilesState, path: &Path) {
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
-    match std::process::Command::new(program).arg(path).spawn() {
+    match std::process::Command::new(program)
+        .arg(path)
+        // The viewer is spawned by Files, so it would otherwise inherit
+        // KUTTU_APP_ID=kuttu-files and dock activation would raise the Files
+        // window instead of the viewer's.
+        .env("KUTTU_APP_ID", program)
+        .spawn()
+    {
         Ok(mut child) => {
             std::thread::spawn(move || {
                 let _ = child.wait();
