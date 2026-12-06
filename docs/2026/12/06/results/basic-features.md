@@ -1,0 +1,88 @@
+# Basic features round: browser, terminal, Alt+Tab, lid resume
+
+- Date: 2026-12-06
+- Machine: Dell, AetherOS (software image `47555693993`; the fixes below are
+  bind-mounted for verification and will be baked into the next image).
+- Owner report: browser cannot open websites, terminal does not work at all,
+  basic shortcuts like Alt+Tab do not work, and the OS becomes unresponsive
+  after the lid is closed and opened.
+
+## Browser: the app is chrome-only; the image has no web engine
+
+`apps/browser/src/engine.rs` documents the decision: the default engine is
+WebKitGTK 6.0, but the embedding "arrives with the hardware session"; today the
+seam has `ExternalEngine` (spawns `AETHER_BROWSER_ENGINE` or `xdg-open`) and
+`NullEngine`. `open_window()` uses the **demo** controller with `NullEngine`,
+so a URL load is recorded and nothing renders.
+
+The image has **no engine**: no `libwebkit2gtk`, no WPE, no `xdg-open`, no
+Chromium. This is not a regression; it is an unfinished feature.
+
+Options (owner decision):
+
+1. **Bundle WebKitGTK/WPE** and embed the surface (large: roughly +100 MB,
+   over the 150 MB P1 budget; the GL image is already 211 MB).
+2. **Hand URLs to an external browser** via `AETHER_BROWSER_ENGINE` (requires
+   that external browser to exist in the image).
+3. **Defer** the browser and remove it from the dock so it does not look broken.
+
+A text-only HTTP fallback was rejected: it is not a browser and would hide the
+gap.
+
+## Terminal: fixed (real PTY)
+
+Root cause: `open_window()` used `TerminalController::with_demo` and the
+built-in command demo (`help`, `ls`, `cd`, ...), so no shell was ever spawned.
+The PTY/VT modules and `spawn_pty`/`pump`/`write_pty` existed but were not
+wired.
+
+Fix (`apps/terminal/src/main.rs`, `lib.rs`, `ui/app.slint`):
+
+- `open_window` uses `TerminalController::new`, calls `spawn_pty(124, 32)`,
+  and starts a 16 ms `slint::Timer` that calls `pump(0)`.
+- `submit()` writes the prompt line to the PTY when one is open (the demo
+  shell is only the fallback).
+- The prompt `TextInput` has `focus: true`, so typed/injected keys reach the
+  shell.
+
+Device evidence so far: after launching the app, `ps` shows
+`aether-terminal` with a real `/bin/sh` child (the PTY spawned). The typing
+path is being verified with the focus build.
+
+## Alt+Tab: implemented in the compositor
+
+With no shell surface focused, `wl_keyboard` never delivers Alt+Tab to the
+shell, so the compositor owns it (`compositor/src/lib.rs`,
+`backend/drm.rs`): Alt (evdev 56/100) + Tab cycles focus across the mapped
+toplevels, Shift reverses, the key is consumed, and the marker is
+`AETHER_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus line.
+
+Device evidence: **PASS**
+`AETHER_AGENT: R24 alt-tab switches the focused window switched focus=window-0 windows=2`.
+
+## Lid close/open: session restart on resume
+
+The session unit was `Restart=on-failure`. On suspend the compositor exits
+cleanly (status 0), so systemd never restarted it; the shell then looped with
+no Wayland socket, which is the "unresponsive after the lid".
+
+Fix:
+
+- `aether-session.service`: `Restart=always`, `RestartSec=1`.
+- `usr/lib/systemd/system-sleep/aether-session.sh`: on `post` (resume),
+  `systemctl restart aether-session aether-shell`.
+
+Device evidence (manual resume simulation): `systemctl restart aether-session
+aether-shell` → new MainPID, both active, `NRestarts=0`, `/run/aether/wayland-0`
+and `agent.fifo` recreated, compositor `minimal` + `HW_CURSOR: state=ready`.
+
+## Regression coverage
+
+- **R24** added: Alt+Tab focus cycle (`docs/REGRESSION.md`, 24 rows).
+- The agent self-check passes with `skipped=9` for the live-only rows.
+
+## Still open
+
+- Browser engine decision (above).
+- Terminal typing end-to-end confirmation with the focus build.
+- Bake the terminal/Alt+Tab/session fixes into the next image.
