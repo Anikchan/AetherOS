@@ -1497,6 +1497,40 @@ check_r23() {
     fi
 }
 
+check_r24() {
+    _n="alt-tab switches the focused window"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R24 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R24 "$_n" || return
+    reset_ui
+    ensure_window || { skip R24 "$_n" "reason=no-window"; return; }
+    if [ "$(window_count)" -lt 2 ]; then
+        dock_activate_fresh >/dev/null 2>&1 || true
+    fi
+    if [ "$(window_count)" -lt 2 ]; then
+        skip R24 "$_n" "reason=need-two-windows"
+        return
+    fi
+    set -- $_ew_rect
+    click_point $(( $1 + $3 / 2 )) $(( $2 + $4 / 2 )) 1 || true
+    nap
+    _from=$(log_count)
+    send_cmd keydown 56 || { fail R24 "$_n" "send failed"; return; }
+    nap
+    send_cmd key 15 || true
+    nap
+    send_cmd keyup 56 || true
+    _tab=$(wait_text 'AETHER_COMPOSITOR_(ALT_TAB|FOCUS: surface=window-.* reason=alt-tab)' "$_from" 3 | tail -1 || true)
+    if [ -n "$_tab" ]; then
+        _surface=$(printf '%s' "$_tab" | sed -n 's/.*surface=\([^ ]*\).*/\1/p')
+        pass R24 "$_n" "switched focus=$_surface windows=$(window_count)"
+    else
+        fail R24 "$_n" "no Alt+Tab focus change within 3s"
+    fi
+}
+
 # --- registry -------------------------------------------------------------
 check_name() {
     case "$1" in
@@ -1523,6 +1557,7 @@ check_name() {
         R21) printf '%s' "entering a window does not stall the pointer" ;;
         R22) printf '%s' "right click opens a context menu quickly" ;;
         R23) printf '%s' "clicking outside dismisses the context menu quickly" ;;
+        R24) printf '%s' "alt-tab switches the focused window" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1552,10 +1587,11 @@ run_check() {
         R21) check_r21 ;;
         R22) check_r22 ;;
         R23) check_r23 ;;
+        R24) check_r24 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'

@@ -50,6 +50,7 @@ output); record the image hash and the boot id with the results.
 | R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `aether-agent --only R21` | DEVICE (live) |
 | R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `aether-agent --only R22` | DEVICE (live) |
 | R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `aether-agent --only R23` | DEVICE (live) |
+| R24 | Alt+Tab switches the focused window (compositor-owned focus cycle) | `aether-agent --only R24` | DEVICE (live) |
 
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
@@ -58,6 +59,10 @@ without a test that runs them; the shell session's control-centre test holds the
 slider-to-backlight assertion. Promote a row to GUARD in the session that commits
 its test; until then the device command is what keeps the behaviour checked, and
 this guard script keeps the row from quietly disappearing.
+
+R24 is the basic shortcut: with no shell surface focused, `wl_keyboard` never
+delivers Alt+Tab to the shell, so the compositor owns the cycle and logs
+`AETHER_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker.
 
 R21-R23 are the owner's 2026-12-05 report: *"when the mouse pointer enters into
 any window it lags"* and the window context menu took ~1 s to open and 4-5 s to
