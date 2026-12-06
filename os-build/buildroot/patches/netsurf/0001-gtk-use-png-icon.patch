@@ -1,0 +1,25 @@
+diff --git a/netsurf/frontends/gtk/gui.c b/netsurf/frontends/gtk/gui.c
+index e5006d9..7742019 100644
+--- a/netsurf/frontends/gtk/gui.c
++++ b/netsurf/frontends/gtk/gui.c
+@@ -359,7 +359,7 @@ static nserror nsgtk_init(int argc, char** argv, char **respath)
+ 	gtk_builder_connect_signals(warning_builder, NULL);
+ 
+ 	/* set default icon if its available */
+-	res = nsgdk_pixbuf_new_from_resname("netsurf.xpm",
++	res = nsgdk_pixbuf_new_from_resname("netsurf.png",
+ 					    &win_default_icon_pixbuf);
+ 	if (res == NSERROR_OK) {
+ 		NSLOG(netsurf, INFO, "Seting default window icon");
+diff --git a/netsurf/frontends/gtk/res/netsurf.gresource.xml b/netsurf/frontends/gtk/res/netsurf.gresource.xml
+index 17d2c08..7a4ea14 100644
+--- a/netsurf/frontends/gtk/res/netsurf.gresource.xml
++++ b/netsurf/frontends/gtk/res/netsurf.gresource.xml
+@@ -27,7 +27,6 @@
+     <file>tabcontents.gtk3.ui</file>
+     <file>warning.gtk2.ui</file>
+     <file preprocess="to-pixdata">favicon.png</file>
+-    <file preprocess="to-pixdata">netsurf.xpm</file>
+     <file preprocess="to-pixdata">menu_cursor.png</file>
+     <file preprocess="to-pixdata">throbber/throbber0.png</file>
+     <file preprocess="to-pixdata">throbber/throbber1.png</file>

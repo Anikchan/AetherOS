@@ -232,6 +232,11 @@ BR2_PACKAGE_OPENSSH_SERVER=y
 BR2_PACKAGE_OPENSSH_KEY_UTILS=y
 
 # --- Usable desktop round (2026-12-06) -------------------------------------
+# Local patches. NetSurf 3.10's GTK3 gresource asks the host
+# glib-compile-resources to pixdata an XPM icon; the host gdk-pixbuf has no XPM
+# loader and the build fails at netsurf_gresource.c. The patch drops the XPM
+# and uses the PNG icon already in the resource set.
+BR2_GLOBAL_PATCH_DIR="../patches"
 # Browser (P4-T18): NetSurf GTK3 is a real HTML/CSS engine and, with GTK3's
 # Wayland backend, a native client of this compositor (no XWayland needed).
 # It is far lighter than the WPE WebKit stack, which stays the documented
