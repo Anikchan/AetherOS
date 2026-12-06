@@ -348,12 +348,15 @@ fn action_open_selected(ui: &FilesApp, state: &mut FilesState) {
 /// prefix `--launch <id>` is already stripped by the registry). The child is
 /// reaped on a thread so a slow start never blocks the Files paint loop.
 fn open_with_default(state: &mut FilesState, path: &Path) {
-    let program = default_program(path);
     let name = path
         .file_name()
         .unwrap_or_default()
         .to_string_lossy()
         .to_string();
+    let Some(program) = default_program(path) else {
+        state.status = format!("No viewer for {name} yet");
+        return;
+    };
     match std::process::Command::new(program)
         .arg(path)
         // The viewer is spawned by Files, so it would otherwise inherit
@@ -373,7 +376,10 @@ fn open_with_default(state: &mut FilesState, path: &Path) {
 }
 
 /// The viewer binary for a file extension (P4 default apps).
-fn default_program(path: &Path) -> &'static str {
+///
+/// Media and archives are not path-aware yet, so they report an honest gap
+/// instead of launching a viewer that would ignore the file.
+fn default_program(path: &Path) -> Option<&'static str> {
     match path
         .extension()
         .and_then(|extension| extension.to_str())
@@ -381,10 +387,10 @@ fn default_program(path: &Path) -> &'static str {
         .to_ascii_lowercase()
         .as_str()
     {
-        "pdf" => "kuttu-documents",
-        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "tif" | "tiff" => "kuttu-images",
-        "mp4" | "webm" | "mkv" | "mp3" | "ogg" | "wav" | "flac" | "m4a" => "kuttu-player",
-        _ => "kuttu-text",
+        "pdf" => Some("kuttu-documents"),
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "tif" | "tiff" => Some("kuttu-images"),
+        "mp4" | "webm" | "mkv" | "mp3" | "ogg" | "wav" | "flac" | "m4a" => None,
+        _ => Some("kuttu-text"),
     }
 }
 
