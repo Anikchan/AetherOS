@@ -25,10 +25,15 @@ Host: `cargo test --workspace --exclude kuttu-compositor` → **EXIT 0, 0 FAILED
 
 - Buildroot: `netsurf` + GTK3 Wayland + libcurl/OpenSSL/CA certs (browser),
   `poppler` + utils (PDF/file reader).
+- NetSurf 3.10 build fix: a global patch (`os-build/buildroot/patches/netsurf/`)
+  drops the XPM icon (the host `glib-compile-resources` has no XPM loader) and
+  uses the PNG icon, verified against the exact tarball.
 - Shell unit: `KUTTU_BROWSER_ENGINE=netsurf-gtk3`,
   `KUTTU_BROWSER_HOME=https://lite.duckduckgo.com/lite/`.
 - P1-T06 compressed-image gate raised 150 → 400 MB for this round (G-RES1
   512 MB still applies).
+- Agent R26 checks that the browser tile opens a real engine window
+  (`netsurf`/`cog` in `/proc/*/comm`), not just the chrome.
 - Hardware GL (Mesa LLVM + iris) is a later build: the cold-build time does
   not fit the current job budget together with the browser packages.
 
