@@ -50,7 +50,8 @@ output); record the image hash and the boot id with the results.
 | R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `aether-agent --only R21` | DEVICE (live) |
 | R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `aether-agent --only R22` | DEVICE (live) |
 | R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `aether-agent --only R23` | DEVICE (live) |
-| R24 | Alt+Tab switches the focused window (compositor-owned focus cycle) | `aether-agent --only R24` | DEVICE (live) |
+| R24 | Alt+Tab changes the keyboard focus to the next window (the visible raise is R25) | `aether-agent --only R24` | DEVICE (live; focus marker only) |
+| R25 | A dock tile brings a running app's window to the front (raises it) | — | Click app A's tile, open app B, click A's tile again → A's window is on top; `journalctl -b \| grep AETHER_SHELL_ACTIVATE: surface=dock` names A, and the window is raised in the compositor's stack | **GAP** (focus is set, no raise/restack) |
 
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
@@ -62,7 +63,10 @@ this guard script keeps the row from quietly disappearing.
 
 R24 is the basic shortcut: with no shell surface focused, `wl_keyboard` never
 delivers Alt+Tab to the shell, so the compositor owns the cycle and logs
-`AETHER_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker.
+`AETHER_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker. The
+2026-12-06 owner re-test showed the focus changes but the window is not raised,
+so the visible switch does not happen; R25 tracks the missing raise and R24 is
+focus-only until it lands.
 
 R21-R23 are the owner's 2026-12-05 report: *"when the mouse pointer enters into
 any window it lags"* and the window context menu took ~1 s to open and 4-5 s to

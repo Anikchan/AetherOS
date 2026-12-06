@@ -749,3 +749,32 @@ know the corner cases also."*
 - Evidence: `docs/2026/12/05/results/agent-soak.md`,
   `docs/2026/12/05/results/hardware-cursor.md`,
   `docs/2026/12/05/results/gap-round.md`.
+
+### 2026-12-06 — owner re-test (documentation pass)
+
+Image `47613109082` (sha256 `4dd7aaf2…`) is deployed and the automated suite is
+**22/24** (only R16/R17, the ~398 ms softpipe app/spotlight paint, fail).
+
+Verified for the owner: hardware-cursor mouse, pointer entry, context-menu
+open/dismiss, dock duplicate windows (176-cycle soak), terminal (real PTY; a
+typed command created `/tmp/aether-tty-ok`), lid resume (`Restart=always` +
+sleep hook; restart path verified), R10/R11/R12/R20/R21/R22/R23.
+
+Owner re-test found three things the suite did not catch (recorded, not fixed
+this pass):
+
+1. **Dock tile does not bring a running app back.** The shell logs
+   `AETHER_SHELL_ACTIVATE: surface=dock item=<id>` and skips the spawn, but
+   `AetherCompositor::focus_surface` only calls `keyboard.set_focus`; the
+   compositor/WM has no `raise`/`restack`, so the window stays behind.
+2. **Alt+Tab does not visibly switch.** The focus cycle logs
+   `AETHER_COMPOSITOR_ALT_TAB`/`reason=alt-tab`, but the same missing raise
+   means the screen does not change. **R24 is too weak** (focus marker only);
+   R25 records the raise as a GAP.
+3. **Browser is chrome-only.** `open_window()` uses the demo controller with
+   `NullEngine`; the image has no WebKitGTK/WPE/`xdg-open`. Needs an
+   engine/size decision.
+
+Docs updated: `docs/2026/12/06/results/basic-features.md` (where we stand +
+three bugs), `docs/REGRESSION.md` (R24 focus-only, R25 GAP, 25 rows), roadmap
+progress log. No code changed in this pass.

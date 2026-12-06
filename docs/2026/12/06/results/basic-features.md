@@ -121,5 +121,64 @@ below.
 | R24 Alt+Tab | PASS `focus=window-0 windows=2` |
 
 The only red rows are the large-surface paint cost that the hardware-GL image
-(artifact `47556709623`, 211 MB) removes. Everything the owner reported in this
-round is fixed and in the deployed image.
+(artifact `47556709623`, 211 MB) removes.
+
+## Owner re-test, 2026-12-06 (evening): three findings
+
+The owner re-tested the deployed image and reported three behaviours that the
+suite above does **not** catch. They are recorded here as bugs, not fixed in
+this pass (the request was documentation only).
+
+### 1. A dock tile does not bring a running app back
+
+The dock click reaches the shell (`AETHER_SHELL_ACTIVATE: surface=dock
+item=<id>`), `activate_from_dock` returns `true` (the `launched` set), and
+`dock_chosen` skips the spawn. But the window is **not raised**: the shell only
+changes its own `active_app`, and the compositor is never asked to restack the
+window. The window stays behind whatever app is on screen.
+
+Root cause: `AetherCompositor::focus_surface` (`compositor/src/lib.rs`) only
+calls `keyboard.set_focus`; there is no `raise`/`restack` in the compositor or
+`wm.rs`. A dock click is a layer-surface click, which by design does not take
+keyboard focus (`pointer_button_at`), so nothing moves the window forward.
+
+### 2. Alt+Tab does not visibly switch
+
+The compositor's focus cycle runs and logs the markers:
+
+```
+AETHER_COMPOSITOR_ALT_TAB: surface=window-1 count=3
+AETHER_COMPOSITOR_FOCUS: surface=window-1 reason=alt-tab
+```
+
+but the same missing raise means the newly focused window can stay behind the
+old one. The keyboard focus moves; the screen does not.
+
+**The R24 check is too weak.** It asserts the focus marker, not the visible
+stacking. A pass from R24 therefore does not mean "Alt+Tab works" to the user.
+R25 (docs/REGRESSION.md) records the missing raise as a GAP; R24 is marked
+focus-only.
+
+### 3. Browser
+
+Unchanged: `open_window()` is the demo controller with `NullEngine`, and the
+image has no WebKitGTK/WPE/`xdg-open`. A website cannot render. This needs the
+engine/size decision already listed above.
+
+## Where we stand
+
+| Area | State |
+| --- | --- |
+| Mouse lag / pointer entry | **Fixed and visible** (hardware cursor, tier pinned; R01/R18/R21 pass) |
+| Context menu open/dismiss | **Fixed and visible** (R22/R23, 180-620 ms) |
+| Dock duplicate windows | **Fixed** (176-cycle soak stays at 2 windows) |
+| Terminal | **Fixed and verified end-to-end** (real PTY; file created from a typed command) |
+| Lid close/open | **Fixed in the image** (`Restart=always` + sleep hook; restart path verified) |
+| Menu keyboard (R10), dock icons (R11), idle (R12/R20) | **Pass** |
+| **Dock bring-to-front** | **Broken** — focus set, no raise (this section) |
+| **Alt+Tab visible switch** | **Broken** — focus set, no raise; R24 too weak |
+| **Browser** | **Not implemented** (no engine) |
+| App/spotlight open latency | R16/R17 ~398 ms on softpipe; GL artifact built (211 MB, budget decision) |
+
+Deployed image: `47613109082`, sha256 `4dd7aaf2…`, 22/24 on the automated
+suite (the two red rows are R16/R17).
