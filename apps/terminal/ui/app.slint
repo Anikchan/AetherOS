@@ -223,6 +223,10 @@ export component TerminalApp inherits Window {
                     }
                     prompt := TextInput {
                         height: 26px;
+                        // The prompt owns the keyboard from the moment the
+                        // window opens: without this the typed/injected keys
+                        // never reached the PTY (2026-12-06).
+                        focus: true;
                         horizontal-stretch: 1;
                         text <=> root.prompt-text;
                         color: Tokens.text;
