@@ -1,8 +1,9 @@
 # Basic features round: browser, terminal, Alt+Tab, lid resume
 
 - Date: 2026-12-06
-- Machine: Dell, AetherOS (software image `47555693993`; the fixes below are
-  bind-mounted for verification and will be baked into the next image).
+- Machine: Dell, AetherOS. The fixes below were verified bind-mounted and then
+  baked into image `47613109082` (sha256 `4dd7aaf2…`), deployed
+  2026-12-06T07:00:20Z, 18/18 acceptance checks.
 - Owner report: browser cannot open websites, terminal does not work at all,
   basic shortcuts like Alt+Tab do not work, and the OS becomes unresponsive
   after the lid is closed and opened.
@@ -93,7 +94,13 @@ and `agent.fifo` recreated, compositor `minimal` + `HW_CURSOR: state=ready`.
 - **R24** added: Alt+Tab focus cycle (`docs/REGRESSION.md`, 24 rows).
 - The agent self-check passes with `skipped=9` for the live-only rows.
 
+## Image `47613109082`
+
+The deployed image carries `Restart=always` and the executable
+`/usr/lib/systemd/system-sleep/aether-session.sh`, the Alt+Tab cycle, the real
+PTY terminal and R24. The full R01-R24 suite runs on it; the result is appended
+below.
+
 ## Still open
 
 - Browser engine decision (above).
-- Deploy the image with the terminal/Alt+Tab/session fixes and run R01-R24.
