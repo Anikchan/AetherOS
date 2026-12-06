@@ -213,7 +213,9 @@ impl TerminalController {
             let mut state = self.state.borrow_mut();
             std::mem::take(&mut state.prompt)
         };
-        println!("AETHER_TERMINAL_SUBMIT: {line}");
+        if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
+            println!("AETHER_TERMINAL_SUBMIT: {line}");
+        }
         if self.has_pty() {
             let mut bytes = line.clone().into_bytes();
             bytes.push(b'\n');
@@ -352,7 +354,9 @@ impl TerminalController {
             if let Some(mut pty) = state.tabs[active].pty.take() {
                 match pty.read_available(timeout_ms) {
                     Ok(bytes) if !bytes.is_empty() => {
-                        println!("AETHER_TERMINAL_PTY: bytes={}", bytes.len());
+                        if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
+                            println!("AETHER_TERMINAL_PTY: bytes={}", bytes.len());
+                        }
                         state.tabs[active].vt.feed(&bytes);
                         drew = true;
                     }
@@ -421,7 +425,11 @@ impl TerminalController {
             let weak = Rc::downgrade(self);
             self.ui.on_prompt_edited(move |text| {
                 if let Some(controller) = weak.upgrade() {
-                    println!("AETHER_TERMINAL_EDIT: {}", text);
+                    // Typed text can contain secrets (sudo passwords); only
+                    // emit it when the operator explicitly asks for debugging.
+                    if std::env::var("AETHER_TERMINAL_DEBUG").as_deref() == Ok("1") {
+                        println!("AETHER_TERMINAL_EDIT: {}", text);
+                    }
                     controller.state.borrow_mut().prompt = text.to_string();
                 }
             });
