@@ -7,8 +7,11 @@
 [budgets.image]
 # Gate: G-RES1 — full system image (D4 total budget)
 image_size_mb = { limit = 512, target = 400 }
-# Gate: P1-T06 — base image, compressed (P1 exit criterion)
-base_image_compressed_mb = { limit = 150 }
+# Gate: P1-T06 — base image, compressed (P1 exit criterion).
+# 2026-12-06: raised from 150 MB for the usable-desktop round. The owner
+# prioritised a working browser + PDF reader + hardware GL over the P1 size
+# gate; G-RES1 (512 MB full image) still applies.
+base_image_compressed_mb = { limit = 400 }
 # Gate: G-RES4 — installed size on disk, without optional engines or AI
 installed_size_gb = { limit = 3, target = 2 }
 

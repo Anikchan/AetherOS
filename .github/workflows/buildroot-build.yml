@@ -203,8 +203,9 @@ jobs:
           echo "base_image_compressed_mb = $(awk "BEGIN{print int($SIZE_KB/1024)}")" > metrics.txt
           cat metrics.txt
           python3 "$GITHUB_WORKSPACE/os-build/check-budgets.py" metrics.txt || true
-          # Hard gate: P1-T06 base image <= 150 MB compressed.
-          [ "$SIZE_KB" -le 153600 ] || { echo "FAIL: base image over 150 MB"; exit 1; }
+          # Hard gate: P1-T06 base image <= 400 MB compressed (raised from
+          # 150 MB on 2026-12-06 for the browser/PDF/GL usable-desktop round).
+          [ "$SIZE_KB" -le 409600 ] || { echo "FAIL: base image over 400 MB"; exit 1; }
       - name: Boot test — login, mounts, DHCP (P1-T02/T03/T04)
         timeout-minutes: 20
         run: |

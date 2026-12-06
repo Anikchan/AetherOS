@@ -230,3 +230,22 @@ BR2_PACKAGE_VULKAN_TOOLS=y
 BR2_PACKAGE_OPENSSH=y
 BR2_PACKAGE_OPENSSH_SERVER=y
 BR2_PACKAGE_OPENSSH_KEY_UTILS=y
+
+# --- Usable desktop round (2026-12-06) -------------------------------------
+# Browser (P4-T18): NetSurf GTK3 is a real HTML/CSS engine and, with GTK3's
+# Wayland backend, a native client of this compositor (no XWayland needed).
+# It is far lighter than the WPE WebKit stack, which stays the documented
+# heavier option. HTTPS comes from libcurl + OpenSSL with a CA bundle.
+BR2_PACKAGE_LIBGTK3=y
+BR2_PACKAGE_LIBGTK3_WAYLAND=y
+# BR2_PACKAGE_LIBGTK3_X11 is not set
+BR2_PACKAGE_NETSURF=y
+BR2_PACKAGE_NETSURF_GTK3=y
+BR2_PACKAGE_LIBCURL=y
+BR2_PACKAGE_OPENSSL=y
+BR2_PACKAGE_CA_CERTIFICATES=y
+
+# File reader (P4-T13): poppler-utils gives the Documents app
+# pdftoppm/pdftotext/pdfinfo for PDF preview and search.
+BR2_PACKAGE_POPPLER=y
+BR2_PACKAGE_POPPLER_UTILS=y

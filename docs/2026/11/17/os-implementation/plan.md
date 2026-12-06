@@ -819,14 +819,19 @@ Task list (updated as work lands):
 | --- | --- | --- |
 | 1 | Full Kuttu rebrand (code, build, units, current docs) | Done (`f767e19`, `8a18cb9`) |
 | 2 | Shih Tzu icon (white head, long brown ears, wide-set eyes) | Done (`8a18cb9`) |
-| 3 | Compositor z-order + raise on focus (Alt+Tab visibly switches) | Code + unit test done; device test pending |
-| 4 | Dock activation → compositor `activate <app>` over the agent FIFO | Code done; device test pending |
+| 3 | Compositor z-order + raise on focus (Alt+Tab visibly switches) | Code + unit test done; agent R24 now requires the raise |
+| 4 | Dock activation → compositor `activate <app>` over the agent FIFO | Code done; agent R25 added |
 | 5 | Freezer CI flake (fake pids pruned on Linux) | Done: deterministic `proc_root` |
-| 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Code seam done; Buildroot package pending |
-| 7 | File reader (poppler-utils in the image) | Pending Buildroot package |
-| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Pending Buildroot change |
+| 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Code seam done; Buildroot packages staged |
+| 7 | File reader (poppler-utils in the image) | Buildroot packages staged |
+| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Deferred to a later build (cold-build budget) |
 | 9 | Regression + agentic suites on the Dell | Pending new image |
 | 10 | Deploy loop until green | Pending |
+
+Note: the P1-T06 compressed-image gate was raised from 150 MB to 400 MB for
+this round (owner priority: working browser + PDF); G-RES1 (512 MB) still
+applies. Agent suite is now R01–R25 (R25 = dock raise) and the self-check
+passes 14/14.
 
 First batch (items 3–5) is built and tested on the host; the image build and
 device verification follow.

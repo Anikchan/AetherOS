@@ -50,8 +50,8 @@ output); record the image hash and the boot id with the results.
 | R21 | The pointer entering an app window does not stall (no frame > 500 ms) | `kuttu-agent --only R21` | DEVICE (live) |
 | R22 | A right click opens the window context menu quickly (marker ≤ 500 ms, painted ≤ 1500 ms) | `kuttu-agent --only R22` | DEVICE (live) |
 | R23 | A click outside dismisses the context menu quickly (marker ≤ 1 s, painted away ≤ 2 s) | `kuttu-agent --only R23` | DEVICE (live) |
-| R24 | Alt+Tab changes the keyboard focus to the next window (the visible raise is R25) | `kuttu-agent --only R24` | DEVICE (live; focus marker only) |
-| R25 | A dock tile brings a running app's window to the front (raises it) | — | Click app A's tile, open app B, click A's tile again → A's window is on top; `journalctl -b \| grep KUTTU_SHELL_ACTIVATE: surface=dock` names A, and the window is raised in the compositor's stack | **GAP** (focus is set, no raise/restack) |
+| R24 | Alt+Tab changes focus **and raises** the window (visible switch) | `compositor/src/lib.rs` `stack_tests::restack_moves_a_window_to_the_top_once`; `focus_surface` raises the toplevel | `kuttu-agent --only R24` → `PASS  R24` with `raised=yes`; `KUTTU_COMPOSITOR_RAISE: window=<n> stack=[…]` names the switched window as the last (frontmost) entry | GUARD + DEVICE |
+| R25 | A dock tile brings a running app's window to the front (raises it) | `compositor` `activate_app` (matches `KUTTU_APP_ID`/`--launch`); shell `control::activate` writes the FIFO; `shell/src/control.rs` test | `kuttu-agent --only R25` → `PASS  R25` with `app=<id> window=<n> top=stack`; `journalctl -b \| grep KUTTU_COMPOSITOR_ACTIVATE` names the app and the stack | GUARD + DEVICE |
 
 
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
@@ -64,9 +64,11 @@ this guard script keeps the row from quietly disappearing.
 R24 is the basic shortcut: with no shell surface focused, `wl_keyboard` never
 delivers Alt+Tab to the shell, so the compositor owns the cycle and logs
 `KUTTU_COMPOSITOR_ALT_TAB` plus a `reason=alt-tab` focus marker. The
-2026-12-06 owner re-test showed the focus changes but the window is not raised,
-so the visible switch does not happen; R25 tracks the missing raise and R24 is
-focus-only until it lands.
+2026-12-06 owner re-test showed the focus changed but the window was not
+raised, so the compositor now keeps a back-to-front stack and raises the
+focused toplevel (`KUTTU_COMPOSITOR_RAISE`); R24 requires that raise marker.
+R25 covers the same raise from a dock click, which goes through the shell's
+`activate <id>` FIFO command to the compositor's `activate_app`.
 
 R21-R23 are the owner's 2026-12-05 report: *"when the mouse pointer enters into
 any window it lags"* and the window context menu took ~1 s to open and 4-5 s to

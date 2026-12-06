@@ -22,6 +22,7 @@ fn main() {
     }
     let mut args = startup.rest.into_iter();
     let mut render_dir: Option<PathBuf> = None;
+    let mut open_path: Option<PathBuf> = None;
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--render" => match args.next() {
@@ -35,6 +36,8 @@ fn main() {
                 usage();
                 return;
             }
+            // A bare path is the Files app handing an image to the viewer.
+            other if !other.starts_with('-') => open_path = Some(PathBuf::from(other)),
             other => {
                 eprintln!("kuttu-images: unknown argument {other}");
                 usage();
@@ -46,7 +49,7 @@ fn main() {
     let Some(dir) = render_dir else {
         // Shell launch path: open the real window on the session's Wayland
         // display (winit + software renderer) and run until it is closed.
-        run_window();
+        run_window(open_path.as_deref());
         return;
     };
 
@@ -81,17 +84,29 @@ fn main() {
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
 /// path: it installs the headless `kuttu-ui` platform first.
-fn run_window() {
-    if let Err(error) = open_window() {
+fn run_window(path: Option<&std::path::Path>) {
+    if let Err(error) = open_window(path) {
         eprintln!("kuttu-images: cannot open the window: {error}");
         std::process::exit(1);
     }
 }
 
-fn open_window() -> Result<(), Box<dyn std::error::Error>> {
+fn open_window(path: Option<&std::path::Path>) -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 
     let controller = ImagesController::demo()?;
+    if let Some(path) = path {
+        if let Some(parent) = path.parent() {
+            controller.open_folder(&parent.to_string_lossy());
+            let index = {
+                let state = controller.state();
+                state.files.iter().position(|file| file == path)
+            };
+            if let Some(index) = index {
+                controller.select_thumb(index as i32);
+            }
+        }
+    }
     controller.ui().show()?;
     slint::run_event_loop()?;
     Ok(())

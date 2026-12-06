@@ -1,0 +1,42 @@
+# Kuttu-OS usable-state round (2026-12-06/07)
+
+- Trigger: owner asked to finish the Kuttu rename, update the logo, fix the
+  reported bugs, and keep running regression + agentic tests until basic
+  shortcuts, browser, file reader, app switching, terminal, commands, clicks,
+  buttons, keyboard and shutdown work without delay.
+- Host: macOS dev machine; device: Dell Inspiron 5402, Ubuntu ↔ Kuttu-OS via
+  `os-build/scripts/deploy-kuttu.sh` (Kuttu-named copy of the deployment skill).
+
+## Code landed (first batch, commit `6dc67c8`)
+
+| Fix | Where | Host verification |
+| --- | --- | --- |
+| Window z-order + raise on focus | `compositor/src/lib.rs` (`stack`, `raise_toplevel`, `focus_surface`, `window_stack`), `backend/drm.rs`, pointer hit-test | `cargo test -p kuttu-compositor --lib` 112 pass, incl. `stack_tests` |
+| Dock brings a running app forward | shell `control::activate` → `activate <id>` FIFO; compositor `activate_app` matches `KUTTU_APP_ID`/`--launch` and raises | `cargo test -p kuttu-shell --lib` 187 pass |
+| Launcher children carry `KUTTU_APP_ID` | `shell/src/spawn.rs` | covered by shell build |
+| Freezer CI flake | `apps/freezer` deterministic `proc_root` + prune test | `cargo test -p kuttu-freezer` 15 + 5 pass |
+| Browser engine seam | `apps/browser/src/main.rs` spawns NetSurf GTK3/Cog, falls back to chrome | `cargo test -p kuttu-browser --lib` 54 pass |
+| File reader hand-off | Files app opens PDF/images/text/media with the viewer app; Documents/Text/Images accept a path | `cargo test` for files/documents/text/images pass |
+| Agent R25 + stronger R24 | `os-build/board/kuttuos/overlay/usr/bin/kuttu-agent` | self-check 14/14 |
+
+Host: `cargo test --workspace --exclude kuttu-compositor` → **EXIT 0, 0 FAILED**.
+
+## Second batch (staged, not yet built)
+
+- Buildroot: `netsurf` + GTK3 Wayland + libcurl/OpenSSL/CA certs (browser),
+  `poppler` + utils (PDF/file reader).
+- Shell unit: `KUTTU_BROWSER_ENGINE=netsurf-gtk3`,
+  `KUTTU_BROWSER_HOME=https://lite.duckduckgo.com/lite/`.
+- P1-T06 compressed-image gate raised 150 → 400 MB for this round (G-RES1
+  512 MB still applies).
+- Hardware GL (Mesa LLVM + iris) is a later build: the cold-build time does
+  not fit the current job budget together with the browser packages.
+
+## Device round
+
+To be filled by `deploy-kuttu.sh`; the summary is the first thing to read:
+`docs/2026/12/07/results/deploy-<stamp>/summary.txt`.
+
+Acceptance target: R01–R25 PASS (R16/R17 may stay red on softpipe until the
+hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
+browser window, PDF preview.

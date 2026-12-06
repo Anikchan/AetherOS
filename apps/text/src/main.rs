@@ -49,6 +49,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             );
         }
         Some("--help") => usage(),
+        // A bare path is the Files app handing a text file to its editor.
+        Some(path) if !path.starts_with('-') => {
+            open_window(Some(std::path::Path::new(path)))?
+        }
         Some(other) => {
             eprintln!("unknown argument: {other}");
             usage();
@@ -56,7 +60,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         // No flags: the shell's launch path. Open the real window on the
         // session's Wayland display and run until it is closed.
-        None => open_window()?,
+        None => open_window(None)?,
     }
     Ok(())
 }
@@ -66,11 +70,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
 /// path: it installs the headless `kuttu-ui` platform first.
-fn open_window() -> Result<(), Box<dyn std::error::Error>> {
+fn open_window(path: Option<&std::path::Path>) -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 
     let ui = TextApp::new()?;
     let controller = TextController::with_demo(ui, config_root());
+    if let Some(path) = path {
+        controller.open(path);
+    }
     controller.ui().show()?;
     slint::run_event_loop()?;
     Ok(())

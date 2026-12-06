@@ -28,6 +28,10 @@ Environment=KUTTU_COMPOSITOR_LOG=/var/log/kuttu/compositor.log
 # /var/lib/kuttu-shell before ExecStart.
 Environment=HOME=/var/lib/kuttu-shell
 Environment=XDG_CONFIG_HOME=/var/lib/kuttu-shell/config
+# Browser (2026-12-06): the browser app spawns a real engine when one is on the
+# image. NetSurf GTK3 is a native Wayland client, so no XWayland is needed.
+Environment=KUTTU_BROWSER_ENGINE=netsurf-gtk3
+Environment=KUTTU_BROWSER_HOME=https://lite.duckduckgo.com/lite/
 StateDirectory=kuttu-shell
 StateDirectoryMode=0755
 

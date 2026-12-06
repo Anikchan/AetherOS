@@ -319,7 +319,7 @@ fn action_open_row(ui: &FilesApp, state: &mut FilesState, index: i32) {
         }
         refresh(ui, state);
     } else {
-        state.status = format!("{} opens with the default app (P6)", entry.name);
+        open_with_default(state, &entry.path);
         refresh(ui, state);
     }
 }
@@ -337,12 +337,48 @@ fn action_open_selected(ui: &FilesApp, state: &mut FilesState) {
             Err(error) => state.status = error.to_string(),
         }
     } else {
-        state.status = format!(
-            "{} opens with the default app (P6)",
-            path.file_name().unwrap_or_default().to_string_lossy()
-        );
+        open_with_default(state, &path);
     }
     refresh(ui, state);
+}
+
+/// Hand `path` to the default viewer for its extension.
+///
+/// The viewer apps accept the file path as their first argument (the launcher
+/// prefix `--launch <id>` is already stripped by the registry). The child is
+/// reaped on a thread so a slow start never blocks the Files paint loop.
+fn open_with_default(state: &mut FilesState, path: &Path) {
+    let program = default_program(path);
+    let name = path
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy()
+        .to_string();
+    match std::process::Command::new(program).arg(path).spawn() {
+        Ok(mut child) => {
+            std::thread::spawn(move || {
+                let _ = child.wait();
+            });
+            state.status = format!("Opening {name}");
+        }
+        Err(error) => state.status = format!("Cannot open {name}: {error}"),
+    }
+}
+
+/// The viewer binary for a file extension (P4 default apps).
+fn default_program(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .unwrap_or_default()
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "pdf" => "kuttu-documents",
+        "png" | "jpg" | "jpeg" | "gif" | "bmp" | "webp" | "tif" | "tiff" => "kuttu-images",
+        "mp4" | "webm" | "mkv" | "mp3" | "ogg" | "wav" | "flac" | "m4a" => "kuttu-player",
+        _ => "kuttu-text",
+    }
 }
 
 fn action_select(ui: &FilesApp, state: &mut FilesState, index: i32) {

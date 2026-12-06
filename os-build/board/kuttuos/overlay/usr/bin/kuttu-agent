@@ -1525,9 +1525,62 @@ check_r24() {
     _tab=$(wait_text 'KUTTU_COMPOSITOR_(ALT_TAB|FOCUS: surface=window-.* reason=alt-tab)' "$_from" 3 | tail -1 || true)
     if [ -n "$_tab" ]; then
         _surface=$(printf '%s' "$_tab" | sed -n 's/.*surface=\([^ ]*\).*/\1/p')
-        pass R24 "$_n" "switched focus=$_surface windows=$(window_count)"
+        _win=$(printf '%s' "$_surface" | sed -n 's/window-\([0-9][0-9]*\)/\1/p')
+        _raise=$(wait_text "KUTTU_COMPOSITOR_RAISE: window=$_win" "$_from" 3 | tail -1 || true)
+        if [ -n "$_raise" ]; then
+            pass R24 "$_n" "switched focus=$_surface raised=yes windows=$(window_count)"
+        else
+            fail R24 "$_n" "focus=$_surface but no raise marker within 3s"
+        fi
     else
         fail R24 "$_n" "no Alt+Tab focus change within 3s"
+    fi
+}
+
+check_r25() {
+    _n="a dock tile raises the running app's window"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R25 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R25 "$_n" || return
+    reset_ui
+    ensure_window || { skip R25 "$_n" "reason=no-window"; return; }
+    # A second window gives the raise something to move in front of.
+    dock_activate_fresh >/dev/null 2>&1 || true
+    if [ "$(window_count)" -lt 2 ]; then
+        skip R25 "$_n" "reason=need-two-windows"
+        return
+    fi
+    # Click dock tiles until one asks the compositor to activate its app.
+    _r25_x0=$(( (SCREEN_W - 720) / 2 ))
+    _r25_i=0
+    _r25_ok=0
+    while [ "$_r25_i" -lt 4 ]; do
+        _r25_x=$(( _r25_x0 + DOCK_TILE0 + _r25_i * DOCK_PITCH ))
+        _r25_from=$(log_count)
+        click_point "$_r25_x" $(( DOCK_TOP_Y + 32 )) 1 || true
+        _r25_item=$(wait_text 'KUTTU_SHELL_ACTIVATE: surface=dock' "$_r25_from" 2 | tail -1 | sed -n 's/.*item=//p')
+        if [ -n "$_r25_item" ]; then
+            _r25_act=$(wait_text "KUTTU_COMPOSITOR_ACTIVATE: app=$_r25_item" "$_r25_from" 3 | tail -1 || true)
+            if [ -n "$_r25_act" ]; then
+                _r25_ok=1
+                break
+            fi
+        fi
+        _r25_i=$((_r25_i + 1))
+    done
+    if [ "$_r25_ok" != 1 ]; then
+        fail R25 "$_n" "no KUTTU_COMPOSITOR_ACTIVATE marker within 3s"
+        return
+    fi
+    _r25_win=$(printf '%s' "$_r25_act" | sed -n 's/.*window=\([0-9][0-9]*\).*/\1/p')
+    _r25_stack=$(printf '%s' "$_r25_act" | sed -n 's/.*stack=\[\([^]]*\)\].*/\1/p' | tr -d ' ')
+    _r25_last=$(printf '%s' "$_r25_stack" | awk -F, '{print $NF}')
+    if [ -n "$_r25_win" ] && [ "$_r25_last" = "$_r25_win" ]; then
+        pass R25 "$_n" "app=$_r25_item window=$_r25_win top=stack"
+    else
+        fail R25 "$_n" "window=${_r25_win:-none} is not top of stack=[$_r25_stack]"
     fi
 }
 
@@ -1558,6 +1611,7 @@ check_name() {
         R22) printf '%s' "right click opens a context menu quickly" ;;
         R23) printf '%s' "clicking outside dismisses the context menu quickly" ;;
         R24) printf '%s' "alt-tab switches the focused window" ;;
+        R25) printf '%s' "a dock tile raises the running app's window" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1588,10 +1642,11 @@ run_check() {
         R22) check_r22 ;;
         R23) check_r23 ;;
         R24) check_r24 ;;
+        R25) check_r25 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'
