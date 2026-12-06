@@ -388,7 +388,7 @@ done
 SESSION_UNIT="$UNITS/aether-session.service"
 if [ -f "$SESSION_UNIT" ]; then
     for setting in 'ExecStart=/usr/bin/aether-session' 'TTYPath=/dev/tty1' \
-        'StandardInput=tty' 'Restart=on-failure' 'ConditionPathExists=/dev/dri' \
+        'StandardInput=tty' 'Restart=always' 'ConditionPathExists=/dev/dri' \
         'Wants=aether-shell.service' 'LogsDirectory=aether' \
         'After=systemd-user-sessions.service systemd-udev-settle.service'; do
         if grep -q -- "$setting" "$SESSION_UNIT"; then
@@ -397,6 +397,15 @@ if [ -f "$SESSION_UNIT" ]; then
             fail "aether-session.service lacks $setting"
         fi
     done
+    # Resume must bring the compositor back: a clean exit on suspend was not
+    # restarted by on-failure, which left the shell without a Wayland socket
+    # (the owner's "unresponsive after the lid", 2026-12-06).
+    SLEEP_HOOK="$OVERLAY/usr/lib/systemd/system-sleep/aether-session.sh"
+    if [ -x "$SLEEP_HOOK" ]; then
+        pass "aether-session resume hook present and executable"
+    else
+        fail "aether-session resume hook missing or not executable: $SLEEP_HOOK"
+    fi
     # Ordered After the target that Wants it is the classic way to be accused of
     # an ordering cycle; the unit relies on wants + udev-settle instead.
     if grep -q '^After=.*multi-user\.target' "$SESSION_UNIT"; then
