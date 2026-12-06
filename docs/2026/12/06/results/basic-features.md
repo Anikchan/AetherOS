@@ -45,9 +45,21 @@ Fix (`apps/terminal/src/main.rs`, `lib.rs`, `ui/app.slint`):
 - The prompt `TextInput` has `focus: true`, so typed/injected keys reach the
   shell.
 
-Device evidence so far: after launching the app, `ps` shows
-`aether-terminal` with a real `/bin/sh` child (the PTY spawned). The typing
-path is being verified with the focus build.
+Device evidence:
+
+```
+ps: 21683 /usr/bin/aether-terminal --launch aether-terminal
+    21687 /bin/sh
+AETHER_TERMINAL_EDIT: touch /tmp/aether-tty-ok
+AETHER_TERMINAL_SUBMIT: touch /tmp/aether-tty-ok
+AETHER_TERMINAL_PTY: bytes=34
+-rw-r--r-- 1 root root 0 /tmp/aether-tty-ok
+```
+
+The injected keystrokes reached the prompt, the Enter submitted the line to the
+PTY, and the shell created the file. The terminal is real; the first attempt
+failed because my test key sequence had a space instead of the second `/`
+(`touch /tmp aether-tty-ok`), which the markers showed immediately.
 
 ## Alt+Tab: implemented in the compositor
 
@@ -84,5 +96,4 @@ and `agent.fifo` recreated, compositor `minimal` + `HW_CURSOR: state=ready`.
 ## Still open
 
 - Browser engine decision (above).
-- Terminal typing end-to-end confirmation with the focus build.
-- Bake the terminal/Alt+Tab/session fixes into the next image.
+- Deploy the image with the terminal/Alt+Tab/session fixes and run R01-R24.
