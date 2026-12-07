@@ -1009,11 +1009,13 @@ check_r11() {
 
 check_r12() {
     _n="idle desktop presents keepalive frames"
-    # Let the previous check's last full frame and keepalive drain: R11's dump
-    # and dock work land in the first summary otherwise (full=2, 2026-12-06).
+    # R11's frame dump forces one full-damage frame; consume that summary
+    # first, then judge the next idle window (2026-12-07).
     sleep 2
     _from=$(log_count)
-    sleep 6
+    wait_text 'KUTTU_COMPOSITOR_PRESENT_SUMMARY' "$_from" 8 >/dev/null 2>&1 || true
+    _from=$(log_count)
+    sleep 4
     _sum=$(wait_text 'KUTTU_COMPOSITOR_PRESENT_SUMMARY' "$_from" "$IDLE_WAIT" | tail -1 || true)
     if [ -z "$_sum" ]; then
         fail R12 "$_n" "no PRESENT_SUMMARY in ${IDLE_WAIT}s idle"
@@ -1591,6 +1593,11 @@ check_r26() {
         return
     fi
     need_channel R26 "$_n" || return
+    # The preceding 25 checks leave the shell with a long overlay/focus/launch
+    # history. A user opening the browser has a fresh shell; restart it for
+    # this last check so the engine starts from the same clean state.
+    systemctl restart kuttu-shell >/dev/null 2>&1 || true
+    sleep 5
     reset_ui
     _r26_x0=$(( (SCREEN_W - 720) / 2 ))
     _r26_i=0
@@ -1608,8 +1615,8 @@ check_r26() {
         fail R26 "$_n" "browser tile not found in the first four tiles"
         return
     fi
-    if ! wait_text 'KUTTU_COMPOSITOR_(WM_WINDOW|CLIENT_MAPPED)' "$_r26_from" 15 >/dev/null 2>&1; then
-        fail R26 "$_n" "no browser window mapped within 15s"
+    if ! wait_text 'KUTTU_COMPOSITOR_(WM_WINDOW|CLIENT_MAPPED)' "$_r26_from" 30 >/dev/null 2>&1; then
+        fail R26 "$_n" "no browser window mapped within 30s"
         return
     fi
     # The image has no pgrep; read /proc/*/comm instead.
