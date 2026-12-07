@@ -209,3 +209,17 @@ passed **28/28**, including the new **R27** (`spotlight=open key=super`) and
 is the Shih Tzu puppy, and Google’s Hindi/Indic links render with Noto. The
 Dell is left on Kuttu-OS: `kuttu-session`/`kuttu-shell` active, all 15 binaries
 installed, `result: ok`, kernel 6.18.0.
+
+### 2026-12-08 — full test round
+
+- Host: `cargo test --workspace --exclude kuttu-compositor` exit 0, zero
+  failures; compositor lib 113; UI guard 108/0; regression doc 28 rows;
+  agent self-check 14/14; capability scan OK; glass shaders compile; KMS
+  checklist selftest PASS.
+- Device: `/root/test.sh` full run reached `KUTTU_TEST_DONE` (audio
+  speaker/mic section); the SSH pipe reset during the microphone round-trip
+  was transient, the Dell stayed up and the session stayed active.
+- Agent: R01–R28 re-run on image P.
+- Linux CI: the same commit is pushed to run the compositor integration,
+  fuzz, boot-switch/support/safe-mode and kernel-probe jobs that the macOS
+  host cannot run.
