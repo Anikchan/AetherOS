@@ -819,19 +819,26 @@ Task list (updated as work lands):
 | --- | --- | --- |
 | 1 | Full Kuttu rebrand (code, build, units, current docs) | Done (`f767e19`, `8a18cb9`) |
 | 2 | Shih Tzu icon (white head, long brown ears, wide-set eyes) | Done (`8a18cb9`) |
-| 3 | Compositor z-order + raise on focus (Alt+Tab visibly switches) | Code + unit test done; agent R24 now requires the raise |
-| 4 | Dock activation → compositor `activate <app>` over the agent FIFO | Code done; agent R25 added |
+| 3 | Compositor z-order + raise on focus (Alt+Tab visibly switches) | Done: R24 raised=yes on image L |
+| 4 | Dock activation → compositor `activate <app>` over the agent FIFO | Done: R25 top=stack on image L |
 | 5 | Freezer CI flake (fake pids pruned on Linux) | Done: deterministic `proc_root` |
-| 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Code seam done; Buildroot packages staged |
-| 7 | File reader (poppler-utils in the image) | Buildroot packages staged |
-| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Building now |
-| 9 | Regression + agentic suites on the Dell | Image C built (`47693083615`); blocked by LAN |
-| 10 | Deploy loop until green | Blocked by LAN; the GL image builds meanwhile |
+| 6 | Browser engine (NetSurf GTK3 on Wayland, external-engine spawn) | Done: R26 engine=netsurf-gtk3 |
+| 7 | File reader (poppler-utils in the image) | Done: poppler-utils in image L |
+| 8 | Hardware GL (Mesa LLVM + iris for the Dell's Iris Xe) | Done: R16/R17 <40 ms |
+| 9 | Regression + agentic suites on the Dell | Done: 18/18 acceptance + 26/26 agent on L |
+| 10 | Deploy loop until green | Done: image L (`47788368496`) deployed |
 
 Note: the P1-T06 compressed-image gate was raised from 150 MB to 400 MB for
 this round (owner priority: working browser + PDF); G-RES1 (512 MB) still
-applies. Agent suite is now R01–R25 (R25 = dock raise) and the self-check
-passes 14/14.
+applies. Agent suite is now R01–R26 (R26 = browser) and the self-check passes
+14/14.
+
+Final 2026-12-07 15:10 IST: image L (run `47788368496`, sha256 `fea8381a…`)
+deployed with **18/18** acceptance and the full agent suite passed **26/26**
+(R01–R26; R16/R17 `<40 ms`, R24 `raised=yes`, R25 `top=stack`, R26
+`engine=netsurf-gtk3`). Rootfs 225 MB compressed, disk 289 MB, hardware GL
+(Mesa LLVM + iris), NetSurf GTK3 and poppler-utils. The Dell is left booted on
+Kuttu-OS. Evidence: `docs/2026/12/07/results/kuttu-usable-state.md`.
 
 First batch (items 3–5) is built and tested on the host; the image build and
 device verification follow.

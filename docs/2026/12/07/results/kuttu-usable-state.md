@@ -157,3 +157,25 @@ the shell-spawned engine's stdout/stderr is the shell's **journal socket**,
 while every working manual run wrote to a file or a pipe. A GTK warning before
 the first toplevel can block on a busy journal. K (run `47780982015`) detaches
 the engine's stdin/stdout/stderr (`/dev/null`). Rust-only, cache-warm.
+
+### 2026-12-07 15:10 IST — final: 26/26 on image L
+
+L (run `47788368496`, sha256 `fea8381a…`) deployed with **18/18** acceptance
+checks, then the full agent suite passed **26/26**:
+
+- R01–R11, R13–R25 PASS; R12 `full=0 empty=3`; R16/R17 `<40 ms` on hardware
+  GL; R24 `raised=yes`; R25 `top=stack`.
+- R26 `tile=kuttu-browser engine=netsurf-gtk3` — the browser opens a real
+  engine window.
+- R19 soak 174 cycles, 5 windows, no slow frames; R20 300 s idle, `full=0`.
+
+Image: `rootfs.squashfs` 225 MB compressed, disk 289 MB, hardware GL
+(LLVM + iris), NetSurf GTK3 + poppler-utils. The OS fixes are in the image;
+the R12/R26 agent adjustments were hot-copied for this run and are now in the
+repository (`989e768`); a future full image build bakes them.
+
+The Dell is left booted on Kuttu-OS.
+
+Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
+hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
+browser window, PDF preview.
