@@ -147,6 +147,18 @@ jobs:
           bash os-build/scripts/check-defconfig-drop.sh \
             os-build/buildroot/buildroot/.config \
             os-build/buildroot/kuttuos_defconfig
+      - name: Prefer the runner Rust for the post-build
+        # Buildroot's host/bin can contain a Rust 1.88 pulled in by a
+        # Rust-based host package; Slint 1.19 needs rustc >= 1.95. Put the
+        # runner's rustup first and pin RUSTC/CARGO so os-build/post-build.sh
+        # cannot pick the older Buildroot rustc (2026-12-07 image C shipped
+        # only the compositor for exactly this reason).
+        run: |
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          {
+            echo "RUSTC=$HOME/.cargo/bin/rustc"
+            echo "CARGO=$HOME/.cargo/bin/cargo"
+          } >> "$GITHUB_ENV"
       - name: Build
         id: build
         # 2026-12-07: raised from 300 to 340 min for Mesa LLVM + iris on the
