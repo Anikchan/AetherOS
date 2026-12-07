@@ -218,6 +218,14 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
         // archive, so run it in the C locale (2026-12-07).
         command.env("LC_ALL", "C");
         command.env("LANG", "C");
+        // The shell's stdout/stderr is the journal socket. A GTK warning
+        // written there before the first toplevel can block the engine on a
+        // busy journal, which is why the browser mapped from an SSH launch but
+        // not from the shell (2026-12-07). Detach the engine's stdio.
+        command
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null());
         if engine == "cog" {
             // WPE's launcher may offer several backends; pick Wayland.
             command.arg("--platform=fdo");
