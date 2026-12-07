@@ -199,3 +199,13 @@ browser window, PDF preview.
 The first attempt (N) failed at the defconfig drop guard because the guard ran
 a relative path after the Configure step’s `cd`; both guards are absolute now.
 O (run `47861649090`) builds the four fixes with the warm cache.
+
+### 2026-12-07 23:20 IST — final: 28/28 on image P
+
+P (run `47870427637`, sha256 `f4a62042…`) deployed with **18/18** acceptance.
+`/usr/share/fonts/noto` = 10 (nine script faces + OFL). The full agent suite
+passed **28/28**, including the new **R27** (`spotlight=open key=super`) and
+**R28** (`raw=91200->96000`). A zoomed composed frame confirms the menubar logo
+is the Shih Tzu puppy, and Google’s Hindi/Indic links render with Noto. The
+Dell is left on Kuttu-OS: `kuttu-session`/`kuttu-shell` active, all 15 binaries
+installed, `result: ok`, kernel 6.18.0.

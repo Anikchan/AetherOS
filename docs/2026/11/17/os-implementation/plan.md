@@ -830,8 +830,8 @@ Task list (updated as work lands):
 
 Note: the P1-T06 compressed-image gate was raised from 150 MB to 400 MB for
 this round (owner priority: working browser + PDF); G-RES1 (512 MB) still
-applies. Agent suite is now R01–R26 (R26 = browser) and the self-check passes
-14/14.
+applies. Agent suite is now R01–R28 (R26 = browser, R27 = Windows/spotlight,
+R28 = brightness keys) and the self-check passes 14/14.
 
 Final 2026-12-07 15:10 IST: image L (run `47788368496`, sha256 `fea8381a…`)
 deployed with **18/18** acceptance and the full agent suite passed **26/26**
@@ -839,6 +839,12 @@ deployed with **18/18** acceptance and the full agent suite passed **26/26**
 `engine=netsurf-gtk3`). Rootfs 225 MB compressed, disk 289 MB, hardware GL
 (Mesa LLVM + iris), NetSurf GTK3 and poppler-utils. The Dell is left booted on
 Kuttu-OS. Evidence: `docs/2026/12/07/results/kuttu-usable-state.md`.
+
+Follow-up 2026-12-07 23:20 IST: image P (run `47870427637`, sha256
+`f4a62042…`) deployed 18/18; full agent **28/28** (R27 `spotlight=open`,
+R28 `raw=91200->96000`). The menubar logo is the Shih Tzu icon, Noto Indic
+fonts are in the image, and the Windows/brightness keys are in the compositor.
+Dell left on Kuttu-OS.
 
 First batch (items 3–5) is built and tested on the host; the image build and
 device verification follow.

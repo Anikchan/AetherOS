@@ -149,6 +149,16 @@ jobs:
           bash os-build/scripts/check-defconfig-drop.sh \
             "$GITHUB_WORKSPACE/os-build/buildroot/buildroot/.config" \
             "$GITHUB_WORKSPACE/os-build/buildroot/kuttuos_defconfig"
+      - name: Install Indic fonts into the cached target rootfs
+        # The image ships DejaVu, which has no Indic faces; Google's language
+        # links rendered as tofu. These fonts live outside the Buildroot cache
+        # key (os-build/fonts), so copying them into the restored output/target
+        # keeps the warm cache. target-finalize copies the tree to the rootfs.
+        run: |
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p os-build/buildroot/buildroot/output/target/usr/share/fonts/noto
+          cp os-build/fonts/noto/* os-build/buildroot/buildroot/output/target/usr/share/fonts/noto/
+          ls -1 os-build/buildroot/buildroot/output/target/usr/share/fonts/noto | wc -l
       - uses: dtolnay/rust-toolchain@stable
         # Slint 1.19 requires rustc >= 1.95. The buildroot runner's default Rust
         # can be older, and Buildroot's own host Rust is older still; install a
