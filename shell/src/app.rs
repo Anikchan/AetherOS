@@ -966,6 +966,12 @@ impl ShellController {
             let line = match control::activate(id) {
                 Ok(()) => format!("KUTTU_SHELL_CONTROL: activate app={id} state=ok"),
                 Err(error) => {
+                    if error.contains("no window for app") {
+                        // The app is still in `launched` but its window/engine
+                        // is gone (the browser engine exited): relaunch instead
+                        // of leaving the dock tile dead.
+                        self.spawn_if_enabled(id);
+                    }
                     format!("KUTTU_SHELL_CONTROL: activate app={id} state=skipped error={error}")
                 }
             };
