@@ -171,6 +171,10 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     }
     for engine in candidates {
         let mut command = std::process::Command::new(&engine);
+        // The GTK3 Wayland backend spins on gdk_seat_get_keyboard without a
+        // simple input-method module; the simple IM avoids the startup stall
+        // that kept NetSurf from mapping its window (2026-12-07).
+        command.env("GTK_IM_MODULE", "gtk-im-context-simple");
         if engine == "cog" {
             // WPE's launcher may offer several backends; pick Wayland.
             command.arg("--platform=fdo");

@@ -131,6 +131,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use smithay::delegate_compositor;
+use smithay::delegate_data_device;
 use smithay::delegate_fractional_scale;
 #[cfg(target_os = "linux")]
 use smithay::delegate_xwayland_shell;
@@ -147,6 +148,10 @@ use smithay::backend::renderer::utils::{
 use smithay::input::pointer::{ButtonEvent, MotionEvent};
 use smithay::input::pointer::CursorImageStatus;
 use smithay::input::{Seat, SeatHandler, SeatState};
+use smithay::wayland::selection::data_device::{
+    ClientDndGrabHandler, DataDeviceHandler, DataDeviceState, ServerDndGrabHandler,
+};
+use smithay::wayland::selection::SelectionHandler;
 use smithay::output::{Mode, Output, PhysicalProperties, Scale, Subpixel};
 use smithay::reexports::wayland_server::backend::{
     ClientData, ClientId, DisconnectReason, ObjectId,
@@ -380,6 +385,10 @@ pub struct KuttuCompositor {
     pub display_handle: smithay::reexports::wayland_server::DisplayHandle,
     pub fractional_scale: FractionalScaleManagerState,
     pub seat_state: SeatState<Self>,
+    /// `wl_data_device_manager` global. GTK3 postpones adding a `wl_seat`
+    /// until this global exists, so without it a GTK app (the browser) has no
+    /// seat and never gets keyboard/pointer events.
+    pub data_device_state: DataDeviceState,
     /// Headless monitors, in layout order (index 0 is primary).
     pub outputs: Vec<Output>,
     pub layer_surfaces: Vec<LayerSurfaceEntry>,
@@ -614,6 +623,7 @@ impl KuttuCompositor {
             display_handle: dh.clone(),
             fractional_scale: FractionalScaleManagerState::new::<Self>(dh),
             seat_state: SeatState::new(),
+            data_device_state: DataDeviceState::new::<Self>(dh),
             outputs: Vec::new(),
             layer_surfaces: Vec::new(),
             toplevels: Vec::new(),
@@ -3166,6 +3176,7 @@ pub(crate) fn layer_placement(
 
 // Delegate protocol dispatching.
 delegate_compositor!(KuttuCompositor);
+delegate_data_device!(KuttuCompositor);
 delegate_shm!(KuttuCompositor);
 delegate_seat!(KuttuCompositor);
 delegate_xdg_shell!(KuttuCompositor);
@@ -3609,6 +3620,28 @@ impl WlrLayerShellHandler for KuttuCompositor {
         if layer_interactivity(&wl_surface) == KeyboardInteractivity::Exclusive {
             self.return_focus_from_layer(&wl_surface);
         }
+    }
+}
+
+impl SelectionHandler for KuttuCompositor {
+    type SelectionUserData = ();
+}
+
+impl DataDeviceHandler for KuttuCompositor {
+    fn data_device_state(&self) -> &DataDeviceState {
+        &self.data_device_state
+    }
+}
+
+impl ClientDndGrabHandler for KuttuCompositor {}
+
+impl ServerDndGrabHandler for KuttuCompositor {
+    fn send(
+        &mut self,
+        _mime_type: String,
+        _fd: std::os::unix::io::OwnedFd,
+        _seat: Seat<Self>,
+    ) {
     }
 }
 
