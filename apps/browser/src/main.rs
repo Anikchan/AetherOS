@@ -145,6 +145,42 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// The app binaries opt into Slint's winit backend on Wayland (software
 /// renderer → softbuffer → `wl_shm`, no GPU). `--render` never reaches this
 /// path: it installs the headless `kuttu-ui` platform first.
+/// The page the engine opens first.
+///
+/// A remote home (the unit ships DuckDuckGo Lite) can keep NetSurf in its
+/// loading state before it maps a window; a local page appears immediately so
+/// the browser always opens, and the user can type a URL in the address bar.
+fn browser_home() -> String {
+    let configured = std::env::var("KUTTU_BROWSER_HOME").unwrap_or_default();
+    let configured = configured.trim();
+    if !configured.is_empty()
+        && configured != "https://lite.duckduckgo.com/lite/"
+        && configured != "https://duckduckgo.com/"
+    {
+        return configured.to_string();
+    }
+    let path = std::env::temp_dir().join("kuttu-browser-welcome.html");
+    let html = r#"<!doctype html><html><head><meta charset="utf-8">
+<title>Kuttu Browser</title>
+<style>
+body{font-family:sans-serif;background:#0e1420;color:#f2f4f7;margin:0;padding:48px}
+h1{color:#2ec4b6;margin:0 0 12px}
+a{color:#f2c14e}
+code{color:#9aa4b2}
+</style></head><body>
+<h1>Kuttu Browser</h1>
+<p>The browser is ready. Type a URL in the address bar, or try
+<a href="https://lite.duckduckgo.com/lite/">DuckDuckGo Lite</a>.</p>
+<p>Local home page: <code>file:///tmp/kuttu-browser-welcome.html</code></p>
+</body></html>
+"#;
+    if std::fs::write(&path, html).is_ok() {
+        format!("file://{}", path.display())
+    } else {
+        "about:blank".to_string()
+    }
+}
+
 fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     use slint::ComponentHandle;
 
@@ -153,8 +189,7 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
     // let it own the window. The Slint chrome stays the fallback on a host
     // without an engine, and on any spawn error, so a missing package never
     // looks like a dead tile.
-    let home = std::env::var("KUTTU_BROWSER_HOME")
-        .unwrap_or_else(|_| "https://lite.duckduckgo.com/lite/".to_string());
+    let home = browser_home();
     let mut candidates: Vec<String> = Vec::new();
     if let Ok(configured) = std::env::var("KUTTU_BROWSER_ENGINE") {
         for name in configured.split([',', ' ', ':']) {
