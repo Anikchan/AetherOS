@@ -119,3 +119,21 @@ G (run `47755481551`) adds Smithay's `DataDeviceManagerState`, sets
 relaunch a running app whose window is gone. It reuses the F Buildroot cache
 (Rust-only changes). The agent's R12 settle (4 s) and R26 timeout (30 s) are
 hot-copy fixes that will be baked into the next full build.
+
+### 2026-12-07 11:35 IST — image G: 24/26, seat fixed, remote home blocked R26
+
+G deployed with 18/18 acceptance. Agent: **24/26**.
+- `gdk_seat_get_keyboard` assertions are **gone** — the data-device manager
+  fixed the GTK seat.
+- **R26** still failed because the remote DuckDuckGo home left NetSurf in its
+  loading state before it mapped a window. With `KUTTU_BROWSER_HOME=about:blank`
+  R26 passes. The network itself is up (ping 1.1.1.1 and lite.duckduckgo.com
+  both answer).
+- **R12** failed because R11's frame dump forces one full-damage frame.
+  Discarding the first `PRESENT_SUMMARY` makes R11+R12 pass
+  (`full=0 empty=2 presents=12`).
+
+H (run `47760926968`) bakes a **local `file://` welcome page** as the browser
+home (a custom `KUTTU_BROWSER_HOME` still wins) and is the final candidate.
+The improved agent (`/tmp/kuttu-agent-final`, R12 discard + 30 s R26) is
+hot-copied for the final suite.
