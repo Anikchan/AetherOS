@@ -179,3 +179,23 @@ The Dell is left booted on Kuttu-OS.
 Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
 hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
 browser window, PDF preview.
+
+### 2026-12-07 21:20 IST — owner reports: logo, Google glyphs, Windows/brightness keys
+
+- **Menubar logo**: still the old gradient “A”; now the Shih Tzu PNG at 20 px
+  (`shell/ui/kuttu-logo-48.png`), same logo-click path.
+- **Google “encrypted symbols”**: the captured frame shows the page renders
+  normally except the “offered in …” Indic language links, which are **tofu**
+  (the image had no Indic fonts). Added Noto Sans Devanagari/Bengali/Telugu/
+  Tamil/Gujarati/Kannada/Malayalam/Gurmukhi/Arabic (OFL) via a cache-safe
+  workflow step (`os-build/fonts`, outside the Buildroot cache key).
+- **Windows key**: the compositor now consumes `KEY_LEFTMETA/RIGHTMETA`; a bare
+  release or Super+Space opens the launcher/spotlight via a synthetic click on
+  the menubar logo (`KUTTU_COMPOSITOR_SPOTLIGHT`).
+- **Brightness keys**: `KEY_BRIGHTNESSDOWN/UP` (224/225) step the sysfs
+  backlight by 5% in the compositor (`KUTTU_COMPOSITOR_BRIGHTNESS`),
+  unit-tested `brightness_next`.
+
+The first attempt (N) failed at the defconfig drop guard because the guard ran
+a relative path after the Configure step’s `cd`; both guards are absolute now.
+O (run `47861649090`) builds the four fixes with the warm cache.
