@@ -59,6 +59,28 @@ the same LAN (or report the Dell's current address).
 While blocked, the hardware-GL image (Mesa LLVM + iris) is being built so the
 no-lag target is ready when the network returns.
 
+### 2026-12-07 09:05 IST — image C booted, but shipped only the compositor
+
+The image reached DRM (`BACKEND: drm`, `SOCKET_READY`, `FRAME`) and tty2 is
+usable, but `kuttu-shell` failed with status 127 and `/etc/kuttu/ui-build.txt`
+lists only `kuttu-compositor` installed. Root cause in the build log:
+
+```
+error: rustc 1.88.0 is not supported by the following packages:
+  slint@1.19.0 requires rustc 1.95
+```
+
+Adding the GTK/NetSurf host packages pulled a Buildroot host Rust 1.88 into
+`output/host/bin`, which shadowed the runner's Rust 1.100 because
+`post-build.sh` only prepended `~/.cargo/bin` when it was absent. The shell and
+all Slint apps therefore failed to compile; the Buildroot job still succeeded
+and produced a partial image.
+
+Fix on branch `gl-fix` (workflow-only, so the Buildroot cache key is
+unchanged): put `$HOME/.cargo/bin` first and pin `RUSTC`/`CARGO` for the Build
+step, so `post-build.sh` uses the runner toolchain. The corrected image is
+built from the already-warm GL cache.
+
 Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
 hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
 browser window, PDF preview.
