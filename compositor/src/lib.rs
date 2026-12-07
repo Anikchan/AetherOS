@@ -1903,10 +1903,14 @@ impl KuttuCompositor {
     fn open_start_menu(&mut self) {
         let previous = self.pointer_location;
         let time = self.started.elapsed().as_millis() as u32;
-        self.pointer_location = Point::from((18.0_f64, 14.0_f64));
+        let logo = Point::from((18.0_f64, 14.0_f64));
+        // A button without a preceding motion is delivered to the surface the
+        // pointer was already over; move onto the logo first (this sends
+        // wl_pointer.enter), click, and return the pointer.
+        self.pointer_move_to(logo, time);
         self.pointer_button_at(0x110, true, time);
         self.pointer_button_at(0x110, false, time);
-        self.pointer_location = previous;
+        self.pointer_move_to(previous, time);
         println!("KUTTU_COMPOSITOR_SPOTLIGHT: source=super");
     }
 
