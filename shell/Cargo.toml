@@ -25,6 +25,10 @@ slint-build.workspace = true
 
 [dependencies]
 slint.workspace = true
+# The menubar logo is an embedded PNG. The Slint facade has no
+# `image-decoders` feature, and `image-default-formats` alone does not enable
+# the decoder; enable it on the core crate the facade uses (2026-12-07).
+i-slint-core = { version = "1.19.0", features = ["image-decoders"] }
 kuttu-ui.workspace = true
 kuttu-config = { path = "../config" }
 # P4 launch path: the apps-side id -> executable -> argv contract.

@@ -494,6 +494,11 @@ pub struct KuttuCompositor {
     /// Alt/Shift state for the compositor-owned Alt+Tab focus cycle.
     pub alt_pressed: bool,
     pub shift_pressed: bool,
+    /// Windows/Super key state: a bare press+release (or Super+Space) opens
+    /// the shell's spotlight; a chord (Super+another key) does not.
+    pub super_pressed: bool,
+    /// True when another key was pressed while Super was held.
+    pub super_used: bool,
     /// P3-T09: client-provided cursor image, drawn as a software cursor.
     /// Starts as a named cursor (the built-in arrow), not `Hidden`: the shell is a
     /// layer-shell client that never calls `set_cursor`, so `Hidden` meant no
@@ -670,6 +675,8 @@ impl KuttuCompositor {
             pointer_location: Point::from((0.0f64, 0.0)),
             alt_pressed: false,
             shift_pressed: false,
+            super_pressed: false,
+            super_used: false,
             cursor_status: CursorImageStatus::default_named(),
             serials: SerialCounter::new(),
             #[cfg(all(target_os = "linux", feature = "drm"))]
@@ -1825,6 +1832,11 @@ impl KuttuCompositor {
     /// no shell surface focused, `wl_keyboard` never delivers the key to the
     /// shell, so the compositor has to own it (2026-12-06).
     pub(crate) fn handle_global_shortcut(&mut self, evdev: u32, pressed: bool) -> bool {
+        // A non-Super key pressed while Super is held is a chord, not the bare
+        // Windows key: do not open the app list when Super is released.
+        if self.super_pressed && pressed && !matches!(evdev, 125 | 126) {
+            self.super_used = true;
+        }
         match evdev {
             // KEY_LEFTALT / KEY_RIGHTALT
             56 | 100 => {
@@ -1836,6 +1848,40 @@ impl KuttuCompositor {
                 self.shift_pressed = pressed;
                 false
             }
+            // KEY_LEFTMETA / KEY_RIGHTMETA (the Windows key): a bare
+            // press+release opens the spotlight (the installed-app list).
+            // The key is consumed so a client never sees half a chord.
+            125 | 126 => {
+                if pressed {
+                    self.super_pressed = true;
+                    self.super_used = false;
+                } else {
+                    let open = self.super_pressed && !self.super_used;
+                    self.super_pressed = false;
+                    if open {
+                        self.open_start_menu();
+                    }
+                }
+                true
+            }
+            // Super+Space is the documented launcher shortcut; the compositor
+            // owns Super now, so consume Space and open the list here.
+            57 if self.super_pressed => {
+                if pressed {
+                    self.super_used = true;
+                    self.open_start_menu();
+                }
+                true
+            }
+            // KEY_BRIGHTNESSDOWN / KEY_BRIGHTNESSUP: global panel brightness,
+            // because a focused app does not handle them.
+            224 | 225 => {
+                if pressed {
+                    let delta = if evdev == 225 { 0.05 } else { -0.05 };
+                    self.adjust_brightness(delta);
+                }
+                true
+            }
             // KEY_TAB: consume both the press and the release while Alt is held.
             15 if self.alt_pressed => {
                 if pressed {
@@ -1846,6 +1892,65 @@ impl KuttuCompositor {
             }
             _ => false,
         }
+    }
+
+    /// Open the shell's spotlight/launcher from the Windows key.
+    ///
+    /// The compositor owns the global key but the launcher is a shell layer
+    /// surface. A synthetic click on the menubar logo follows exactly the path
+    /// a user click takes (`logo-clicked` → launcher), and the visible pointer
+    /// is left where it was.
+    fn open_start_menu(&mut self) {
+        let previous = self.pointer_location;
+        let time = self.started.elapsed().as_millis() as u32;
+        self.pointer_location = Point::from((18.0_f64, 14.0_f64));
+        self.pointer_button_at(0x110, true, time);
+        self.pointer_button_at(0x110, false, time);
+        self.pointer_location = previous;
+        println!("KUTTU_COMPOSITOR_SPOTLIGHT: source=super");
+    }
+
+    /// Step the panel backlight by `delta` (a fraction) and log the result.
+    ///
+    /// `/sys/class/backlight/*/brightness` is the same path the shell's control
+    /// centre slider uses; the compositor runs as root, so the key works even
+    /// when an app holds the keyboard.
+    fn adjust_brightness(&mut self, delta: f32) {
+        let root = std::env::var_os("KUTTU_COMPOSITOR_BACKLIGHT_ROOT")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("/sys/class/backlight"));
+        let Ok(entries) = std::fs::read_dir(&root) else {
+            println!("KUTTU_COMPOSITOR_BRIGHTNESS: result=no-backlight");
+            return;
+        };
+        let mut dirs: Vec<std::path::PathBuf> =
+            entries.flatten().map(|entry| entry.path()).collect();
+        dirs.sort();
+        for dir in dirs {
+            let max = read_number(&dir.join("max_brightness"));
+            let current = read_number(&dir.join("brightness"));
+            let (Some(max), Some(current)) = (max, current) else {
+                continue;
+            };
+            if max == 0 {
+                continue;
+            }
+            let next = brightness_next(current, max, delta);
+            let path = dir.join("brightness");
+            match std::fs::write(&path, format!("{next}\n")) {
+                Ok(()) => println!(
+                    "KUTTU_COMPOSITOR_BRIGHTNESS: device={} raw={next}/{max}",
+                    dir.file_name()
+                        .map(|name| name.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                ),
+                Err(error) => {
+                    println!("KUTTU_COMPOSITOR_BRIGHTNESS: result=error error={error}")
+                }
+            }
+            return;
+        }
+        println!("KUTTU_COMPOSITOR_BRIGHTNESS: result=no-backlight");
     }
 
     /// Focus the next (or previous) mapped toplevel and log the switch.
@@ -3088,6 +3193,23 @@ fn restack(stack: &mut Vec<usize>, index: usize) -> bool {
     stack.remove(position);
     stack.push(index);
     true
+}
+
+/// Read a decimal sysfs value (`brightness`, `max_brightness`).
+fn read_number(path: &std::path::Path) -> Option<u32> {
+    std::fs::read_to_string(path).ok()?.trim().parse().ok()
+}
+
+/// Next raw brightness for one key step; `delta` is a fraction of `max`.
+///
+/// Keeps one step of light on the panel (level 0 is black and cannot be raised
+/// by the key on some drivers) and never exceeds the device maximum.
+fn brightness_next(current: u32, max: u32, delta: f32) -> u32 {
+    if max == 0 {
+        return 0;
+    }
+    let step = (max as f32 * delta).round() as i32;
+    (current as i32 + step).clamp(1, max as i32) as u32
 }
 
 /// Whether a surface currently has a buffer attached (i.e. is visible).
@@ -4405,7 +4527,7 @@ mod layer_damage_tests {
 
 #[cfg(test)]
 mod stack_tests {
-    use super::restack;
+    use super::{brightness_next, restack};
 
     #[test]
     fn restack_moves_a_window_to_the_top_once() {
@@ -4422,5 +4544,15 @@ mod stack_tests {
         // An unknown index never changes the order.
         assert!(!restack(&mut stack, 9));
         assert_eq!(stack, vec![2, 1, 0]);
+    }
+
+    #[test]
+    fn brightness_steps_and_clamps() {
+        assert_eq!(brightness_next(800, 1000, 0.05), 850);
+        assert_eq!(brightness_next(800, 1000, -0.05), 750);
+        // One step of light is the floor; the maximum is the cap.
+        assert_eq!(brightness_next(20, 1000, -0.05), 1);
+        assert_eq!(brightness_next(999, 1000, 0.05), 1000);
+        assert_eq!(brightness_next(0, 0, 0.05), 0);
     }
 }

@@ -60,6 +60,9 @@ slint = { version = "1.19.0", default-features = false, features = [
     "renderer-software",
     "software-renderer-systemfonts",
     "std",
+    # The menubar logo is an embedded PNG (@image-url); without this the
+    # generated code has no image loader (2026-12-07).
+    "image-default-formats",
 ] }
 slint-build = "1.19.0"
 kuttu-ui = { path = "ui" }

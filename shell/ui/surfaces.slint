@@ -260,7 +260,7 @@ export component Menubar inherits Rectangle {
             width: 20px;
             height: 20px;
             border-radius: 6px;
-            background: @linear-gradient(135deg, Tokens.accent 0%, #8B6CFF 100%);
+            background: transparent;
             border-width: root.focus-visible && root.focus-index == 0 ? Tokens.focus-ring : 0px;
             border-color: Tokens.focus-ring-color;
             accessible-role: button;
@@ -268,13 +268,11 @@ export component Menubar inherits Rectangle {
             logo-ta := TouchArea {
                 clicked => { root.logo-clicked(); }
             }
-            Text {
-                text: "A";
-                color: #FFFFFF;
-                font-size: 12px;
-                font-weight: 800;
-                horizontal-alignment: center;
-                vertical-alignment: center;
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: @image-url("kuttu-logo-48.png");
+                image-fit: contain;
             }
         }
 
