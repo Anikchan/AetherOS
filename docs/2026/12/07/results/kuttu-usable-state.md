@@ -97,3 +97,25 @@ Image E sizes: rootfs 143 MB compressed, disk 207 MB.
 Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
 hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
 browser window, PDF preview.
+
+### 2026-12-07 10:45 IST — image F: 24/26 agent, browser root cause
+
+F deployed with 18/18 acceptance checks. Agent result: **24/26**.
+R01–R11 and R13–R25 pass, including R16/R17 on hardware GL (`<40 ms`) and the
+new R24/R25 raise checks. Two failures:
+
+- **R12** `full=1` in the 6 s idle sample; a rerun passes (`full=0 empty=2
+  presents=14`). The full frame is a late shell repaint after R11's dock hover,
+  not a product idle regression (R20's 300 s idle is clean).
+- **R26** no browser window on the first launch. Root cause: GTK3 postpones
+  adding a `wl_seat` until `wl_data_device_manager` is advertised, and the
+  compositor never created that global. NetSurf therefore had no seat,
+  spun on `gdk_seat_get_keyboard`, and did not map in time. With
+  `GTK_IM_MODULE=gtk-im-context-simple` and a fresh shell, the window maps and
+  R26 passes (`engine=netsurf-gtk3`).
+
+G (run `47755481551`) adds Smithay's `DataDeviceManagerState`, sets
+`GTK_IM_MODULE=gtk-im-context-simple` for the engine, and makes a dock click
+relaunch a running app whose window is gone. It reuses the F Buildroot cache
+(Rust-only changes). The agent's R12 settle (4 s) and R26 timeout (30 s) are
+hot-copy fixes that will be baked into the next full build.
