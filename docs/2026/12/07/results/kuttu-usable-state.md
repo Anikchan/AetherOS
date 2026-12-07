@@ -81,6 +81,19 @@ unchanged): put `$HOME/.cargo/bin` first and pin `RUSTC`/`CARGO` for the Build
 step, so `post-build.sh` uses the runner toolchain. The corrected image is
 built from the already-warm GL cache.
 
+### 2026-12-07 10:00 IST — image E still used Rust 1.88
+
+The first corrected build (E, run `47746532040`) still shipped no binaries:
+Buildroot resets `PATH` with `output/host/bin` first, and the buildroot
+runner's default Rust is 1.88. The PATH pin alone cannot beat that.
+`/etc/kuttu/ui-build.txt` said `rustc 1.88.0`, `installed: none`.
+
+F (gl-fix `d4db6ab`, run `47749831676`) adds
+`dtolnay/rust-toolchain@stable` and, after the cache restore, symlinks
+`output/host/bin/{rustc,cargo,rustdoc}` to the installed stable toolchain.
+The Buildroot cache key is unchanged, so F reuses the warm GL tree.
+Image E sizes: rootfs 143 MB compressed, disk 207 MB.
+
 Acceptance target: R01–R26 PASS (R16/R17 may stay red on softpipe until the
 hardware-GL image), terminal/typing, dock raise, Alt+Tab raise, shutdown rows,
 browser window, PDF preview.
