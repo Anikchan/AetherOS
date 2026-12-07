@@ -50,9 +50,10 @@ jobs:
         # session manager. This compares the defconfig's intent with the
         # generated .config and fails on anything that vanished.
         run: |
+          cd "$GITHUB_WORKSPACE"
           bash os-build/scripts/check-defconfig-drop.sh \
-            os-build/buildroot/buildroot/.config \
-            os-build/buildroot/kuttuos_defconfig
+            "$GITHUB_WORKSPACE/os-build/buildroot/buildroot/.config" \
+            "$GITHUB_WORKSPACE/os-build/buildroot/kuttuos_defconfig"
       - name: UI wiring guard against the generated config
         run: |
           bash os-build/scripts/check-ui-image.sh --config os-build/buildroot/buildroot/.config
@@ -144,9 +145,10 @@ jobs:
           # (not <tree>/output/.config); the script also falls back to the
           # other layout so a future change cannot make the guard pass by
           # absence.
+          cd "$GITHUB_WORKSPACE"
           bash os-build/scripts/check-defconfig-drop.sh \
-            os-build/buildroot/buildroot/.config \
-            os-build/buildroot/kuttuos_defconfig
+            "$GITHUB_WORKSPACE/os-build/buildroot/buildroot/.config" \
+            "$GITHUB_WORKSPACE/os-build/buildroot/kuttuos_defconfig"
       - uses: dtolnay/rust-toolchain@stable
         # Slint 1.19 requires rustc >= 1.95. The buildroot runner's default Rust
         # can be older, and Buildroot's own host Rust is older still; install a
