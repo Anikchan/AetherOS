@@ -137,3 +137,12 @@ H (run `47760926968`) bakes a **local `file://` welcome page** as the browser
 home (a custom `KUTTU_BROWSER_HOME` still wins) and is the final candidate.
 The improved agent (`/tmp/kuttu-agent-final`, R12 discard + 30 s R26) is
 hot-copied for the final suite.
+
+### 2026-12-07 13:45 IST — image I: 25/26; GDK_BACKEND is the last gap
+
+I deployed with 18/18 acceptance. Agent: **25/26**; R01–R25 all pass.
+R26 still failed: the shell-spawned NetSurf had `LC_ALL=C` (baked) but no
+`GDK_BACKEND`, so GTK spent its startup probing an absent X11 display and did
+not map within 30 s. With `GDK_BACKEND=wayland` (and the same locale/IM env)
+NetSurf maps in ~6 s, verified on the device. J (run `47774543799`) bakes
+`GDK_BACKEND=wayland` for the engine. Rust-only, so it reuses the I cache.
