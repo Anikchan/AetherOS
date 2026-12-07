@@ -1635,6 +1635,61 @@ check_r26() {
     fi
 }
 
+check_r27() {
+    _n="the Windows key opens the spotlight"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R27 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R27 "$_n" || return
+    # Close anything open so the open marker is fresh.
+    send_cmd key 1 >/dev/null 2>&1 || true
+    nap
+    _r27_from=$(log_count)
+    send_cmd key 125 || { fail R27 "$_n" "send failed"; return; }
+    _r27_comp=$(wait_text 'KUTTU_COMPOSITOR_SPOTLIGHT: source=super' "$_r27_from" 5 | tail -1 || true)
+    _r27_shell=$(wait_text 'KUTTU_SHELL_START_MENU: action=open' "$_r27_from" 5 | tail -1 || true)
+    if [ -n "$_r27_comp" ] && [ -n "$_r27_shell" ]; then
+        pass R27 "$_n" "spotlight=open key=super"
+    else
+        fail R27 "$_n" "compositor=${_r27_comp:-none} shell=${_r27_shell:-none}"
+    fi
+    send_cmd key 1 >/dev/null 2>&1 || true
+    nap
+}
+
+check_r28() {
+    _n="brightness keys step the panel"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R28 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R28 "$_n" || return
+    _r28_bl=$(ls /sys/class/backlight/*/brightness 2>/dev/null | head -1)
+    if [ -z "$_r28_bl" ]; then
+        skip R28 "$_n" "reason=no-backlight"
+        return
+    fi
+    _r28_dir=${_r28_bl%/*}
+    _r28_max=$(cat "$_r28_dir/max_brightness" 2>/dev/null || echo 0)
+    # Make headroom when the panel is already at maximum.
+    if [ "${_r28_max:-0}" -gt 0 ] && [ "$(cat "$_r28_bl")" -ge "$_r28_max" ]; then
+        send_cmd key 224 >/dev/null 2>&1 || true
+        sleep 1
+    fi
+    _r28_before=$(cat "$_r28_bl" 2>/dev/null || echo "")
+    _r28_from=$(log_count)
+    send_cmd key 225 || { fail R28 "$_n" "send failed"; return; }
+    _r28_mark=$(wait_text 'KUTTU_COMPOSITOR_BRIGHTNESS: device=' "$_r28_from" 3 | tail -1 || true)
+    _r28_after=$(cat "$_r28_bl" 2>/dev/null || echo "")
+    send_cmd key 224 >/dev/null 2>&1 || true
+    if [ -n "$_r28_mark" ] && [ -n "$_r28_before" ] && [ "$_r28_after" != "$_r28_before" ]; then
+        pass R28 "$_n" "raw=$_r28_before->$_r28_after max=$_r28_max"
+    else
+        fail R28 "$_n" "marker=${_r28_mark:-none} raw=$_r28_before->$_r28_after"
+    fi
+}
+
 # --- registry -------------------------------------------------------------
 check_name() {
     case "$1" in
@@ -1664,6 +1719,8 @@ check_name() {
         R24) printf '%s' "alt-tab switches the focused window" ;;
         R25) printf '%s' "a dock tile raises the running app's window" ;;
         R26) printf '%s' "browser opens a real engine window" ;;
+        R27) printf '%s' "the Windows key opens the spotlight" ;;
+        R28) printf '%s' "brightness keys step the panel" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1696,10 +1753,12 @@ run_check() {
         R24) check_r24 ;;
         R25) check_r25 ;;
         R26) check_r26 ;;
+        R27) check_r27 ;;
+        R28) check_r28 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'

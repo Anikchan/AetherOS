@@ -55,6 +55,8 @@ output); record the image hash and the boot id with the results.
 | R26 | The browser opens a real engine window instead of the chrome-only demo | `apps/browser/src/main.rs` engine seam (NetSurf/Cog spawn, chrome fallback); `kuttu-agent` R26 checks the mapped window and `/proc/*/comm` | `kuttu-agent --only R26` → `PASS  R26` with `engine=netsurf-gtk3` (or cog); a `KUTTU_COMPOSITOR_WM_WINDOW` maps after the browser tile is clicked; `/proc/*/comm` has the engine process | GUARD + DEVICE |
 
 
+| R27 | The Windows/Super key opens the spotlight (installed-app list) | `compositor/src/lib.rs` (`handle_global_shortcut`, `KUTTU_COMPOSITOR_SPOTLIGHT`); `kuttu-agent` R27 | `kuttu-agent --only R27` → `PASS  R27` with `spotlight=open key=super`; the shell logs `KUTTU_SHELL_START_MENU: action=open` | GUARD + DEVICE |
+| R28 | The brightness keys change the panel brightness | `compositor/src/lib.rs` `brightness_next` unit test; `kuttu-agent` R28 | `kuttu-agent --only R28` → `PASS  R28` with `raw=<a>-><b>`; `KUTTU_COMPOSITOR_BRIGHTNESS: device=…` names the device | GUARD + DEVICE |
 R04, R07 and R10 have no committed guard for the behaviour itself. R10's dispatch
 (`run_power`, `KUTTU_SHELL_POWER`) and R11's dock colours landed in `38e66cf`
 without a test that runs them; the shell session's control-centre test holds the
