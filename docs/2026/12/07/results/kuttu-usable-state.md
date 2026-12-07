@@ -138,7 +138,7 @@ home (a custom `KUTTU_BROWSER_HOME` still wins) and is the final candidate.
 The improved agent (`/tmp/kuttu-agent-final`, R12 discard + 30 s R26) is
 hot-copied for the final suite.
 
-### 2026-12-07 13:45 IST — image I: 25/26; GDK_BACKEND is the last gap
+### 2026-12-07 13:15 IST — image I: 25/26; GDK_BACKEND is the last gap
 
 I deployed with 18/18 acceptance. Agent: **25/26**; R01–R25 all pass.
 R26 still failed: the shell-spawned NetSurf had `LC_ALL=C` (baked) but no
@@ -146,3 +146,14 @@ R26 still failed: the shell-spawned NetSurf had `LC_ALL=C` (baked) but no
 not map within 30 s. With `GDK_BACKEND=wayland` (and the same locale/IM env)
 NetSurf maps in ~6 s, verified on the device. J (run `47774543799`) bakes
 `GDK_BACKEND=wayland` for the engine. Rust-only, so it reuses the I cache.
+
+### 2026-12-07 14:00 IST — image J: 25/26; shell-spawned engine stdio
+
+J deployed with 18/18; agent **25/26**. R26 failed again in the full suite,
+although the same browser app launched from SSH maps in ~8 s. The NetSurf
+process is alive, has `GDK_BACKEND=wayland`, `LC_ALL=C`, the IM module and the
+Wayland fds, but never creates a toplevel. The remaining difference is stdio:
+the shell-spawned engine's stdout/stderr is the shell's **journal socket**,
+while every working manual run wrote to a file or a pipe. A GTK warning before
+the first toplevel can block on a busy journal. K (run `47780982015`) detaches
+the engine's stdin/stdout/stderr (`/dev/null`). Rust-only, cache-warm.
