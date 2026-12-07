@@ -210,6 +210,11 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
         // simple input-method module; the simple IM avoids the startup stall
         // that kept NetSurf from mapping its window (2026-12-07).
         command.env("GTK_IM_MODULE", "gtk-im-context-simple");
+        // NetSurf's GTK frontend stalls on a missing locale before it maps its
+        // window ("Locale not supported by C library"); the image has no locale
+        // archive, so run it in the C locale (2026-12-07).
+        command.env("LC_ALL", "C");
+        command.env("LANG", "C");
         if engine == "cog" {
             // WPE's launcher may offer several backends; pick Wayland.
             command.arg("--platform=fdo");
