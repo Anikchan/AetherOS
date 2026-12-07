@@ -210,6 +210,9 @@ fn open_window() -> Result<(), Box<dyn std::error::Error>> {
         // simple input-method module; the simple IM avoids the startup stall
         // that kept NetSurf from mapping its window (2026-12-07).
         command.env("GTK_IM_MODULE", "gtk-im-context-simple");
+        // Force the Wayland GDK backend: without it GTK can spend its startup
+        // probing an absent X11 display before mapping (2026-12-07).
+        command.env("GDK_BACKEND", "wayland");
         // NetSurf's GTK frontend stalls on a missing locale before it maps its
         // window ("Locale not supported by C library"); the image has no locale
         // archive, so run it in the C locale (2026-12-07).
