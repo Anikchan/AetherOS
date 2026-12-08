@@ -77,7 +77,14 @@ bundle() { # latest bundle under the fake root
     ls -1t "$R/var/log"/kuttu-support-*.tar.gz 2>/dev/null | head -1
 }
 members() { tar -tzf "$1" 2>/dev/null | sed 's#^[^/]*/##' | grep -v '^$' | sort; }
-member() { tar -xzOf "$1" --include="*/$2" 2>/dev/null; }
+member() { # <bundle> <member basename> — extract to a temp dir: GNU and BSD tar
+    # disagree about `--include` after the archive operand, so unpack instead.
+    local d="$T/member.$$"
+    rm -rf "$d"; mkdir -p "$d"
+    tar -xzf "$1" -C "$d" 2>/dev/null
+    cat "$d"/*/"$2" 2>/dev/null
+    rm -rf "$d"
+}
 
 # --- 1: syntax and the one-implementation symlink ---------------------------
 if sh -n "$CANON" 2>/dev/null; then ok "sh -n kuttu-support"; else bad "sh -n kuttu-support"; fi
@@ -119,7 +126,7 @@ var-log-kuttu-boot.log
 var-log-kuttu-compositor.log
 var-log-kuttu-test.log'
 got=$(members "$B")
-missing=$(comm -23 <(printf '%s\n' "$want") <(printf '%s\n' "$got"))
+missing=$(comm -23 <(printf '%s\n' "$want" | sort) <(printf '%s\n' "$got" | sort))
 expect_eq "bundle has the expected member list" "${missing:-complete}" complete
 
 expect_eq "proc cmdline captured" "$(member "$B" proc-cmdline.txt)" "$(cat "$R/proc/cmdline")"
