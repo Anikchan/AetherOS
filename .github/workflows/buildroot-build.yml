@@ -169,18 +169,32 @@ jobs:
         # runner's rustup first AND point host/bin at it, because Buildroot
         # resets PATH with host/bin first. Neither change touches the Buildroot
         # cache key.
+        #
+        # 2026-12-08: a mid-build rustup channel sync raced the cargo build
+        # ("component download failed for rust-src", then an auto-install of an
+        # unrelated 1.83.0 toolchain) and the image shipped no shell. Pin the
+        # toolchain and use the concrete binaries, never the rustup proxies,
+        # during the build.
         run: |
+          rustup set auto-self-update disable
+          rustup toolchain install stable --profile minimal --no-self-update 2>/dev/null || true
+          rustup default stable
+          RUSTC_REAL="$(rustup which rustc)"
+          CARGO_REAL="$(rustup which cargo)"
+          RUSTDOC_REAL="$(rustup which rustdoc)"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           {
-            echo "RUSTC=$HOME/.cargo/bin/rustc"
-            echo "CARGO=$HOME/.cargo/bin/cargo"
+            echo "RUSTUP_TOOLCHAIN=stable"
+            echo "RUSTUP_AUTO_INSTALL=0"
+            echo "RUSTC=$RUSTC_REAL"
+            echo "CARGO=$CARGO_REAL"
+            echo "RUSTDOC=$RUSTDOC_REAL"
           } >> "$GITHUB_ENV"
           for tool in rustc cargo rustdoc; do
-            if [ -x "$HOME/.cargo/bin/$tool" ]; then
-              ln -sf "$HOME/.cargo/bin/$tool" "os-build/buildroot/buildroot/output/host/bin/$tool"
-            fi
+            ln -sf "$(rustup which "$tool")" "os-build/buildroot/buildroot/output/host/bin/$tool"
           done
-          "$HOME/.cargo/bin/rustc" --version
+          "$RUSTC_REAL" --version
+          "$CARGO_REAL" --version
       - name: Build
         id: build
         # 2026-12-07: raised from 300 to 340 min for Mesa LLVM + iris on the
