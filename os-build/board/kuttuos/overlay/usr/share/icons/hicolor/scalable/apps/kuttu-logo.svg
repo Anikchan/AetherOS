@@ -5,12 +5,13 @@
       <stop offset="1" stop-color="#0E1420"/>
     </linearGradient>
     <linearGradient id="ear" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#B98455"/>
-      <stop offset="1" stop-color="#8A5A32"/>
+      <stop offset="0" stop-color="#C08A5A"/>
+      <stop offset="0.55" stop-color="#A9713F"/>
+      <stop offset="1" stop-color="#7E4F2B"/>
     </linearGradient>
     <linearGradient id="innerEar" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#D3A77C"/>
-      <stop offset="1" stop-color="#B07A4A"/>
+      <stop offset="0" stop-color="#DDB08A"/>
+      <stop offset="1" stop-color="#B9855A"/>
     </linearGradient>
     <radialGradient id="head" cx="0.44" cy="0.30" r="0.78">
       <stop offset="0" stop-color="#FFFFFF"/>
@@ -34,52 +35,57 @@
   <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bg)"/>
   <circle cx="256" cy="260" r="190" fill="url(#halo)"/>
 
-  <!-- long, floppy Shih Tzu ears (brown) -->
-  <path d="M168 196 C120 206 96 272 104 344 C110 402 142 432 176 414 C196 402 196 372 188 344 C180 314 178 250 190 210 Z"
-        fill="url(#ear)" filter="url(#soft)"/>
-  <path d="M344 196 C392 206 416 272 408 344 C402 402 370 432 336 414 C316 402 316 372 324 344 C332 314 334 250 322 210 Z"
-        fill="url(#ear)" filter="url(#soft)"/>
-  <!-- inner ear -->
-  <path d="M166 236 C138 256 128 312 136 356 C142 386 158 398 174 386 C184 376 180 352 174 330 C168 304 164 268 172 238 Z"
-        fill="url(#innerEar)" opacity="0.75"/>
-  <path d="M346 236 C374 256 384 312 376 356 C370 386 354 398 338 386 C328 376 332 352 338 330 C344 304 348 268 340 238 Z"
-        fill="url(#innerEar)" opacity="0.75"/>
+  <!-- The dog is drawn slightly larger than the 512 grid so the ears still
+       read at the 20 px menu-bar size. -->
+  <g transform="translate(256 262) scale(1.09) translate(-256 -262)">
 
   <!-- white head -->
-  <path d="M256 150 C326 150 380 196 380 272 C380 344 330 406 256 406 C182 406 132 344 132 272 C132 196 186 150 256 150 Z"
+  <path d="M256 150 C330 150 384 200 384 280 C384 360 330 414 256 414 C182 414 128 360 128 280 C128 200 182 150 256 150 Z"
         fill="url(#head)" filter="url(#soft)"/>
 
-  <!-- topknot tuft (white, slightly off-white) -->
-  <path d="M236 156 C228 122 240 104 260 102 C276 116 278 138 268 158 Z" fill="#FFFFFF"/>
-  <path d="M250 150 C246 128 252 116 262 112 C270 124 270 140 264 152 Z" fill="#F1E9DC" opacity="0.8"/>
+  <!-- long, floppy Shih Tzu ears: drawn over the head edges and reaching the
+       collar so they stay visible at 20-24 px (owner report 2026-12-08). -->
+  <path d="M182 160 C110 154 54 214 58 312 C61 388 80 440 110 458 C140 474 162 448 156 416 C150 382 136 354 142 314 C150 262 180 204 190 170 Z"
+        fill="url(#ear)"/>
+  <path d="M164 216 C120 232 96 300 100 364 C102 410 120 436 142 440 C154 442 154 418 150 398 C144 356 136 302 148 238 Z"
+        fill="url(#innerEar)" opacity="0.8"/>
+  <path d="M330 160 C402 154 458 214 454 312 C451 388 432 440 402 458 C372 474 350 448 356 416 C362 382 376 354 370 314 C362 262 332 204 322 170 Z"
+        fill="url(#ear)"/>
+  <path d="M348 216 C392 232 416 300 412 364 C410 410 392 436 370 440 C358 442 358 418 362 398 C368 356 376 302 364 238 Z"
+        fill="url(#innerEar)" opacity="0.8"/>
 
-  <!-- cheek fur tufts -->
-  <path d="M142 292 C132 306 134 326 146 334 C154 322 154 304 150 292 Z" fill="#F3EADB"/>
-  <path d="M370 292 C380 306 378 326 366 334 C358 322 358 304 362 292 Z" fill="#F3EADB"/>
+  <!-- white topknot tuft -->
+  <path d="M240 160 C236 136 246 122 262 120 C276 130 278 148 270 162 Z" fill="#FFFFFF"/>
+  <path d="M250 156 C248 140 253 130 262 128 C269 136 269 148 264 158 Z" fill="#F1E9DC" opacity="0.8"/>
+
+  <!-- brows -->
+  <path d="M190 248 Q208 236 226 246" fill="none" stroke="#C79A6B" stroke-width="8" stroke-linecap="round" opacity="0.6"/>
+  <path d="M286 246 Q304 236 322 248" fill="none" stroke="#C79A6B" stroke-width="8" stroke-linecap="round" opacity="0.6"/>
 
   <!-- wide-set black eyes -->
-  <ellipse cx="190" cy="272" rx="25" ry="27" fill="#14181F"/>
-  <ellipse cx="322" cy="272" rx="25" ry="27" fill="#14181F"/>
-  <circle cx="199" cy="264" r="7.5" fill="#FFFFFF"/>
-  <circle cx="331" cy="264" r="7.5" fill="#FFFFFF"/>
-  <circle cx="183" cy="281" r="3.2" fill="#FFFFFF" opacity="0.7"/>
-  <circle cx="315" cy="281" r="3.2" fill="#FFFFFF" opacity="0.7"/>
+  <ellipse cx="206" cy="282" rx="22" ry="26" fill="#14181F"/>
+  <ellipse cx="306" cy="282" rx="22" ry="26" fill="#14181F"/>
+  <circle cx="214" cy="274" r="7" fill="#FFFFFF"/>
+  <circle cx="314" cy="274" r="7" fill="#FFFFFF"/>
+  <circle cx="199" cy="291" r="3" fill="#FFFFFF" opacity="0.7"/>
+  <circle cx="299" cy="291" r="3" fill="#FFFFFF" opacity="0.7"/>
 
   <!-- short white muzzle -->
-  <ellipse cx="256" cy="348" rx="80" ry="56" fill="url(#muzzle)"/>
+  <ellipse cx="256" cy="350" rx="76" ry="54" fill="url(#muzzle)"/>
 
   <!-- black button nose -->
-  <path d="M230 326 Q256 304 282 326 Q286 348 256 360 Q226 348 230 326 Z" fill="#14181F"/>
-  <ellipse cx="246" cy="328" rx="8" ry="5" fill="#FFFFFF" opacity="0.30"/>
+  <path d="M232 328 Q256 308 280 328 Q284 350 256 360 Q228 350 232 328 Z" fill="#14181F"/>
+  <ellipse cx="246" cy="329" rx="7" ry="4" fill="#FFFFFF" opacity="0.30"/>
 
-  <!-- cute mouth + tiny tongue -->
-  <path d="M256 360 L256 378" fill="none" stroke="#14181F" stroke-width="7" stroke-linecap="round"/>
-  <path d="M256 378 Q236 396 220 382" fill="none" stroke="#14181F" stroke-width="7" stroke-linecap="round"/>
-  <path d="M256 378 Q276 396 292 382" fill="none" stroke="#14181F" stroke-width="7" stroke-linecap="round"/>
-  <path d="M246 388 Q256 404 266 388 Q256 382 246 388 Z" fill="#F08A9B"/>
+  <!-- mouth + tiny tongue -->
+  <path d="M256 360 L256 378" fill="none" stroke="#14181F" stroke-width="6" stroke-linecap="round"/>
+  <path d="M256 378 Q238 394 223 382" fill="none" stroke="#14181F" stroke-width="6" stroke-linecap="round"/>
+  <path d="M256 378 Q274 394 289 382" fill="none" stroke="#14181F" stroke-width="6" stroke-linecap="round"/>
+  <path d="M247 388 Q256 402 265 388 Q256 383 247 388 Z" fill="#F08A9B"/>
 
   <!-- teal collar with gold K tag -->
-  <path d="M156 396 C198 430 314 430 356 396 L366 422 C314 460 198 460 146 422 Z" fill="#2EC4B6"/>
-  <circle cx="256" cy="442" r="24" fill="#F2C14E"/>
-  <path d="M247 431 L247 455 M247 444 L261 431 M247 444 L261 455" fill="none" stroke="#5A4308" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M150 398 C196 434 316 434 362 398 L372 424 C318 464 194 464 140 424 Z" fill="#2EC4B6"/>
+  <circle cx="256" cy="442" r="23" fill="#F2C14E"/>
+  <path d="M248 432 L248 454 M248 443 L261 432 M248 443 L261 454" fill="none" stroke="#5A4308" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
 </svg>
