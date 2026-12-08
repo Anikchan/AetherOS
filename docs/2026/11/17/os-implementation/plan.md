@@ -858,3 +858,13 @@ Mac is on `192.168.0.0/24`, the Dell on `192.168.68.0/24`; neither
 `192.168.68.112` (Ubuntu) nor `.150` (Kuttu-OS) answers. Owner action: put
 both on the same LAN or report the Dell's address. Meanwhile the hardware-GL
 image (D: Mesa LLVM + iris) is building.
+
+Progress 2026-12-08 22:45 IST: the Shih Tzu logo was redrawn with long brown
+ears that stay visible at the 20 px menubar size; the SVG, shell PNG and image
+pixmaps are updated. Linux CI is green (`48103544561`, 8m44s) with the menubar
+ear-pixel assertion, the dock-tile-from-count fix and a portable support-bundle
+self-test (42/42). Image Q (`48103575782`, sha256 `4eba1cf5…`, 306,044,928 B)
+deployed 18/18, agent 28/28. The Dell boots Kuttu (`BootNext=0007`,
+`BootOrder=0007,0005,…`); the stale safe-mode counter is cleared. Evidence:
+`docs/2026/12/07/results/kuttu-usable-state.md` and
+`docs/2026/12/08/results/kuttu-logo-q/`.
