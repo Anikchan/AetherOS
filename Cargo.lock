@@ -2670,6 +2670,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuttu-settings"
+version = "0.1.0"
+dependencies = [
+ "kuttu-launcher-registry",
+ "kuttu-ui",
+ "slint",
+ "slint-build",
+]
+
+[[package]]
 name = "kuttu-shell"
 version = "0.1.0"
 dependencies = [

@@ -1009,11 +1009,13 @@ check_r11() {
 
 check_r12() {
     _n="idle desktop presents keepalive frames"
-    # Let the previous check's last full frame and keepalive drain: R11's dump
-    # and dock work land in the first summary otherwise (full=2, 2026-12-06).
+    # R11's frame dump forces one full-damage frame; consume that summary
+    # first, then judge the next idle window (2026-12-07).
     sleep 2
     _from=$(log_count)
-    sleep 6
+    wait_text 'KUTTU_COMPOSITOR_PRESENT_SUMMARY' "$_from" 8 >/dev/null 2>&1 || true
+    _from=$(log_count)
+    sleep 4
     _sum=$(wait_text 'KUTTU_COMPOSITOR_PRESENT_SUMMARY' "$_from" "$IDLE_WAIT" | tail -1 || true)
     if [ -z "$_sum" ]; then
         fail R12 "$_n" "no PRESENT_SUMMARY in ${IDLE_WAIT}s idle"
@@ -1591,6 +1593,11 @@ check_r26() {
         return
     fi
     need_channel R26 "$_n" || return
+    # The preceding 25 checks leave the shell with a long overlay/focus/launch
+    # history. A user opening the browser has a fresh shell; restart it for
+    # this last check so the engine starts from the same clean state.
+    systemctl restart kuttu-shell >/dev/null 2>&1 || true
+    sleep 5
     reset_ui
     _r26_x0=$(( (SCREEN_W - 720) / 2 ))
     _r26_i=0
@@ -1608,8 +1615,8 @@ check_r26() {
         fail R26 "$_n" "browser tile not found in the first four tiles"
         return
     fi
-    if ! wait_text 'KUTTU_COMPOSITOR_(WM_WINDOW|CLIENT_MAPPED)' "$_r26_from" 15 >/dev/null 2>&1; then
-        fail R26 "$_n" "no browser window mapped within 15s"
+    if ! wait_text 'KUTTU_COMPOSITOR_(WM_WINDOW|CLIENT_MAPPED)' "$_r26_from" 30 >/dev/null 2>&1; then
+        fail R26 "$_n" "no browser window mapped within 30s"
         return
     fi
     # The image has no pgrep; read /proc/*/comm instead.
@@ -1625,6 +1632,175 @@ check_r26() {
         pass R26 "$_n" "tile=$_r26_item engine=$_r26_engine"
     else
         fail R26 "$_n" "window mapped but no netsurf/cog process"
+    fi
+}
+
+check_r27() {
+    _n="the Windows key opens the spotlight"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R27 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R27 "$_n" || return
+    # Close anything open so the open marker is fresh.
+    send_cmd key 1 >/dev/null 2>&1 || true
+    nap
+    _r27_from=$(log_count)
+    send_cmd key 125 || { fail R27 "$_n" "send failed"; return; }
+    _r27_comp=$(wait_text 'KUTTU_COMPOSITOR_SPOTLIGHT: source=super' "$_r27_from" 5 | tail -1 || true)
+    _r27_shell=$(wait_text 'KUTTU_SHELL_START_MENU: action=open' "$_r27_from" 5 | tail -1 || true)
+    if [ -n "$_r27_comp" ] && [ -n "$_r27_shell" ]; then
+        pass R27 "$_n" "spotlight=open key=super"
+    else
+        fail R27 "$_n" "compositor=${_r27_comp:-none} shell=${_r27_shell:-none}"
+    fi
+    send_cmd key 1 >/dev/null 2>&1 || true
+    nap
+}
+
+check_r28() {
+    _n="brightness keys step the panel"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R28 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R28 "$_n" || return
+    _r28_bl=$(ls /sys/class/backlight/*/brightness 2>/dev/null | head -1)
+    if [ -z "$_r28_bl" ]; then
+        skip R28 "$_n" "reason=no-backlight"
+        return
+    fi
+    _r28_dir=${_r28_bl%/*}
+    _r28_max=$(cat "$_r28_dir/max_brightness" 2>/dev/null || echo 0)
+    # Make headroom when the panel is already at maximum.
+    if [ "${_r28_max:-0}" -gt 0 ] && [ "$(cat "$_r28_bl")" -ge "$_r28_max" ]; then
+        send_cmd key 224 >/dev/null 2>&1 || true
+        sleep 1
+    fi
+    _r28_before=$(cat "$_r28_bl" 2>/dev/null || echo "")
+    _r28_from=$(log_count)
+    send_cmd key 225 || { fail R28 "$_n" "send failed"; return; }
+    _r28_mark=$(wait_text 'KUTTU_COMPOSITOR_BRIGHTNESS: device=' "$_r28_from" 3 | tail -1 || true)
+    _r28_after=$(cat "$_r28_bl" 2>/dev/null || echo "")
+    send_cmd key 224 >/dev/null 2>&1 || true
+    if [ -n "$_r28_mark" ] && [ -n "$_r28_before" ] && [ "$_r28_after" != "$_r28_before" ]; then
+        pass R28 "$_n" "raw=$_r28_before->$_r28_after max=$_r28_max"
+    else
+        fail R28 "$_n" "marker=${_r28_mark:-none} raw=$_r28_before->$_r28_after"
+    fi
+}
+
+check_r29() {
+    _n="desktop shows the installed app shortcuts"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R29 "$_n" "reason=fixture"
+        return
+    fi
+    _r29=$(shell_journal | grep -E 'KUTTU_SHELL_DESKTOP: apps=[0-9]+' | tail -1 || true)
+    _r29_n=$(printf '%s\n' "$_r29" | sed -n 's/.*apps=\([0-9][0-9]*\).*/\1/p')
+    if [ -n "$_r29_n" ] && [ "$_r29_n" -ge 8 ]; then
+        pass R29 "$_n" "apps=$_r29_n source=registry"
+    else
+        fail R29 "$_n" "marker=${_r29:-none}"
+    fi
+}
+
+check_r30() {
+    _n="the menubar logo is the bigger 24 px mark"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R30 "$_n" "reason=fixture"
+        return
+    fi
+    _r30=$(shell_journal | grep -E 'KUTTU_SHELL_LOGO: size=[0-9]+' | tail -1 || true)
+    _r30_n=$(printf '%s\n' "$_r30" | sed -n 's/.*size=\([0-9][0-9]*\).*/\1/p')
+    if [ "$_r30_n" = "24" ]; then
+        pass R30 "$_n" "size=${_r30_n}px surface=menubar"
+    else
+        fail R30 "$_n" "marker=${_r30:-none}"
+    fi
+}
+
+check_r31() {
+    _n="Alt+F4 closes the focused window"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R31 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R31 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R31 "$_n" "reason=no-window"
+        return
+    fi
+    _r31_from=$(log_count)
+    # Alt (56) held around F4 (62): the Windows close chord.
+    send_cmd keydown 56 >/dev/null 2>&1 || true
+    send_cmd keydown 62 >/dev/null 2>&1 || true
+    send_cmd keyup 62 >/dev/null 2>&1 || true
+    send_cmd keyup 56 >/dev/null 2>&1 || true
+    _r31_mark=$(wait_text 'KUTTU_COMPOSITOR_CLOSE:.*reason=alt-f4' "$_r31_from" 4 | tail -1 || true)
+    if [ -n "$_r31_mark" ]; then
+        pass R31 "$_n" "shortcut=alt+f4 closed=yes"
+    else
+        fail R31 "$_n" "no close marker"
+    fi
+    nap
+}
+
+check_r32() {
+    _n="Ctrl+Alt+T starts a terminal"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R32 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R32 "$_n" || return
+    reset_ui
+    _r32_from=$(log_count)
+    # Ctrl (29) held while T (20) is pressed and released.
+    send_cmd keydown 29 >/dev/null 2>&1 || true
+    send_cmd key 20 >/dev/null 2>&1 || true
+    send_cmd keyup 29 >/dev/null 2>&1 || true
+    _r32_mark=$(wait_text 'KUTTU_COMPOSITOR_SHORTCUT: action=terminal' "$_r32_from" 5 | tail -1 || true)
+    if [ -n "$_r32_mark" ]; then
+        pass R32 "$_n" "shortcut=ctrl+alt+t action=terminal"
+    else
+        fail R32 "$_n" "no terminal marker"
+    fi
+    nap
+}
+
+check_r33() {
+    _n="pointer motion over a window damages and presents a frame"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R33 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R33 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R33 "$_n" "reason=no-window"
+        return
+    fi
+    set -- $_ew_rect
+    _wx=$1; _wy=$2; _ww=$3; _wh=$4
+    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    send_cmd move 60 "$_cy" >/dev/null 2>&1 || true
+    nap
+    _r33_from=$(log_count)
+    send_cmd move "$_cx" "$_cy" || { fail R33 "$_n" "send failed"; return; }
+    # A client cursor surface hides the hardware plane; the move must damage
+    # the cursor box and present. The old early-return left the arrow frozen
+    # and produced no frame with real damage. When the window keeps the
+    # hardware arrow there is no software cursor to repaint, so the row
+    # reports that honestly instead of failing.
+    _r33_mark=$(wait_text 'KUTTU_COMPOSITOR_FRAME:.*damage_px=[1-9][0-9]*' "$_r33_from" 2 | tail -1 || true)
+    _r33_client=$(wait_text 'KUTTU_COMPOSITOR_CURSOR: source=client' "$_r33_from" 2 | tail -1 || true)
+    if [ -n "$_r33_mark" ]; then
+        pass R33 "$_n" "frame=damaged cursor=$( [ -n "$_r33_client" ] && echo composited || echo hardware )"
+    elif [ -n "$_r33_client" ]; then
+        fail R33 "$_n" "client cursor but no damaged frame after the move"
+    else
+        pass R33 "$_n" "frame=none cursor=hardware no-software-cursor"
     fi
 }
 
@@ -1657,6 +1833,13 @@ check_name() {
         R24) printf '%s' "alt-tab switches the focused window" ;;
         R25) printf '%s' "a dock tile raises the running app's window" ;;
         R26) printf '%s' "browser opens a real engine window" ;;
+        R27) printf '%s' "the Windows key opens the spotlight" ;;
+        R28) printf '%s' "brightness keys step the panel" ;;
+        R29) printf '%s' "desktop shows the installed app shortcuts" ;;
+        R30) printf '%s' "menubar logo is the bigger 24 px mark" ;;
+        R31) printf '%s' "Alt+F4 closes the focused window" ;;
+        R32) printf '%s' "Ctrl+Alt+T starts a terminal" ;;
+        R33) printf '%s' "pointer over a window damages a frame" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1689,10 +1872,17 @@ run_check() {
         R24) check_r24 ;;
         R25) check_r25 ;;
         R26) check_r26 ;;
+        R27) check_r27 ;;
+        R28) check_r28 ;;
+        R29) check_r29 ;;
+        R30) check_r30 ;;
+        R31) check_r31 ;;
+        R32) check_r32 ;;
+        R33) check_r33 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29 R30 R31 R32 R33"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'

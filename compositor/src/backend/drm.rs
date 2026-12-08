@@ -214,8 +214,12 @@ impl HwCursor {
         Err(last_error)
     }
 
-    pub(crate) fn move_to(&mut self, device: &DrmDevice, crtc: crtc::Handle, position: (i32, i32)) {
-        if self.position == position || !self.visible {
+    /// Whether the arrow currently rides the CRTC cursor plane.
+    pub(crate) fn is_visible(&self) -> bool {
+        self.visible
+    }
+
+    pub(crate) fn move_to(&mut self, device: &DrmDevice, crtc: crtc::Handle, position: (i32, i32)) {        if self.position == position || !self.visible {
             return;
         }
         if device.move_cursor(crtc, position).is_ok() {

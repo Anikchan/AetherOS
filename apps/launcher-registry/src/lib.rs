@@ -143,6 +143,15 @@ pub const ENTRIES: &[Entry] = &[
         categories: &["System", "Monitor"],
         terminal: false,
     },
+    Entry {
+        id: "kuttu-settings",
+        name: "Settings",
+        exec: "kuttu-settings",
+        icon: "settings",
+        crate_dir: "settings",
+        categories: &["System", "Settings"],
+        terminal: false,
+    },
 ];
 
 /// The registry, in launcher order.
@@ -403,7 +412,7 @@ mod tests {
         let count = ids.len();
         ids.dedup();
         assert_eq!(ids.len(), count, "ids must be unique");
-        assert_eq!(count, 11, "every P4 default app is registered");
+        assert_eq!(count, 12, "every P4 default app is registered");
         for expected in [
             "kuttu-files",
             "kuttu-terminal",
@@ -416,12 +425,13 @@ mod tests {
             "kuttu-calendar",
             "kuttu-archive",
             "kuttu-taskmanager",
+            "kuttu-settings",
         ] {
             assert!(resolve(expected).is_some(), "{expected} is missing");
         }
         assert!(
-            resolve("kuttu-settings").is_none(),
-            "Settings is shell-owned"
+            resolve("kuttu-settings").is_some(),
+            "Settings is a real app crate (apps/settings)"
         );
     }
 

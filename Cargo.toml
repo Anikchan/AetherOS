@@ -25,6 +25,7 @@ members = [
     "apps/archive",
     "apps/browser",
     "apps/taskmanager",
+    "apps/settings",
     "apps/pkg",
     "apps/sandbox",
     "apps/runner",
