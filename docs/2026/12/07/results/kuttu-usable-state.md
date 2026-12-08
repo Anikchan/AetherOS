@@ -223,3 +223,35 @@ installed, `result: ok`, kernel 6.18.0.
 - Linux CI: the same commit is pushed to run the compositor integration,
   fuzz, boot-switch/support/safe-mode and kernel-probe jobs that the macOS
   host cannot run.
+
+### 2026-12-08 22:45 IST — logo with long ears, image Q deployed
+
+Owner report: the Shih Tzu logo had no ears at the menubar size. The mark was
+redrawn with long, floppy brown ears drawn over the head edges, a shorter
+topknot and a 1.09x face scale so the ears still read at 20 px. The SVG, the
+48 px shell asset and the image pixmaps (48/128/512 + hicolor) are all the same
+artwork.
+
+Verification:
+
+- Host guard: `check-ui-image.sh` 108 passed / 0 failed.
+- Linux CI (run `48103544561`, 8m44s, success): the real compositor handshake
+  now asserts a warm brown (ear) pixel in the left 40 px of the menubar and
+  none at the right edge; the dock-click test derives tile 0 from the dock app
+  count (`393 - 33n`) instead of a fixed x; the support-bundle self-test is
+  portable (extract, then `comm` on sorted input; a real-tool farm with
+  `journalctl` removed) and passes 42/42.
+- Image Q (run `48103575782`, sha256
+  `4eba1cf59713c02b6b56ff97204d430c0ecda98b9b49dab5dee43c2b8127fd2b`,
+  306,044,928 B): deployed with **18/18** acceptance.
+- Agent suite on Q: **28/28** (`passed=28 failed=0`), including R27
+  `spotlight=open key=super`, R28 `raw=91200->96000`, R19 174-cycle soak and
+  R20 300 s idle.
+- Visual evidence: `docs/2026/12/08/results/kuttu-logo-q/desktop.png` and
+  `menubar-logo-4x.png` (frame dump, vflipped, 4x zoom): white face with long
+  brown ears on both sides.
+- Boot state: the R14 failsafe check re-armed BootNext=Ubuntu; the machine is
+  pinned back to Kuttu (`BootNext=0007`, `BootOrder=0007,0005,...`). The stale
+  safe-mode record (`count=1`, armed by a diagnostic session restart) was
+  cleared from the ESP. `tier=minimal` is the image's configured effect tier,
+  not safe mode; glass shaders compile (`programs=3 backend=gles`).
