@@ -219,7 +219,7 @@ pub fn icon_for(icon_name: &str, app_name: &str, categories: &[String]) -> IconK
 
 /// Launcher ids the shell itself owns: they are shell surfaces, not processes,
 /// so they have no registry entry and nothing to spawn.
-pub const SHELL_OWNED_IDS: &[&str] = &["kuttu-settings"];
+pub const SHELL_OWNED_IDS: &[&str] = &[];
 
 /// The pinned dock layout on a fresh install (ids, in dock order).
 pub const PINNED_IDS: &[&str] = &[
@@ -258,21 +258,11 @@ pub fn registry_apps() -> Vec<App> {
         .collect()
 }
 
-/// Built-in default apps: every registry app, then the shell-owned surfaces
-/// (Settings). Used when no `.desktop` files exist and as the pinned dock
-/// layout on a fresh install.
+/// Built-in default apps: every registry app. Used when no `.desktop` files
+/// exist and as the pinned dock layout on a fresh install. Settings is a real
+/// registry app since 2026-12-08, so there is no shell-owned surface to append.
 pub fn default_apps() -> Vec<App> {
-    let mut apps = registry_apps();
-    apps.push(App {
-        id: "kuttu-settings".to_string(),
-        name: "Settings".to_string(),
-        icon: IconKind::Gear,
-        exec: "kuttu-settings".to_string(),
-        running: false,
-        pinned: false,
-        badge: 0,
-    });
-    apps
+    registry_apps()
 }
 
 /// Merge discovered entries with the built-in list: discovered ids win, built-in

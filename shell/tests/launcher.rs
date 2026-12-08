@@ -236,10 +236,22 @@ fn launching_from_the_shell_uses_the_registry_argv() {
         assert_eq!(controller.state().active_app, "Calculator");
         controller.close_app("kuttu-calculator");
 
-        // A shell-owned surface never leaves the process: Settings is a shell
-        // overlay, so nothing is spawned for it.
+        // Settings is a real registry app since 2026-12-08: launching it
+        // starts its process like any other app.
         controller.launch("kuttu-settings");
-        assert_eq!(spawner.calls().len(), 1, "Settings must not be spawned");
+        assert_eq!(
+            spawner.calls().len(),
+            2,
+            "Settings is a registry app and must be spawned"
+        );
+        assert_eq!(
+            spawner.calls()[1],
+            vec![
+                "kuttu-settings".to_string(),
+                "--launch".to_string(),
+                "kuttu-settings".to_string()
+            ]
+        );
 
         // The same message comes from the keyboard path and from `launch()`.
         assert_eq!(
@@ -310,15 +322,6 @@ fn the_launch_cli_hands_off_to_the_registry_argv() {
         vec!["--launch", "kuttu-files"],
         "the app receives its own --launch id"
     );
-
-    // Shell-owned ids are surfaces, not processes.
-    let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))
-        .args(["--launch", "kuttu-settings"])
-        .output()
-        .unwrap();
-    assert!(output.status.success());
-    assert!(String::from_utf8_lossy(&output.stdout)
-        .contains("KUTTU_SHELL_LAUNCH: id=kuttu-settings handled=shell"));
 
     // An unknown id is a clear failure, not a silent no-op.
     let output = std::process::Command::new(env!("CARGO_BIN_EXE_kuttu-shell"))

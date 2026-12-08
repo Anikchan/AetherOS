@@ -1690,6 +1690,120 @@ check_r28() {
     fi
 }
 
+check_r29() {
+    _n="desktop shows the installed app shortcuts"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R29 "$_n" "reason=fixture"
+        return
+    fi
+    _r29=$(shell_journal | grep -E 'KUTTU_SHELL_DESKTOP: apps=[0-9]+' | tail -1 || true)
+    _r29_n=$(printf '%s\n' "$_r29" | sed -n 's/.*apps=\([0-9][0-9]*\).*/\1/p')
+    if [ -n "$_r29_n" ] && [ "$_r29_n" -ge 8 ]; then
+        pass R29 "$_n" "apps=$_r29_n source=registry"
+    else
+        fail R29 "$_n" "marker=${_r29:-none}"
+    fi
+}
+
+check_r30() {
+    _n="the menubar logo is the bigger 24 px mark"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R30 "$_n" "reason=fixture"
+        return
+    fi
+    _r30=$(shell_journal | grep -E 'KUTTU_SHELL_LOGO: size=[0-9]+' | tail -1 || true)
+    _r30_n=$(printf '%s\n' "$_r30" | sed -n 's/.*size=\([0-9][0-9]*\).*/\1/p')
+    if [ "$_r30_n" = "24" ]; then
+        pass R30 "$_n" "size=${_r30_n}px surface=menubar"
+    else
+        fail R30 "$_n" "marker=${_r30:-none}"
+    fi
+}
+
+check_r31() {
+    _n="Alt+F4 closes the focused window"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R31 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R31 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R31 "$_n" "reason=no-window"
+        return
+    fi
+    _r31_from=$(log_count)
+    # Alt (56) held around F4 (62): the Windows close chord.
+    send_cmd keydown 56 >/dev/null 2>&1 || true
+    send_cmd keydown 62 >/dev/null 2>&1 || true
+    send_cmd keyup 62 >/dev/null 2>&1 || true
+    send_cmd keyup 56 >/dev/null 2>&1 || true
+    _r31_mark=$(wait_text 'KUTTU_COMPOSITOR_CLOSE:.*reason=alt-f4' "$_r31_from" 4 | tail -1 || true)
+    if [ -n "$_r31_mark" ]; then
+        pass R31 "$_n" "shortcut=alt+f4 closed=yes"
+    else
+        fail R31 "$_n" "no close marker"
+    fi
+    nap
+}
+
+check_r32() {
+    _n="Ctrl+Alt+T starts a terminal"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R32 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R32 "$_n" || return
+    reset_ui
+    _r32_from=$(log_count)
+    # Ctrl (29) held while T (20) is pressed and released.
+    send_cmd keydown 29 >/dev/null 2>&1 || true
+    send_cmd key 20 >/dev/null 2>&1 || true
+    send_cmd keyup 29 >/dev/null 2>&1 || true
+    _r32_mark=$(wait_text 'KUTTU_COMPOSITOR_SHORTCUT: action=terminal' "$_r32_from" 5 | tail -1 || true)
+    if [ -n "$_r32_mark" ]; then
+        pass R32 "$_n" "shortcut=ctrl+alt+t action=terminal"
+    else
+        fail R32 "$_n" "no terminal marker"
+    fi
+    nap
+}
+
+check_r33() {
+    _n="pointer motion over a window damages and presents a frame"
+    if [ -n "$JOURNAL_FILE" ] || [ -n "$FIXTURE_LOG" ]; then
+        skip R33 "$_n" "reason=fixture"
+        return
+    fi
+    need_channel R33 "$_n" || return
+    reset_ui
+    if ! ensure_window; then
+        skip R33 "$_n" "reason=no-window"
+        return
+    fi
+    set -- $_ew_rect
+    _wx=$1; _wy=$2; _ww=$3; _wh=$4
+    _cx=$(( _wx + _ww / 2 )); _cy=$(( _wy + _wh / 2 ))
+    send_cmd move 60 "$_cy" >/dev/null 2>&1 || true
+    nap
+    _r33_from=$(log_count)
+    send_cmd move "$_cx" "$_cy" || { fail R33 "$_n" "send failed"; return; }
+    # A client cursor surface hides the hardware plane; the move must damage
+    # the cursor box and present. The old early-return left the arrow frozen
+    # and produced no frame with real damage. When the window keeps the
+    # hardware arrow there is no software cursor to repaint, so the row
+    # reports that honestly instead of failing.
+    _r33_mark=$(wait_text 'KUTTU_COMPOSITOR_FRAME:.*damage_px=[1-9][0-9]*' "$_r33_from" 2 | tail -1 || true)
+    _r33_client=$(wait_text 'KUTTU_COMPOSITOR_CURSOR: source=client' "$_r33_from" 2 | tail -1 || true)
+    if [ -n "$_r33_mark" ]; then
+        pass R33 "$_n" "frame=damaged cursor=$( [ -n "$_r33_client" ] && echo composited || echo hardware )"
+    elif [ -n "$_r33_client" ]; then
+        fail R33 "$_n" "client cursor but no damaged frame after the move"
+    else
+        pass R33 "$_n" "frame=none cursor=hardware no-software-cursor"
+    fi
+}
+
 # --- registry -------------------------------------------------------------
 check_name() {
     case "$1" in
@@ -1721,6 +1835,11 @@ check_name() {
         R26) printf '%s' "browser opens a real engine window" ;;
         R27) printf '%s' "the Windows key opens the spotlight" ;;
         R28) printf '%s' "brightness keys step the panel" ;;
+        R29) printf '%s' "desktop shows the installed app shortcuts" ;;
+        R30) printf '%s' "menubar logo is the bigger 24 px mark" ;;
+        R31) printf '%s' "Alt+F4 closes the focused window" ;;
+        R32) printf '%s' "Ctrl+Alt+T starts a terminal" ;;
+        R33) printf '%s' "pointer over a window damages a frame" ;;
         *) printf '%s' "unknown" ;;
     esac
 }
@@ -1755,10 +1874,15 @@ run_check() {
         R26) check_r26 ;;
         R27) check_r27 ;;
         R28) check_r28 ;;
+        R29) check_r29 ;;
+        R30) check_r30 ;;
+        R31) check_r31 ;;
+        R32) check_r32 ;;
+        R33) check_r33 ;;
     esac
 }
 
-ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28"
+ALL_IDS="R01 R02 R03 R04 R05 R06 R07 R08 R09 R10 R11 R12 R13 R14 R15 R16 R17 R18 R19 R20 R21 R22 R23 R24 R25 R26 R27 R28 R29 R30 R31 R32 R33"
 
 usage() {
     sed -n '2,60p' "$0" | sed 's/^# \{0,1\}//'

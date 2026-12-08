@@ -398,11 +398,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 eprintln!("--launch needs an app id (for example kuttu-files)");
                 std::process::exit(2);
             };
-            if kuttu_shell::desktop::SHELL_OWNED_IDS.contains(&id.as_str()) {
-                // Settings and friends are shell surfaces, not processes.
-                println!("KUTTU_SHELL_LAUNCH: id={id} handled=shell");
-                return Ok(());
-            }
             let Some(argv) = kuttu_launcher_registry::launch_argv(id) else {
                 eprintln!(
                     "kuttu-shell: unknown app id '{id}'; it is not in the launcher registry \

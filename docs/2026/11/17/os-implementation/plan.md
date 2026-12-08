@@ -868,3 +868,13 @@ deployed 18/18, agent 28/28. The Dell boots Kuttu (`BootNext=0007`,
 `BootOrder=0007,0005,…`); the stale safe-mode counter is cleared. Evidence:
 `docs/2026/12/07/results/kuttu-usable-state.md` and
 `docs/2026/12/08/results/kuttu-logo-q/`.
+
+Progress 2026-12-09 00:20 IST: owner round 2 — bigger menubar logo (24 px),
+desktop app shortcuts from the registry, Windows-style window frame buttons
+(minimize/maximize/close on the right, double-click titlebar), global Alt+F4 and
+Ctrl+Alt+T in the compositor, a software-cursor damage fix (client cursor
+surfaces hid the hardware plane while pointer motion skipped damage — the
+reported "pointer lags when entering a window"), and a new Settings app with
+user management (`apps/settings`, registry entry, image binary). Agent rows
+R29–R33 added (desktop shortcuts, logo size, Alt+F4, Ctrl+Alt+T, cursor frame
+damage); REGRESSION.md is 33 rows. Verification/deploy pending.

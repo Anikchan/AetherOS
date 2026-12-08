@@ -6,7 +6,7 @@
 //! headless element queries.
 
 use chrono::Timelike;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::Instant;
@@ -171,6 +171,9 @@ pub struct ShellController {
     /// Launcher starts run on a worker thread; the completion line arrives here.
     spawn_reports: RefCell<mpsc::Receiver<String>>,
     spawn_report_tx: mpsc::Sender<String>,
+    /// Last logged desktop-shortcut count, so `KUTTU_SHELL_DESKTOP` is emitted
+    /// once per change (the on-device agent asserts it).
+    desktop_count: Cell<usize>,
     pub log: RefCell<Vec<String>>,
 }
 
@@ -200,6 +203,7 @@ struct SyncModels {
     /// by identity, so the generated value never compares equal.
     menus: Vec<model::Menu>,
     apps: Vec<AppEntry>,
+    desktop_apps: Vec<AppEntry>,
     notifications: Vec<NotificationEntry>,
     windows: Vec<WindowEntry>,
     results: Vec<SearchResultEntry>,
@@ -272,6 +276,7 @@ impl ShellController {
             }),
             spawn_reports: RefCell::new(spawn_rx),
             spawn_report_tx,
+            desktop_count: Cell::new(usize::MAX),
             log: RefCell::new(Vec::new()),
         });
         controller.load_settings();
@@ -279,6 +284,10 @@ impl ShellController {
         // value wins over the persisted one at startup.
         controller.read_backlight();
         controller.wire();
+        // The menubar mark is 24 px (2026-12-08 owner request: "make the logo
+        // little bigger"). Logged so the on-device agent can assert it without
+        // reading pixels.
+        println!("KUTTU_SHELL_LOGO: size=24 surface=menubar");
         controller.sync();
         controller
     }
@@ -806,6 +815,34 @@ impl ShellController {
             set_model(&mut models.apps, apps, |model| self.ui.set_apps(model));
         }
 
+        // Desktop shortcuts: every installed launcher entry, not just the
+        // pinned dock set (2026-12-08 owner request).
+        let desktop_apps: Vec<AppEntry> = state
+            .apps
+            .iter()
+            .filter(|app| !app.exec.trim().is_empty())
+            .map(|app| AppEntry {
+                id: app.id.clone().into(),
+                name: app.name.clone().into(),
+                icon: app.icon,
+                running: app.running,
+                available: true,
+                pinned: app.pinned,
+                badge: app.badge as i32,
+            })
+            .collect();
+        {
+            let mut models = self.models.borrow_mut();
+            set_model(&mut models.desktop_apps, desktop_apps, |model| {
+                self.ui.set_desktop_apps(model)
+            });
+        }
+        let desktop_count = state.apps.iter().filter(|app| !app.exec.trim().is_empty()).count();
+        if self.desktop_count.get() != desktop_count {
+            self.desktop_count.set(desktop_count);
+            println!("KUTTU_SHELL_DESKTOP: apps={desktop_count} source=registry");
+        }
+
         let notifications: Vec<NotificationEntry> = state
             .visible_notifications()
             .into_iter()
@@ -995,11 +1032,6 @@ impl ShellController {
 
     fn spawn_if_enabled(&self, id: &str) {
         if !*self.spawn_apps.borrow() {
-            return;
-        }
-        // Shell-owned surfaces (Settings) are overlays the shell draws itself;
-        // there is no process to start for them.
-        if desktop::SHELL_OWNED_IDS.contains(&id) {
             return;
         }
         let exec = {

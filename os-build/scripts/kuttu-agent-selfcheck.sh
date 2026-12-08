@@ -11,9 +11,9 @@
 #
 # It checks what a host can actually prove:
 #   1. `sh -n` parses both scripts.
-#   2. `--list` names R01..R28 exactly once, in order.
+#   2. `--list` names R01..R33 exactly once, in order.
 #   3. `--only` runs only the named checks; an unknown option exits 2.
-#   4. The fixture run finishes with passed=15 failed=0 skipped=13 (R16-R24
+#   4. The fixture run finishes with passed=15 failed=0 skipped=18 (R16-R24, R29-R33
 #      are live-desktop checks).
 #   5. Every command the runner wrote is one of the protocol verbs, so it
 #      cannot invent a device command the compositor does not implement.
@@ -57,17 +57,17 @@ else
     bad "the self-check does not parse" "$(cat "$T/self.err")"
 fi
 
-# --- 2. --list covers R01..R28 exactly ------------------------------------
+# --- 2. --list covers R01..R33 exactly ------------------------------------
 LIST_OUT=$("$AGENT" --list 2>&1 || true)
-EXPECTED=$(for n in $(seq 1 28); do printf 'R%02d\n' "$n"; done)
+EXPECTED=$(for n in $(seq 1 33); do printf 'R%02d\n' "$n"; done)
 GOT=$(printf '%s\n' "$LIST_OUT" | sed -n 's/^\(R[0-9][0-9]\)  .*/\1/p')
 if [ "$GOT" = "$EXPECTED" ]; then
-    ok "--list names R01..R28 once each, in order"
+    ok "--list names R01..R33 once each, in order"
 else
-    bad "--list does not cover R01..R28 exactly" "got: $(printf '%s' "$GOT" | tr '\n' ' ')"
+    bad "--list does not cover R01..R33 exactly" "got: $(printf '%s' "$GOT" | tr '\n' ' ')"
 fi
 NAMES=$(printf '%s\n' "$LIST_OUT" | sed -n 's/^R[0-9][0-9]  //p' | grep -c . || true)
-if [ "$NAMES" -eq 28 ]; then ok "--list prints a name for every row"; else bad "--list has $NAMES names, want 28"; fi
+if [ "$NAMES" -eq 33 ]; then ok "--list prints a name for every row"; else bad "--list has $NAMES names, want 33"; fi
 
 # --- 3. argument parsing ---------------------------------------------------
 "$AGENT" --definitely-not-an-option >/dev/null 2>&1
@@ -327,8 +327,8 @@ printf '%s\n' "$RUN_OUT" >"$T/run.out"
 
 VERDICT=$(printf '%s\n' "$RUN_OUT" | grep '^KUTTU_AGENT: passed=' | tail -1)
 if [ "$RUN_RC" -eq 0 ]; then ok "the fixture run exits 0"; else bad "the fixture run exited $RUN_RC"; fi
-if [ "$VERDICT" = "KUTTU_AGENT: passed=15 failed=0 skipped=13" ]; then
-    ok "the fixture run reports passed=15 failed=0 skipped=13 (live-only stall/soak checks)"
+if [ "$VERDICT" = "KUTTU_AGENT: passed=15 failed=0 skipped=18" ]; then
+    ok "the fixture run reports passed=15 failed=0 skipped=18 (live-only stall/soak checks)"
 else
     bad "unexpected verdict" "$VERDICT"
 fi

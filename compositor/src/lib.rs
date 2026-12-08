@@ -494,6 +494,8 @@ pub struct KuttuCompositor {
     /// Alt/Shift state for the compositor-owned Alt+Tab focus cycle.
     pub alt_pressed: bool,
     pub shift_pressed: bool,
+    /// Ctrl is tracked for compositor-owned chords (Ctrl+Alt+T terminal).
+    pub ctrl_pressed: bool,
     /// Windows/Super key state: a bare press+release (or Super+Space) opens
     /// the shell's spotlight; a chord (Super+another key) does not.
     pub super_pressed: bool,
@@ -525,6 +527,11 @@ pub struct KuttuCompositor {
     /// Surface the pointer was over at the last move, so a move onto a new
     /// surface is reported as `event=enter` instead of `event=motion`.
     pointer_over: Option<ObjectId>,
+    /// Previous pointer position, so a move with a *software* cursor damages
+    /// both the old and the new cursor box (otherwise the arrow leaves a trail
+    /// and appears to lag: 2026-12-08 owner report, windows set a cursor
+    /// surface on pointer enter, which hides the hardware plane).
+    pointer_prev: Option<Point<f64, Logical>>,
     /// Labels of the surfaces that produced an element in the last presented
     /// frame, so a *change* (a panel vanishing from alternate frames) is
     /// reported as `KUTTU_COMPOSITOR_ELEMENT_SET`.
@@ -675,6 +682,7 @@ impl KuttuCompositor {
             pointer_location: Point::from((0.0f64, 0.0)),
             alt_pressed: false,
             shift_pressed: false,
+            ctrl_pressed: false,
             super_pressed: false,
             super_used: false,
             cursor_status: CursorImageStatus::default_named(),
@@ -686,6 +694,7 @@ impl KuttuCompositor {
             inject_pointers: Vec::new(),
             inject_at: None,
             pointer_over: None,
+            pointer_prev: None,
             last_element_set: Vec::new(),
             present_summary: PresentSummary::default(),
             input_window: InputWindow::default(),
@@ -1848,6 +1857,11 @@ impl KuttuCompositor {
                 self.shift_pressed = pressed;
                 false
             }
+            // KEY_LEFTCTRL / KEY_RIGHTCTRL
+            29 | 97 => {
+                self.ctrl_pressed = pressed;
+                false
+            }
             // KEY_LEFTMETA / KEY_RIGHTMETA (the Windows key): a bare
             // press+release opens the spotlight (the installed-app list).
             // The key is consumed so a client never sees half a chord.
@@ -1890,7 +1904,80 @@ impl KuttuCompositor {
                 }
                 true
             }
+            // KEY_F4 while Alt is held: close the focused window, the Windows
+            // convention. An app that ignores the close request stays open, the
+            // same as a Windows app that handles WM_CLOSE itself.
+            62 if self.alt_pressed => {
+                if pressed {
+                    self.close_focused_window();
+                }
+                true
+            }
+            // Ctrl+Alt+T: start a terminal, the usual Linux desktop shortcut.
+            20 if self.ctrl_pressed && self.alt_pressed => {
+                if pressed {
+                    self.launch_terminal();
+                }
+                true
+            }
             _ => false,
+        }
+    }
+
+    /// Close the window the keyboard was last handed to (Alt+F4).
+    ///
+    /// `focus_return` is the last toplevel given focus; if it is gone, the
+    /// topmost mapped toplevel is closed instead, so Alt+F4 always targets what
+    /// the user is looking at.
+    fn close_focused_window(&mut self) {
+        let target = self
+            .focus_return
+            .clone()
+            .filter(|surface| surface.is_alive())
+            .and_then(|surface| {
+                self.toplevels
+                    .iter()
+                    .find(|toplevel| toplevel.wl_surface() == &surface)
+                    .cloned()
+            })
+            .or_else(|| {
+                self.stack
+                    .last()
+                    .and_then(|index| self.toplevels.get(*index))
+                    .filter(|toplevel| toplevel.wl_surface().is_alive())
+                    .cloned()
+            });
+        if let Some(toplevel) = target {
+            toplevel.send_close();
+            println!(
+                "KUTTU_COMPOSITOR_CLOSE: surface=window reason=alt-f4 window={}",
+                self.toplevels
+                    .iter()
+                    .position(|known| known.wl_surface() == toplevel.wl_surface())
+                    .unwrap_or(0)
+            );
+        } else {
+            println!("KUTTU_COMPOSITOR_CLOSE: surface=none reason=alt-f4");
+        }
+    }
+
+    /// Start a terminal from Ctrl+Alt+T. The compositor owns the chord because
+    /// the shell is not keyboard-focused; the app is started detached so a
+    /// compositor crash cannot take the terminal with it.
+    fn launch_terminal(&mut self) {
+        let spawned = std::process::Command::new("kuttu-terminal")
+            .stdin(std::process::Stdio::null())
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .spawn();
+        match spawned {
+            Ok(child) => println!(
+                "KUTTU_COMPOSITOR_SHORTCUT: action=terminal shortcut=ctrl+alt+t pid={}",
+                child.id()
+            ),
+            Err(error) => {
+                println!("KUTTU_COMPOSITOR_SHORTCUT: action=terminal result=failed error={error}")
+            }
         }
     }
 
@@ -2163,7 +2250,9 @@ impl KuttuCompositor {
     /// the libinput event time, the headless backend the compositor clock.
     pub fn pointer_move_to(&mut self, location: Point<f64, Logical>, time: u32) {
         self.note_motion();
+        let previous_location = self.pointer_location;
         self.pointer_location = location;
+        self.pointer_prev = Some(previous_location);
         // The hardware cursor rides the CRTC's own plane. Moving it here keeps
         // both the libinput path and the agent channel smooth without a primary
         // re-render (2026-12-05: a cursor-sized frame cost 394-455 ms on
@@ -2192,6 +2281,12 @@ impl KuttuCompositor {
         let target = self.pointer_target(location);
         let previous = self.pointer_over.clone();
         self.pointer_over = target.as_ref().map(|target| target.surface.id());
+        // A client cursor surface (or a hidden hardware plane) means the arrow
+        // is composited into the primary buffer, so the move must damage the
+        // old and new boxes. Only the default/named cursor rides the CRTC
+        // plane; returning early for every move made the arrow freeze on the
+        // first window that set a cursor (2026-12-08 owner report).
+        self.damage_pointer();
 
         let Some(seat) = self.seat.clone() else {
             return;
@@ -2893,25 +2988,48 @@ impl KuttuCompositor {
     ///
     /// A no-op when the arrow is on the CRTC's cursor plane: the primary buffer
     /// never contains the cursor, and re-rendering it for the 32x32 box would
-    /// replay every large element behind it on the software rasteriser.
+    /// replay every large element behind it on the software rasteriser. A
+    /// *client* cursor surface (what a window sets on pointer enter) hides the
+    /// plane and is composited, so both the old and the new box are damaged.
     pub fn damage_pointer(&mut self) {
+        if !self.software_cursor() {
+            return;
+        }
+        self.damage_cursor_boxes();
+    }
+
+    /// True when the arrow is part of the primary buffer (client cursor surface
+    /// or a missing/hidden hardware plane), not the CRTC's cursor plane.
+    fn software_cursor(&self) -> bool {
+        if matches!(self.cursor_status, CursorImageStatus::Surface(_)) {
+            return true;
+        }
+        if matches!(self.cursor_status, CursorImageStatus::Hidden) {
+            return false;
+        }
         #[cfg(all(target_os = "linux", feature = "drm"))]
         {
-            if self
-                .drm
-                .as_ref()
-                .and_then(|drm| drm.hw_cursor.as_ref())
-                .is_some()
-            {
-                return;
+            if let Some(hw) = self.drm.as_ref().and_then(|drm| drm.hw_cursor.as_ref()) {
+                return !hw.is_visible();
             }
         }
-        self.frames.add_damage(Rect {
-            x: self.pointer_location.x.round() as i32 - 16,
-            y: self.pointer_location.y.round() as i32 - 16,
-            w: 32,
-            h: 32,
-        });
+        false
+    }
+
+    /// Add the 32x32 cursor box at the previous and current positions. Two
+    /// boxes matter: the old one must be repainted to erase the arrow, the new
+    /// one to draw it.
+    fn damage_cursor_boxes(&mut self) {
+        let now = self.pointer_location;
+        let prev = self.pointer_prev.unwrap_or(now);
+        for at in [prev, now] {
+            self.frames.add_damage(Rect {
+                x: at.x.round() as i32 - 16,
+                y: at.y.round() as i32 - 16,
+                w: 32,
+                h: 32,
+            });
+        }
     }
 
     /// Logical (post-scale) size of an output.
@@ -3825,6 +3943,10 @@ impl SeatHandler for KuttuCompositor {
     /// a software cursor element.
     fn cursor_image(&mut self, _seat: &Seat<Self>, image: CursorImageStatus) {
         self.cursor_status = image;
+        // The shape change itself must repaint: entering a window sets a
+        // cursor surface, which hides the hardware plane. Without this damage
+        // the new arrow waits for unrelated damage (the entry lag).
+        self.damage_cursor_boxes();
     }
 }
 

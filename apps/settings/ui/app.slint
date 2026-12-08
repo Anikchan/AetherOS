@@ -1,0 +1,761 @@
+// Kuttu-OS Settings — System, Users, Network and Appearance pages.
+//
+// Presentation only: every value is read in Rust (`src/system.rs`,
+// `src/users.rs`, `src/network.rs`, `src/appearance.rs`) and applied by
+// `SettingsController` (`src/lib.rs`). The Users forms call the controller;
+// this file never composes a command.
+
+import {
+    Tokens,
+    Icon,
+    IconKind,
+    KuttuButton,
+    Divider,
+    SectionLabel,
+    Pill,
+    ToggleSwitch,
+} from "../../../ui/design.slint";
+
+export struct UserRow {
+    name: string,
+    uid: string,
+    full-name: string,
+    home: string,
+    shell: string,
+    admin: bool,
+    protected: bool,
+}
+
+export struct IfaceRow {
+    name: string,
+    state: string,
+    ipv4: string,
+}
+
+// A labelled single-line field, matching the Calendar form field.
+component Field inherits Rectangle {
+    in property <string> label: "";
+    in-out property <string> text;
+    height: 34px;
+    background: Tokens.surface-low;
+    border-radius: Tokens.radius-button;
+    border-width: 1px;
+    border-color: Tokens.divider;
+
+    TextInput {
+        x: 10px;
+        y: 0;
+        width: parent.width - 20px;
+        height: parent.height;
+        text <=> root.text;
+        color: Tokens.text;
+        font-size: Tokens.font-body;
+        vertical-alignment: center;
+        single-line: true;
+        accessible-label: root.label;
+    }
+    if root.text == "" : Text {
+        x: 10px;
+        y: 0;
+        width: parent.width - 20px;
+        height: parent.height;
+        text: root.label;
+        color: Tokens.text-faint;
+        font-size: Tokens.font-body;
+        vertical-alignment: center;
+    }
+}
+
+// Label/value line of the System and Appearance pages.
+component InfoRow inherits Rectangle {
+    in property <string> label: "";
+    in property <string> value: "";
+    height: 28px;
+
+    HorizontalLayout {
+        spacing: 12px;
+        cross-axis-alignment: center;
+        Text {
+            text: root.label;
+            width: 170px;
+            color: Tokens.text-muted;
+            font-size: Tokens.font-body;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.value;
+            color: Tokens.text;
+            font-size: Tokens.font-body;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+    }
+}
+
+// One sidebar entry.
+component NavItem inherits Rectangle {
+    in property <string> label-text: "";
+    in property <IconKind> icon-kind: IconKind.info;
+    in property <bool> selected: false;
+    callback clicked();
+
+    height: 40px;
+    border-radius: Tokens.radius-button;
+    background: nav-ta.pressed ? Tokens.pressed
+        : (nav-ta.has-hover ? Tokens.hover
+        : (root.selected ? Tokens.surface-high : transparent));
+    accessible-role: button;
+    accessible-label: root.label-text;
+    accessible-checked: root.selected;
+
+    HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 12px;
+        spacing: 10px;
+        cross-axis-alignment: center;
+        Icon {
+            kind: root.icon-kind;
+            size: 16px;
+            tint: root.selected ? Tokens.accent-strong : Tokens.text-muted;
+        }
+        Text {
+            text: root.label-text;
+            color: root.selected ? Tokens.text : Tokens.text-muted;
+            font-size: Tokens.font-body;
+            font-weight: root.selected ? 600 : 500;
+            vertical-alignment: center;
+        }
+    }
+
+    nav-ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// One account row: name, uid, full name, home, role and the two actions.
+component UserTableRow inherits Rectangle {
+    in property <string> name: "";
+    in property <string> uid: "";
+    in property <string> full-name: "";
+    in property <string> home: "";
+    in property <bool> is-admin: false;
+    in property <bool> is-protected: false;
+    callback change-password(string);
+    callback delete-user(string);
+
+    height: 36px;
+    border-radius: 6px;
+    background: Tokens.surface.with-alpha(0.45);
+    accessible-role: list-item;
+    accessible-label: root.name;
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 8px;
+        cross-axis-alignment: center;
+
+        Text {
+            text: root.name;
+            width: 110px;
+            color: Tokens.text;
+            font-size: Tokens.font-body;
+            font-weight: 600;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.uid;
+            width: 44px;
+            color: Tokens.text-muted;
+            font-size: Tokens.font-small;
+            vertical-alignment: center;
+        }
+        Text {
+            text: root.full-name;
+            color: Tokens.text;
+            font-size: Tokens.font-body;
+            horizontal-stretch: 1;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.home;
+            width: 128px;
+            color: Tokens.text-muted;
+            font-size: Tokens.font-small;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Pill {
+            text: root.is-admin ? "admin" : "user";
+            tone: root.is-admin ? Tokens.accent : Tokens.text-muted;
+        }
+        KuttuButton {
+            text: "Password";
+            enabled: !root.is-protected;
+            clicked => { root.change-password(root.name); }
+        }
+        KuttuButton {
+            text: "Delete";
+            enabled: !root.is-protected;
+            clicked => { root.delete-user(root.name); }
+        }
+    }
+}
+
+export component SettingsApp inherits Window {
+    title: "Settings";
+    width: 1200px;
+    height: 800px;
+    background: Tokens.background;
+
+    in-out property <int> page: 0;
+    in property <bool> admin: false;
+
+    // System.
+    in property <string> hostname: "";
+    in property <string> os-version: "";
+    in property <string> kernel: "";
+    in property <string> uptime: "";
+    in property <string> storage: "";
+    in property <string> memory: "";
+
+    // Users.
+    in property <[UserRow]> users: [];
+    in-out property <string> new-username: "";
+    in-out property <string> new-full-name: "";
+    in-out property <string> new-password: "";
+    in-out property <bool> new-admin: false;
+    in-out property <string> password-user: "";
+    in-out property <string> password-value: "";
+    in property <string> delete-target: "";
+    in property <string> message: "";
+    in property <bool> message-error: false;
+
+    // Network.
+    in property <[IfaceRow]> interfaces: [];
+
+    // Appearance.
+    in property <string> effect-tier: "";
+    in property <string> text-scale: "";
+
+    callback select-page(int);
+    callback refresh();
+    callback add-user();
+    callback choose-user(string);
+    callback change-password();
+    callback request-delete(string);
+    callback confirm-delete();
+    callback cancel-delete();
+    callback appearance-note();
+
+    HorizontalLayout {
+        // ---------------------------------------------------------- sidebar ---
+        Rectangle {
+            width: 236px;
+            background: Tokens.background-alt;
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+
+                HorizontalLayout {
+                    height: 40px;
+                    spacing: 10px;
+                    cross-axis-alignment: center;
+                    Icon { kind: IconKind.gear; size: 22px; tint: Tokens.accent; }
+                    Text {
+                        text: "Settings";
+                        color: Tokens.text;
+                        font-size: Tokens.font-large;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: "Kuttu-OS";
+                    color: Tokens.text-faint;
+                    font-size: Tokens.font-small;
+                }
+
+                Rectangle { height: 8px; background: transparent; }
+                SectionLabel { label: "PAGES"; }
+                NavItem {
+                    label-text: "System";
+                    icon-kind: IconKind.display;
+                    selected: root.page == 0;
+                    clicked => { root.select-page(0); }
+                }
+                NavItem {
+                    label-text: "Users";
+                    icon-kind: IconKind.user;
+                    selected: root.page == 1;
+                    clicked => { root.select-page(1); }
+                }
+                NavItem {
+                    label-text: "Network";
+                    icon-kind: IconKind.wifi;
+                    selected: root.page == 2;
+                    clicked => { root.select-page(2); }
+                }
+                NavItem {
+                    label-text: "Appearance";
+                    icon-kind: IconKind.brightness;
+                    selected: root.page == 3;
+                    clicked => { root.select-page(3); }
+                }
+
+                Rectangle { vertical-stretch: 1; background: transparent; }
+
+                Rectangle {
+                    height: 56px;
+                    border-radius: Tokens.radius-button;
+                    background: root.admin ? Tokens.surface-low : Tokens.warning.with-alpha(0.10);
+                    border-width: 1px;
+                    border-color: root.admin ? Tokens.divider : Tokens.warning.with-alpha(0.35);
+
+                    VerticalLayout {
+                        padding: 8px;
+                        spacing: 2px;
+                        Text {
+                            text: root.admin ? "Administrator session" : "Administrator required";
+                            color: root.admin ? Tokens.text : Tokens.warning;
+                            font-size: Tokens.font-small;
+                            font-weight: 700;
+                        }
+                        Text {
+                            text: root.admin ? "Account changes are enabled." : "User changes are read-only.";
+                            color: Tokens.text-muted;
+                            font-size: Tokens.font-small;
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { width: 1px; background: Tokens.divider; }
+
+        // ---------------------------------------------------------- content ---
+        Rectangle {
+            horizontal-stretch: 1;
+            background: Tokens.background;
+
+            VerticalLayout {
+                padding-left: 24px;
+                padding-right: 24px;
+                padding-top: 20px;
+                padding-bottom: 20px;
+                spacing: 10px;
+
+                Text {
+                    height: 26px;
+                    text: root.page == 0 ? "System"
+                        : (root.page == 1 ? "Users"
+                        : (root.page == 2 ? "Network" : "Appearance"));
+                    color: Tokens.text;
+                    font-size: Tokens.font-large;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Text {
+                    height: 16px;
+                    text: root.page == 0 ? "Live values read from this machine."
+                        : (root.page == 1 ? "Local accounts from /etc/passwd. Changes use useradd, chpasswd, usermod and userdel."
+                        : (root.page == 2 ? "Interfaces and IPv4 addresses. Wi-Fi is joined from the control centre."
+                        : "The effect tier and text scale the shell has stored."));
+                    color: Tokens.text-muted;
+                    font-size: Tokens.font-small;
+                    vertical-alignment: center;
+                }
+
+                if root.message != "" : Rectangle {
+                    height: 34px;
+                    border-radius: Tokens.radius-button;
+                    background: root.message-error ? Tokens.danger.with-alpha(0.12) : Tokens.success.with-alpha(0.10);
+                    border-width: 1px;
+                    border-color: root.message-error ? Tokens.danger.with-alpha(0.35) : Tokens.success.with-alpha(0.30);
+                    Text {
+                        x: 10px;
+                        y: 0;
+                        width: parent.width - 20px;
+                        height: parent.height;
+                        text: root.message;
+                        color: root.message-error ? Tokens.danger : Tokens.success;
+                        font-size: Tokens.font-small;
+                        vertical-alignment: center;
+                        overflow: elide;
+                    }
+                }
+
+                // ------------------------------------------------------ system ---
+                if root.page == 0 : VerticalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        height: 236px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+                            InfoRow { label: "Hostname"; value: root.hostname; }
+                            Divider {}
+                            InfoRow { label: "Operating system"; value: root.os-version; }
+                            Divider {}
+                            InfoRow { label: "Kernel"; value: root.kernel; }
+                            Divider {}
+                            InfoRow { label: "Uptime"; value: root.uptime; }
+                            Divider {}
+                            InfoRow { label: "Storage (/)"; value: root.storage; }
+                            Divider {}
+                            InfoRow { label: "Memory"; value: root.memory; }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        KuttuButton {
+                            text: "Refresh";
+                            icon: IconKind.refresh;
+                            show-icon: true;
+                            clicked => { root.refresh(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                        Text {
+                            text: "Kernel, uptime and memory are read when the page loads; Refresh reads them again.";
+                            color: Tokens.text-faint;
+                            font-size: Tokens.font-small;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                // ------------------------------------------------------- users ---
+                if root.page == 1 : VerticalLayout {
+                    spacing: 10px;
+
+                    if !root.admin : Rectangle {
+                        height: 40px;
+                        border-radius: Tokens.radius-button;
+                        background: Tokens.warning.with-alpha(0.10);
+                        border-width: 1px;
+                        border-color: Tokens.warning.with-alpha(0.35);
+                        Text {
+                            x: 10px;
+                            y: 0;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text: "Administrator access is required to change accounts. Settings is not running as root in this session.";
+                            color: Tokens.warning;
+                            font-size: Tokens.font-small;
+                            vertical-alignment: center;
+                            wrap: word-wrap;
+                        }
+                    }
+
+                    // Account table.
+                    Rectangle {
+                        height: 208px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 4px;
+
+                            HorizontalLayout {
+                                height: 18px;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+                                Text { text: "USER"; width: 110px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Text { text: "UID"; width: 44px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Text { text: "FULL NAME"; color: Tokens.text-faint; font-size: 10px; font-weight: 700; horizontal-stretch: 1; }
+                                Text { text: "HOME"; width: 128px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Text { text: "ROLE"; width: 44px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Rectangle { width: 160px; background: transparent; }
+                            }
+
+                            if root.users.length == 0 : Text {
+                                height: 32px;
+                                text: "No accounts found (is /etc/passwd readable?).";
+                                color: Tokens.text-faint;
+                                font-size: Tokens.font-small;
+                                vertical-alignment: center;
+                            }
+                            if root.users.length > 0 : Flickable {
+                                height: 162px;
+                                content-height: user-column.preferred-height;
+                                user-column := VerticalLayout {
+                                    width: parent.width;
+                                    spacing: 2px;
+                                    for user in root.users : UserTableRow {
+                                        name: user.name;
+                                        uid: user.uid;
+                                        full-name: user.full-name;
+                                        home: user.home;
+                                        is-admin: user.admin;
+                                        is-protected: user.protected;
+                                        change-password(name) => { root.choose-user(name); }
+                                        delete-user(name) => { root.request-delete(name); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Add user.
+                    Rectangle {
+                        height: 108px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            SectionLabel { label: "ADD USER"; }
+                            HorizontalLayout {
+                                height: 34px;
+                                spacing: 8px;
+                                Field { label: "Username"; text <=> root.new-username; width: 180px; }
+                                Field { label: "Full name"; text <=> root.new-full-name; width: 260px; }
+                                Field { label: "Password"; text <=> root.new-password; width: 200px; }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    cross-axis-alignment: center;
+                                    vertical-stretch: 0;
+                                    ToggleSwitch {
+                                        label: "Administrator";
+                                        checked <=> root.new-admin;
+                                        enabled: root.admin;
+                                    }
+                                    Text {
+                                        text: "Administrator";
+                                        color: Tokens.text-muted;
+                                        font-size: Tokens.font-small;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                                KuttuButton {
+                                    text: "Add user";
+                                    icon: IconKind.plus;
+                                    show-icon: true;
+                                    primary: true;
+                                    enabled: root.admin;
+                                    clicked => { root.add-user(); }
+                                }
+                            }
+                        }
+                    }
+
+                    // Change password.
+                    Rectangle {
+                        height: 88px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+                            SectionLabel { label: "CHANGE PASSWORD"; }
+                            HorizontalLayout {
+                                height: 34px;
+                                spacing: 8px;
+                                cross-axis-alignment: center;
+                                Text {
+                                    text: root.password-user == "" ? "Choose a row above" : "Password for " + root.password-user;
+                                    width: 190px;
+                                    color: root.password-user == "" ? Tokens.text-faint : Tokens.text;
+                                    font-size: Tokens.font-small;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Field { label: "New password"; text <=> root.password-value; width: 220px; }
+                                KuttuButton {
+                                    text: "Change password";
+                                    enabled: root.admin && root.password-user != "";
+                                    clicked => { root.change-password(); }
+                                }
+                                Rectangle { horizontal-stretch: 1; background: transparent; }
+                            }
+                        }
+                    }
+
+                    // Delete confirmation.
+                    if root.delete-target != "" : Rectangle {
+                        height: 46px;
+                        border-radius: Tokens.radius-button;
+                        background: Tokens.danger.with-alpha(0.12);
+                        border-width: 1px;
+                        border-color: Tokens.danger.with-alpha(0.35);
+                        HorizontalLayout {
+                            padding-left: 12px;
+                            padding-right: 12px;
+                            spacing: 8px;
+                            cross-axis-alignment: center;
+                            Text {
+                                text: "Delete '" + root.delete-target + "' and its home directory? This cannot be undone.";
+                                color: Tokens.danger;
+                                font-size: Tokens.font-small;
+                                horizontal-stretch: 1;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            KuttuButton {
+                                text: "Cancel";
+                                clicked => { root.cancel-delete(); }
+                            }
+                            KuttuButton {
+                                text: "Delete user";
+                                enabled: root.admin;
+                                clicked => { root.confirm-delete(); }
+                            }
+                        }
+                    }
+                }
+
+                // ----------------------------------------------------- network ---
+                if root.page == 2 : VerticalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        height: 220px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 4px;
+
+                            HorizontalLayout {
+                                height: 18px;
+                                padding-left: 8px;
+                                padding-right: 8px;
+                                spacing: 8px;
+                                Text { text: "INTERFACE"; width: 140px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Text { text: "STATE"; width: 100px; color: Tokens.text-faint; font-size: 10px; font-weight: 700; }
+                                Text { text: "IPV4"; color: Tokens.text-faint; font-size: 10px; font-weight: 700; horizontal-stretch: 1; }
+                            }
+
+                            if root.interfaces.length == 0 : Text {
+                                height: 32px;
+                                text: "No interfaces found (is /sys/class/net readable?).";
+                                color: Tokens.text-faint;
+                                font-size: Tokens.font-small;
+                                vertical-alignment: center;
+                            }
+                            if root.interfaces.length > 0 : Flickable {
+                                height: 158px;
+                                content-height: iface-column.preferred-height;
+                                iface-column := VerticalLayout {
+                                    width: parent.width;
+                                    spacing: 2px;
+                                    for iface in root.interfaces : Rectangle {
+                                        height: 30px;
+                                        border-radius: 6px;
+                                        background: Tokens.surface.with-alpha(0.45);
+                                        HorizontalLayout {
+                                            padding-left: 8px;
+                                            padding-right: 8px;
+                                            spacing: 8px;
+                                            cross-axis-alignment: center;
+                                            Text { text: iface.name; width: 140px; color: Tokens.text; font-size: Tokens.font-body; font-weight: 600; vertical-alignment: center; }
+                                            Text {
+                                                text: iface.state;
+                                                width: 100px;
+                                                color: iface.state == "up" ? Tokens.success : Tokens.text-muted;
+                                                font-size: Tokens.font-small;
+                                                vertical-alignment: center;
+                                            }
+                                            Text {
+                                                text: iface.ipv4;
+                                                color: Tokens.text;
+                                                font-size: Tokens.font-body;
+                                                horizontal-stretch: 1;
+                                                vertical-alignment: center;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            Rectangle { vertical-stretch: 1; background: transparent; }
+                        }
+                    }
+                    Text {
+                        text: "Wi-Fi networks are joined from the control centre (the Wi-Fi panel), not from this page.";
+                        color: Tokens.text-faint;
+                        font-size: Tokens.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // -------------------------------------------------- appearance ---
+                if root.page == 3 : VerticalLayout {
+                    spacing: 12px;
+                    Rectangle {
+                        height: 156px;
+                        border-radius: Tokens.radius-panel;
+                        background: Tokens.surface-low;
+                        border-width: 1px;
+                        border-color: Tokens.divider;
+                        VerticalLayout {
+                            padding: 16px;
+                            spacing: 4px;
+                            InfoRow { label: "Effect tier"; value: root.effect-tier; }
+                            Divider {}
+                            InfoRow { label: "Text scale"; value: root.text-scale; }
+                            Divider {}
+                            Text {
+                                height: 44px;
+                                text: "Read from theme.effects-tier and theme.text-scale in the shell's theme/tokens.toml; KUTTU_COMPOSITOR_EFFECT_TIER wins for the tier when the session sets it.";
+                                color: Tokens.text-faint;
+                                font-size: Tokens.font-small;
+                                wrap: word-wrap;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        height: 34px;
+                        spacing: 8px;
+                        Text {
+                            text: "Text size";
+                            width: 170px;
+                            color: Tokens.text-muted;
+                            font-size: Tokens.font-body;
+                            vertical-alignment: center;
+                        }
+                        KuttuButton {
+                            text: "Smaller";
+                            icon: IconKind.minus;
+                            show-icon: true;
+                            clicked => { root.appearance-note(); }
+                        }
+                        KuttuButton {
+                            text: "Larger";
+                            icon: IconKind.plus;
+                            show-icon: true;
+                            clicked => { root.appearance-note(); }
+                        }
+                        Rectangle { horizontal-stretch: 1; background: transparent; }
+                    }
+                    Text {
+                        text: "These buttons change nothing: the shell owns theme.text-scale so one setting reaches every surface. Change it in the control centre.";
+                        color: Tokens.text-faint;
+                        font-size: Tokens.font-small;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

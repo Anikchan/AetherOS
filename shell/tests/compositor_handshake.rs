@@ -509,7 +509,7 @@ fn the_shell_creates_every_layer_surface_on_a_real_compositor() {
         pixel[0] > 100
             && pixel[0] as i16 - pixel[1] as i16 > 20
             && pixel[1] as i16 - pixel[2] as i16 > 20
-            && pixel[1] as i16 - pixel[2] as i16 < 70
+            && (pixel[1] as i16 - pixel[2] as i16) < 70
     };
     let logo_left =
         (0..40).any(|x| (4..24).any(|y| logo_like(pixel(&menubar, menubar_width, x, y))));

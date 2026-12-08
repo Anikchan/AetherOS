@@ -31,6 +31,7 @@ kuttu-documents	kuttu-documents	app
 kuttu-files	kuttu-files	app
 kuttu-images	kuttu-images	app
 kuttu-player	kuttu-player	app
+kuttu-settings	kuttu-settings	app
 kuttu-taskmanager	kuttu-taskmanager	app
 kuttu-terminal	kuttu-terminal	app
 kuttu-text	kuttu-text	app
