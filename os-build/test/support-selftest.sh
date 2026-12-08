@@ -158,8 +158,20 @@ expect_has "report gives the size in bytes" "$out" "($(wc -c <"$B" | tr -d ' ') 
 expect_has "report gives the scp hint" "$out" "scp root@192.168.1.42:$B ."
 
 # --- 3: a missing journalctl is a note, not a failure ----------------------
+# A bare PATH=/usr/bin still has journalctl on Linux runners, so build a
+# symlink farm of the real tools with journalctl deliberately left out.
+mkdir -p "$T/core"
+for d in /usr/bin /bin /usr/sbin /sbin; do
+    [ -d "$d" ] || continue
+    for f in "$d"/*; do
+        b=${f##*/}
+        [ "$b" = journalctl ] && continue
+        [ -f "$f" ] || continue
+        [ -e "$T/core/$b" ] || ln -s "$f" "$T/core/$b" 2>/dev/null
+    done
+done
 rm -f "$R"/var/log/kuttu-support-*.tar.gz
-out=$(KUTTU_SUPPORT_ROOT="$R" PATH="$T/bin-nojournal:/usr/bin:/bin" sh "$CANON" 2>&1); rc=$?
+out=$(KUTTU_SUPPORT_ROOT="$R" PATH="$T/bin-nojournal:$T/core" sh "$CANON" 2>&1); rc=$?
 expect_eq "run without journalctl exits 0" "$rc" 0
 B=$(bundle)
 expect_has "missing journalctl is a note" "$(member "$B" journalctl-boot.txt)" "not available: journalctl"
