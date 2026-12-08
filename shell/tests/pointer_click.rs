@@ -89,10 +89,20 @@ fn temp_config_root() -> PathBuf {
 
 /// Dock surface-local position of the first app tile's centre.
 ///
-/// The dock surface is 720 logical px wide and the panel is centred in it
-/// (`Math.max(96px, 16px + 4 × 56px + 3 × 10px)` = 270 px with four pinned
-/// apps), so tile 0 spans local x 233..289 and y 8..56.
-const DOCK_TILE_0: (f64, f64) = (261.0, 32.0);
+/// The dock surface is 720 logical px wide and the panel is centred in it:
+/// `Math.max(96px, 16px + n × 56px + (n − 1) × 10px)` with `n` pinned apps,
+/// 8 px padding, so tile 0's centre is `393 − 33n` local px. The app list
+/// differs between a dev host and a bare CI runner (2026-12-08: CI had five
+/// apps, so the old fixed x=261 landed in the gap before tile 0).
+fn dock_tile_0(apps: usize) -> (f64, f64) {
+    let n = apps as f64;
+    let panel = if apps == 0 {
+        96.0
+    } else {
+        (16.0 + n * 56.0 + (n - 1.0) * 10.0).max(96.0)
+    };
+    ((720.0 - panel) / 2.0 + 8.0 + 28.0, 32.0)
+}
 
 #[test]
 fn a_socket_style_click_on_the_dock_activates_its_tile() {
@@ -125,26 +135,31 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
     let mut router = PointerRouter::new();
     let before = controller.state().active_app.clone();
     assert_eq!(before, "Kuttu-OS", "nothing is active before the click");
+    let tile0 = dock_tile_0(controller.state().dock_apps().len());
 
     // enter → motion → press → release, exactly what `wl_pointer` delivers.
     let enter = PointerEvent {
         surface: "kuttu-shell-dock",
-        local: DOCK_TILE_0,
+        local: tile0,
         placement,
         kind: PointerKind::Enter,
     };
     let line = router.route(controller.ui(), enter);
     assert_eq!(
         line,
-        "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=none \
-         state=enter window=861,1048"
+        format!(
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x={} y=32 button=none \
+             state=enter window={},1048",
+            tile0.0,
+            placement.0 as f64 + tile0.0
+        )
     );
     for kind in [PointerKind::Motion, PointerKind::Press(BTN_LEFT)] {
         router.route(
             controller.ui(),
             PointerEvent {
                 surface: "kuttu-shell-dock",
-                local: DOCK_TILE_0,
+                local: tile0,
                 placement,
                 kind,
             },
@@ -154,15 +169,16 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
         controller.ui(),
         PointerEvent {
             surface: "kuttu-shell-dock",
-            local: DOCK_TILE_0,
+            local: tile0,
             placement,
             kind: PointerKind::Release(BTN_LEFT),
         },
     );
     assert!(
-        line.starts_with(
-            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x=261 y=32 button=272 state=release"
-        ),
+        line.starts_with(&format!(
+            "KUTTU_SHELL_POINTER: surface=kuttu-shell-dock x={} y=32 button=272 state=release",
+            tile0.0
+        )),
         "{line}"
     );
 
@@ -217,7 +233,7 @@ fn a_socket_style_click_on_the_dock_activates_its_tile() {
             controller.ui(),
             PointerEvent {
                 surface: "kuttu-shell-dock",
-                local: DOCK_TILE_0,
+                local: tile0,
                 placement,
                 kind,
             },
