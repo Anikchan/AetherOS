@@ -107,7 +107,17 @@ fn frames_repaint_on_change_and_respect_the_motion_settings() {
             .map(|(index, app)| (index, app.name.clone()))
             .expect("a dock tile that has not launched yet")
     };
-    let icon_x = 861 + 66 * icon_index as usize;
+    // The dock panel is centred and its width depends on how many tiles it
+    // has (the pinned set plus any discovered app pinned on this host), so the
+    // tile centre is derived, not hardcoded: a bare CI runner can have a
+    // different app set from the dev host (2026-12-09).
+    let tiles = controller.state().dock_apps().len();
+    let panel = if tiles == 0 {
+        96
+    } else {
+        (16 + tiles * 56 + (tiles.saturating_sub(1)) * 10).max(96)
+    };
+    let icon_x = (1920 - panel) / 2 + 8 + 66 * icon_index as usize + 28;
     let mut brightest = 0u32;
     for y in 1036..1060usize {
         for x in (icon_x - 12)..(icon_x + 12) {
