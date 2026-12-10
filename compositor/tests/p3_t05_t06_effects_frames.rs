@@ -451,6 +451,11 @@ fn run_scenario(tier: &str) -> String {
         state.frame_callbacks
     );
 
+    // Let the first frame actually flip before queueing the second damage: on
+    // a loaded runner the two damages otherwise coalesce into one presented
+    // frame and the scenario has only one frame to compare (seen 2026-12-10).
+    std::thread::sleep(Duration::from_millis(250));
+
     // Second frame with *different* damage: a much smaller strip lower down the
     // window. A damage-scoped backdrop capture must follow this damage; reusing
     // the strip of the previous frame would leave stale texels under the frost.
