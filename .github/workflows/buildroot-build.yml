@@ -91,16 +91,43 @@ jobs:
         # "Fail to hash files under directory" (2026-11-28).
         id: cachekey
         run: |
+          # The Buildroot *package* tree depends only on the defconfig, the
+          # kernel fragment and the Buildroot version, not on the board overlay
+          # (post-build.sh and os-build/board are applied at target-finalize).
+          # Keying on the live overlay made every agent/asset edit re-key the
+          # cache and start a >6 h full build (2026-12-09: image R was killed at
+          # the runner cap). Pin the key to the last known-warm tree (image Q,
+          # commit eda70b7) and apply the current overlay on top after restore.
+          # A defconfig/kernel change still re-keys and rebuilds, which is the
+          # case where the package tree really changes.
+          BASE=eda70b7614e0e2aaec341f62f58945e8fc9bbe31
+          keybase="$RUNNER_TEMP/buildroot-keybase"
+          rm -rf "$keybase"
+          mkdir -p "$keybase"
+          if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git fetch --no-tags --depth=1 origin "$BASE" >/dev/null 2>&1 || true
+          fi
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            git archive "$BASE" \
+              os-build/buildroot/kuttuos_defconfig \
+              os-build/kernel/kuttu.fragment \
+              os-build/post-build.sh \
+              os-build/board | tar -x -C "$keybase"
+          else
+            echo "::warning::warm-cache base $BASE is unavailable; keying on the working tree"
+            cp -R os-build "$keybase"/
+          fi
           {
             # Bump this token when the *image content* must be rebuilt from
             # scratch: the restored tree keeps files a package installed even
             # after the config disables it (a stale libLLVM from the hardware-GL
             # attempt sat in a softpipe-only image at 207 MB, 2026-12-02).
             echo "cache-v3"
-            sha256sum os-build/buildroot/kuttuos_defconfig \
-                      os-build/kernel/kuttu.fragment \
-                      os-build/post-build.sh 2>/dev/null
-            find os-build/board -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null
+            ( cd "$keybase" && \
+              sha256sum os-build/buildroot/kuttuos_defconfig \
+                        os-build/kernel/kuttu.fragment \
+                        os-build/post-build.sh 2>/dev/null && \
+              find os-build/board -type f -print0 2>/dev/null | sort -z | xargs -0 sha256sum 2>/dev/null )
           } | sha256sum | cut -c1-16 | sed 's/^/key=buildroot-output-/' >> "$GITHUB_OUTPUT"
       - name: Restore Buildroot output cache
         # Reuses the previous build's output/ so only changed packages rebuild.
