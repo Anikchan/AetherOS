@@ -15,6 +15,7 @@
 | `check-defconfig-drop.sh` | Fail when a `=y` entry in `kuttuos_defconfig` did not survive `make defconfig` (the WirePlumber class of bug). `--self-test` runs fixtures anywhere. |
 | `check-image-capabilities.sh` | Static scan: no in-image script may call a tool from the `absent` list in `os-build/test/capabilities.expected` without guarding it. |
 | `check-test-summary.sh` | Turn a `cargo test` log into a CI summary that names failing tests and their captured output (Linux-parity job). |
+| `kuttu-quickstart.sh` | Run Kuttu-OS and resume work without the Dell: `preview` renders the shell UI on macOS, `boot` boots the newest green image in QEMU console/SSH, `work` resumes the opencode session. |
 
 ## Local type-check recipe
 
